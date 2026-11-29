@@ -44,10 +44,21 @@ enum BankSync {
         if let last = lastSync, let overlap = Calendar.current.date(byAdding: .day, value: -3, to: last), overlap < from {
             from = overlap
         }
+        // About once a week, look further back to learn which payments are fixed costs.
+        let shouldLearn = FixedCostMatcher.needsLearning
+        let fetchFrom = shouldLearn ? min(from, FixedCostMatcher.learningStart) : from
 
         do {
-            let fetched = try await BankLink.fetchTransactions(context: context, from: from)
-            let added = addForReview(fetched.transactions, ownIBANs: fetched.ownIBANs, context: context)
+            let fetched = try await BankLink.fetchTransactions(context: context, from: fetchFrom)
+            if shouldLearn {
+                FixedCostMatcher.learn(from: fetched, context: context)
+            }
+            let plannedIDs = PlannedMatcher.match(fetched.transactions, context: context)
+            let startOfFrom = Calendar.current.startOfDay(for: from)
+            let recent = fetched.transactions.filter { $0.date >= startOfFrom && !plannedIDs.contains($0.id) }
+            let added = addForReview(recent, ownIBANs: fetched.ownIBANs, context: context)
+            FixedCostMatcher.removeUncheckedFixedCosts(context: context)
+            PlannedMatcher.absorbImportedExpenses(context: context)
             UserDefaults.standard.set(Date.now.timeIntervalSince1970, forKey: lastSyncKey)
             Notifications.checkBudgets(context: context)
             await runWeeklyMonitorIfDue(context: context)
@@ -62,8 +73,7 @@ enum BankSync {
         let expenses = (try? context.fetch(FetchDescriptor<Expense>())) ?? []
         let known = Set(expenses.map(\.externalID).filter { !$0.isEmpty })
             .union(UserDefaults.standard.stringArray(forKey: dismissedKey) ?? [])
-        let templates = (try? context.fetch(FetchDescriptor<FixedCostTemplate>())) ?? []
-        let fixedKeys = Set(templates.map { MerchantKey.make($0.name) })
+        let fixedKeys = FixedCostMatcher.fixedKeys(context: context)
         let categories = (try? context.fetch(FetchDescriptor<BudgetCategory>(sortBy: [SortDescriptor(\.sortOrder)]))) ?? []
         let rules = (try? context.fetch(FetchDescriptor<CategoryRule>())) ?? []
 
@@ -112,6 +122,212 @@ enum BankSync {
     }
 }
 
+// MARK: - Keeping fixed costs out of your expenses
+
+/// Fixed costs are already deducted at the start of a period, so their bank payments
+/// must not be imported as expenses as well.
+@MainActor
+enum FixedCostMatcher {
+    private static let lastLearnKey = "fixedCostMatcherLastLearn"
+    /// Merchants you said to always skip, without linking them to a fixed cost.
+    private static let skippedKey = "bankSkippedMerchantKeys"
+
+    static var learningStart: Date {
+        Calendar.current.date(byAdding: .day, value: -185, to: .now) ?? .now
+    }
+
+    static var needsLearning: Bool {
+        Date.now.timeIntervalSince1970 - UserDefaults.standard.double(forKey: lastLearnKey) > 7 * 86_400
+    }
+
+    /// Merchant keys of all payments that belong to a fixed cost.
+    static func fixedKeys(context: ModelContext) -> Set<String> {
+        let templates = (try? context.fetch(FetchDescriptor<FixedCostTemplate>())) ?? []
+        var keys = Set(templates.map { MerchantKey.make($0.name) })
+        for template in templates {
+            keys.formUnion(template.bankKeyList)
+        }
+        keys.formUnion(UserDefaults.standard.stringArray(forKey: skippedKey) ?? [])
+        keys.remove("")
+        return keys
+    }
+
+    /// Links recurring bank payments to your fixed costs. A fixed cost you typed in yourself
+    /// (so its name differs from the bank's) is linked when exactly one recurring payment
+    /// has the same frequency and practically the same amount.
+    static func learn(from fetched: (transactions: [FetchedTransaction], ownIBANs: Set<String>),
+                      context: ModelContext) {
+        let templates = (try? context.fetch(FetchDescriptor<FixedCostTemplate>())) ?? []
+        let suggestions = RecurringDetector.detect(fetched.transactions, ownIBANs: fetched.ownIBANs)
+            .filter { !$0.amountVaries }
+        let suggestionKeys = Set(suggestions.map(\.merchantKey))
+
+        for template in templates {
+            let ownKeys = Set(template.bankKeyList + [MerchantKey.make(template.name)])
+            guard ownKeys.isDisjoint(with: suggestionKeys) else { continue }
+            let tolerance = max(0.5, template.amount * 0.02)
+            let candidates = suggestions.filter {
+                $0.frequency == template.frequency && abs($0.amount - template.amount) <= tolerance
+            }
+            if candidates.count == 1, let match = candidates.first {
+                template.addBankKey(match.merchantKey)
+            }
+        }
+        try? context.save()
+        UserDefaults.standard.set(Date.now.timeIntervalSince1970, forKey: lastLearnKey)
+    }
+
+    /// Marks a merchant as a fixed cost: future payments are skipped and
+    /// expenses already imported from this merchant are removed.
+    /// Pass `nil` to skip the merchant without linking it to a fixed cost.
+    @discardableResult
+    static func markAsFixedCost(merchantKey: String, template: FixedCostTemplate?, context: ModelContext) -> Int {
+        guard !merchantKey.isEmpty else { return 0 }
+        if let template {
+            template.addBankKey(merchantKey)
+        } else {
+            var skipped = UserDefaults.standard.stringArray(forKey: skippedKey) ?? []
+            if !skipped.contains(merchantKey) {
+                skipped.append(merchantKey)
+                UserDefaults.standard.set(skipped, forKey: skippedKey)
+            }
+        }
+        let expenses = (try? context.fetch(FetchDescriptor<Expense>())) ?? []
+        var removed = 0
+        for expense in expenses where expense.source == "bank" && MerchantKey.make(expense.note) == merchantKey {
+            BankSync.dismiss(externalID: expense.externalID)
+            context.delete(expense)
+            removed += 1
+        }
+        try? context.save()
+        return removed
+    }
+
+    /// Bank expenses (checked or not) that belong to a fixed cost.
+    static func importedFixedCosts(in expenses: [Expense], keys: Set<String>) -> [Expense] {
+        expenses.filter { $0.source == "bank" && keys.contains(MerchantKey.make($0.note)) }
+    }
+
+    /// Removes fixed-cost payments that are still waiting in "To check".
+    static func removeUncheckedFixedCosts(context: ModelContext) {
+        let keys = fixedKeys(context: context)
+        let pending = (try? context.fetch(FetchDescriptor<Expense>(predicate: #Predicate<Expense> { $0.needsReview == true }))) ?? []
+        let fixed = importedFixedCosts(in: pending, keys: keys)
+        guard !fixed.isEmpty else { return }
+        for expense in fixed {
+            BankSync.dismiss(externalID: expense.externalID)
+            context.delete(expense)
+        }
+        try? context.save()
+    }
+
+    /// Removes the given imported fixed-cost expenses.
+    static func remove(_ expenses: [Expense], context: ModelContext) {
+        for expense in expenses {
+            BankSync.dismiss(externalID: expense.externalID)
+            context.delete(expense)
+        }
+        try? context.save()
+    }
+}
+
+// MARK: - Planned payments and the bank
+
+/// Recognises the bank payment of a planned payment, marks it as paid
+/// and keeps it out of your expenses (it's already deducted as a planned payment).
+@MainActor
+enum PlannedMatcher {
+    private static let day: TimeInterval = 86_400
+
+    static func matches(_ planned: PlannedPayment, merchantKey: String, amount: Double, date: Date) -> Bool {
+        let days = abs(date.timeIntervalSince(planned.date)) / day
+        let keys = [planned.payeeKey, MerchantKey.make(planned.name)].filter { !$0.isEmpty }
+        // Same payee, roughly the same amount, around the planned date.
+        if keys.contains(merchantKey), days <= 10, abs(amount - planned.amount) <= max(1, planned.amount * 0.25) {
+            return true
+        }
+        // Any payee, but exactly the planned amount within a few days.
+        // Only for larger amounts: small round amounts (like € 20) are too common.
+        return planned.amount >= 100 && days <= 4 && abs(amount - planned.amount) < 0.01
+    }
+
+    /// Links an imported bank expense to a planned payment by hand: the payment counts as paid,
+    /// the expense is removed, and the payee is remembered for next time.
+    static func link(_ expense: Expense, to payment: PlannedPayment, context: ModelContext) {
+        if payment.payeeKey.isEmpty {
+            payment.payeeKey = MerchantKey.make(expense.note)
+            payment.payeeName = expense.note
+        }
+        markPaid(payment, amount: expense.amount, date: expense.date, externalID: expense.externalID)
+        BankSync.dismiss(externalID: expense.externalID)
+        context.delete(expense)
+        try? context.save()
+    }
+
+    /// Matches bank transactions with planned payments. Returns the IDs of all transactions
+    /// that belong to a planned payment (also ones matched before), so they aren't imported.
+    @discardableResult
+    static func match(_ transactions: [FetchedTransaction], context: ModelContext) -> Set<String> {
+        let planned = (try? context.fetch(FetchDescriptor<PlannedPayment>(sortBy: [SortDescriptor(\.date)]))) ?? []
+        var used = Set(planned.map(\.externalID).filter { !$0.isEmpty })
+        var changed = false
+        // Also payments you ticked off yourself: their bank payment shouldn't become an expense either.
+        for payment in planned where payment.externalID.isEmpty {
+            let candidates = transactions.filter {
+                $0.isDebit && !used.contains($0.id)
+                    && matches(payment, merchantKey: $0.merchantKey, amount: $0.amount, date: $0.date)
+            }
+            guard let best = candidates.min(by: {
+                abs($0.date.timeIntervalSince(payment.date)) < abs($1.date.timeIntervalSince(payment.date))
+            }) else { continue }
+            markPaid(payment, amount: best.amount, date: best.date, externalID: best.id)
+            used.insert(best.id)
+            changed = true
+        }
+        if changed {
+            try? context.save()
+        }
+        return used
+    }
+
+    /// Bank expenses that are really a planned payment (imported before you planned it,
+    /// or before it was recognised) are removed, and the planned payment is marked as paid.
+    static func absorbImportedExpenses(context: ModelContext) {
+        let planned = (try? context.fetch(FetchDescriptor<PlannedPayment>())) ?? []
+        guard !planned.isEmpty else { return }
+        let bankExpenses = ((try? context.fetch(FetchDescriptor<Expense>())) ?? []).filter { $0.source == "bank" }
+        var changed = false
+        for expense in bankExpenses {
+            if planned.contains(where: { !$0.externalID.isEmpty && $0.externalID == expense.externalID }) {
+                BankSync.dismiss(externalID: expense.externalID)
+                context.delete(expense)
+                changed = true
+                continue
+            }
+            let key = MerchantKey.make(expense.note)
+            if let payment = planned.first(where: {
+                $0.externalID.isEmpty
+                    && matches($0, merchantKey: key, amount: expense.amount, date: expense.date)
+            }) {
+                markPaid(payment, amount: expense.amount, date: expense.date, externalID: expense.externalID)
+                BankSync.dismiss(externalID: expense.externalID)
+                context.delete(expense)
+                changed = true
+            }
+        }
+        if changed {
+            try? context.save()
+        }
+    }
+
+    private static func markPaid(_ payment: PlannedPayment, amount: Double, date: Date, externalID: String) {
+        payment.isPaid = true
+        payment.paidDate = date
+        payment.externalID = externalID
+        payment.amount = amount
+    }
+}
+
 // MARK: - Fixed cost monitor
 
 struct FixedCostChange: Identifiable {
@@ -134,8 +350,10 @@ enum FixedCostMonitor {
         var matchedSuggestions: Set<String> = []
         for template in templates {
             let key = MerchantKey.make(template.name)
+            let linked = template.bankKeyList
             let candidates = suggestions.filter {
-                $0.merchantKey == key || $0.name.localizedCaseInsensitiveCompare(template.name) == .orderedSame
+                $0.merchantKey == key || linked.contains($0.merchantKey)
+                    || $0.name.localizedCaseInsensitiveCompare(template.name) == .orderedSame
             }
             guard let closest = candidates.min(by: { abs($0.amount - template.amount) < abs($1.amount - template.amount) })
             else { continue }
@@ -148,7 +366,9 @@ enum FixedCostMonitor {
 
         let newPayments = suggestions.filter { suggestion in
             !matchedSuggestions.contains(suggestion.id)
-                && !templates.contains { MerchantKey.make($0.name) == suggestion.merchantKey }
+                && !templates.contains {
+                    MerchantKey.make($0.name) == suggestion.merchantKey || $0.bankKeyList.contains(suggestion.merchantKey)
+                }
                 && (!suggestion.amountVaries || suggestion.count >= 5)
         }
         return (changes, newPayments)
@@ -174,6 +394,7 @@ enum Notifications {
         case budget = "notifyBudget"
         case weekly = "notifyWeekly"
         case fixedCostChanges = "notifyFixedCostChanges"
+        case planned = "notifyPlanned"
     }
 
     private static let sentBudgetAlertsKey = "sentBudgetAlerts"
@@ -199,6 +420,7 @@ enum Notifications {
     static func reschedule(context: ModelContext) {
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: ["payday", "weekly-summary"])
+        reschedulePlanned(context: context)
 
         let periods = (try? context.fetch(FetchDescriptor<BudgetPeriod>(sortBy: [SortDescriptor(\.startDate)]))) ?? []
         guard let current = periods.last(where: { $0.isCurrent }) else { return }
@@ -230,6 +452,31 @@ enum Notifications {
             content.sound = .default
             let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
             center.add(UNNotificationRequest(identifier: "weekly-summary", content: content, trigger: trigger))
+        }
+    }
+
+    static func cancelPlanned(key: String) {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["planned-" + key])
+    }
+
+    /// A reminder at 9:00 the day before each upcoming planned payment.
+    static func reschedulePlanned(context: ModelContext) {
+        let center = UNUserNotificationCenter.current()
+        let planned = (try? context.fetch(FetchDescriptor<PlannedPayment>())) ?? []
+        center.removePendingNotificationRequests(withIdentifiers: planned.map { "planned-" + $0.key })
+        guard isEnabled(.planned) else { return }
+        let calendar = Calendar.current
+        for payment in planned where !payment.isPaid {
+            guard let dayBefore = calendar.date(byAdding: .day, value: -1, to: payment.date) else { continue }
+            var components = calendar.dateComponents([.year, .month, .day], from: dayBefore)
+            components.hour = 9
+            guard let fireDate = calendar.date(from: components), fireDate > .now else { continue }
+            let content = UNMutableNotificationContent()
+            content.title = "Tomorrow: " + payment.name
+            content.body = "You planned to pay " + payment.amount.asCurrency + ". It's already deducted from what you have left."
+            content.sound = .default
+            let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
+            center.add(UNNotificationRequest(identifier: "planned-" + payment.key, content: content, trigger: trigger))
         }
     }
 
@@ -281,7 +528,7 @@ enum Insights {
                                                 to: calendar.startOfDay(for: .now)).day ?? 0) + 1
         guard elapsed >= 3, totalDays > elapsed else { return nil }
         let projected = spent / Double(elapsed) * Double(totalDays)
-        return (projected, period.totalIncome - period.totalFixedCosts - projected)
+        return (projected, period.availableToSpend - projected)
     }
 
     /// Share of the period that has passed (0...1).

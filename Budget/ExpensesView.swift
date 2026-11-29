@@ -11,6 +11,10 @@ struct ExpensesView: View {
     @State private var editing: Expense?
     @State private var searchText = ""
     @State private var showingImport = false
+    @State private var markingFixed: Expense?
+    @State private var linkingPlanned: Expense?
+    @Query(filter: #Predicate<PlannedPayment> { $0.isPaid == false }) private var openPlanned: [PlannedPayment]
+    @State private var confirmRemoveFixed = false
     @Query private var bankConnections: [BankConnection]
     @Query(filter: #Predicate<Expense> { $0.needsReview == true }) private var toReview: [Expense]
 
@@ -46,9 +50,15 @@ struct ExpensesView: View {
             : "Try a different search term."
     }
 
+    private func fixedBannerTitle(_ count: Int) -> String {
+        count == 1 ? "1 imported expense is a fixed cost" : "\(count) imported expenses are fixed costs"
+    }
+
     var body: some View {
         let period = PeriodManager.resolve(selectedPeriodID, in: periods)
         let dayGroups = groups(for: period)
+        let importedFixed = FixedCostMatcher.importedFixedCosts(in: expenses,
+                                                                 keys: FixedCostMatcher.fixedKeys(context: context))
 
         NavigationStack {
             List {
@@ -59,6 +69,20 @@ struct ExpensesView: View {
                 if !toReview.isEmpty {
                     Section {
                         ReviewBanner(count: toReview.count)
+                    }
+                }
+
+                if !importedFixed.isEmpty {
+                    Section {
+                        Button {
+                            confirmRemoveFixed = true
+                        } label: {
+                            Label(fixedBannerTitle(importedFixed.count), systemImage: "pin.slash")
+                                .foregroundStyle(.orange)
+                                .fontWeight(.medium)
+                        }
+                    } footer: {
+                        Text("Fixed costs are already deducted from your period, so these would be counted twice.")
                     }
                 }
 
@@ -80,6 +104,40 @@ struct ExpensesView: View {
                                 ExpenseRow(expense: expense)
                             }
                             .buttonStyle(.plain)
+                            .swipeActions(edge: .leading) {
+                                if expense.source == "bank" {
+                                    Button {
+                                        markingFixed = expense
+                                    } label: {
+                                        Label("Fixed cost", systemImage: "pin")
+                                    }
+                                    .tint(.blue)
+                                    if !openPlanned.isEmpty {
+                                        Button {
+                                            linkingPlanned = expense
+                                        } label: {
+                                            Label("Planned", systemImage: "calendar")
+                                        }
+                                        .tint(.purple)
+                                    }
+                                }
+                            }
+                            .contextMenu {
+                                if expense.source == "bank" {
+                                    Button {
+                                        markingFixed = expense
+                                    } label: {
+                                        Label("This is a fixed cost", systemImage: "pin")
+                                    }
+                                    if !openPlanned.isEmpty {
+                                        Button {
+                                            linkingPlanned = expense
+                                        } label: {
+                                            Label("This is a planned payment", systemImage: "calendar")
+                                        }
+                                    }
+                                }
+                            }
                         }
                         .onDelete { offsets in
                             for index in offsets {
@@ -117,6 +175,21 @@ struct ExpensesView: View {
             .searchable(text: $searchText, prompt: "Search notes or categories")
             .sheet(item: $editing) { expense in
                 ExpenseFormView(expense: expense)
+            }
+            .sheet(item: $markingFixed) { expense in
+                MarkFixedCostView(expense: expense)
+            }
+            .sheet(item: $linkingPlanned) { expense in
+                LinkPlannedPaymentView(expense: expense)
+            }
+            .confirmationDialog("Remove imported fixed costs?", isPresented: $confirmRemoveFixed,
+                                titleVisibility: .visible) {
+                Button("Remove", role: .destructive) {
+                    FixedCostMatcher.remove(importedFixed, context: context)
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("These bank payments belong to your fixed costs, which are already deducted from your period.")
             }
             .safeAreaInset(edge: .bottom) {
                 AddExpenseButton { showingAdd = true }

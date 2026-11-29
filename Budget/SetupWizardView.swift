@@ -19,6 +19,8 @@ struct DraftFixedCost: Identifiable {
     var mode: ChargeMode = .whenDue
     var anchorDate: Date = .now
     var isSavings: Bool = false
+    /// Merchant key of the bank payments, when imported from the bank.
+    var bankKey: String = ""
 
     var amount: Double { amountText.parsedNonNegativeAmount ?? 0 }
 
@@ -573,9 +575,11 @@ struct SetupWizardView: View {
         for cost in fixedCosts {
             let name = cost.name.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !name.isEmpty, cost.amount > 0 else { continue }
-            context.insert(FixedCostTemplate(name: name, amount: cost.amount, frequency: cost.frequency,
+            let template = FixedCostTemplate(name: name, amount: cost.amount, frequency: cost.frequency,
                                              mode: cost.mode, anchorDate: cost.anchorDate,
-                                             isSavings: cost.isSavings, sortOrder: order))
+                                             isSavings: cost.isSavings, sortOrder: order)
+            template.addBankKey(cost.bankKey)
+            context.insert(template)
             order += 1
         }
 

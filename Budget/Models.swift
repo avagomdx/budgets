@@ -96,6 +96,9 @@ final class FixedCostTemplate {
     var isSavings: Bool = false
     var sortOrder: Int = 0
     var category: BudgetCategory?
+    /// Merchant keys of bank payments that belong to this fixed cost, one per line.
+    /// Used so these payments aren't imported as expenses as well.
+    var bankKeys: String = ""
 
     init(name: String, amount: Double, frequency: CostFrequency, mode: ChargeMode,
          anchorDate: Date, isSavings: Bool, sortOrder: Int) {
@@ -121,6 +124,15 @@ final class FixedCostTemplate {
 
     var spec: FixedCostSpec {
         FixedCostSpec(amount: amount, frequency: frequency, mode: mode, anchorDate: anchorDate)
+    }
+
+    var bankKeyList: [String] {
+        bankKeys.split(separator: "\n").map(String.init).filter { !$0.isEmpty }
+    }
+
+    func addBankKey(_ merchantKey: String) {
+        guard !merchantKey.isEmpty, !bankKeyList.contains(merchantKey) else { return }
+        bankKeys = (bankKeyList + [merchantKey]).joined(separator: "\n")
     }
 }
 
@@ -176,6 +188,56 @@ final class BudgetPeriod {
     var totalIncome: Double { (incomes ?? []).reduce(0) { $0 + $1.amount } }
     var totalFixedCosts: Double { (fixedCosts ?? []).reduce(0) { $0 + $1.amount } }
     var totalSavings: Double { (fixedCosts ?? []).filter(\.isSavings).reduce(0) { $0 + $1.amount } }
+}
+
+extension BudgetPeriod {
+    /// One-off payments planned in this period (matched by date).
+    var plannedPayments: [PlannedPayment] {
+        guard let context = modelContext else { return [] }
+        let all = (try? context.fetch(FetchDescriptor<PlannedPayment>(sortBy: [SortDescriptor(\.date)]))) ?? []
+        return all.filter { self.contains($0.date) }
+    }
+
+    var totalPlanned: Double { plannedPayments.reduce(0) { $0 + $1.amount } }
+
+    /// Income minus everything that's already spoken for: fixed costs and planned payments.
+    var availableToSpend: Double { totalIncome - totalFixedCosts - totalPlanned }
+}
+
+// MARK: - Planned payments
+
+/// A one-off payment you know is coming, like paying off the credit card or paying someone back.
+/// It's deducted from "left to spend" in the period it falls in.
+@Model
+final class PlannedPayment {
+    var key: String = UUID().uuidString
+    var name: String = ""
+    var amount: Double = 0
+    var date: Date = Date.now
+    var note: String = ""
+    var isPaid: Bool = false
+    var paidDate: Date?
+    /// How the payee shows up at the bank (merchant key), to recognise the payment. Optional.
+    var payeeKey: String = ""
+    /// The payee as you typed it for the bank, for showing it again.
+    var payeeName: String = ""
+    /// ID of the bank transaction this was matched with.
+    var externalID: String = ""
+    var createdAt: Date = Date.now
+
+    init(name: String, amount: Double, date: Date, note: String = "") {
+        self.key = UUID().uuidString
+        self.name = name
+        self.amount = amount
+        self.date = date
+        self.note = note
+        self.createdAt = .now
+    }
+
+    /// Not paid yet while its date has passed (the bank payment wasn't found).
+    var isOverdue: Bool {
+        !isPaid && Calendar.current.startOfDay(for: date) < Calendar.current.startOfDay(for: .now)
+    }
 }
 
 @Model

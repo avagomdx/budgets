@@ -11,6 +11,7 @@ struct OverviewView: View {
     @Query private var bankConnections: [BankConnection]
     @Query(filter: #Predicate<Expense> { $0.needsReview == true }) private var toReview: [Expense]
     @Query(sort: \SavingsGoal.createdAt) private var goals: [SavingsGoal]
+    @Query(sort: \PlannedPayment.date) private var plannedPayments: [PlannedPayment]
     @AppStorage("bankPromptDismissed") private var bankPromptDismissed = false
     @State private var selectedPeriodID: PersistentIdentifier?
     @State private var confirmingEarlyStart = false
@@ -183,7 +184,7 @@ struct OverviewView: View {
         let spent = periodExpenses.reduce(0) { $0 + $1.amount }
 
         Section {
-            LeftToSpendCard(period: period, spent: spent)
+            LeftToSpendCard(period: period, spent: spent, planned: period.totalPlanned)
         }
 
         Section {
@@ -199,12 +200,19 @@ struct OverviewView: View {
                           subtitle: period.totalSavings > 0 ? "incl. \(period.totalSavings.asCurrency) savings" : nil,
                           amount: period.totalFixedCosts, sign: "− ")
             }
+            NavigationLink {
+                PlannedPaymentsView(period: period)
+            } label: {
+                AmountRow(title: "Planned payments",
+                          subtitle: plannedSubtitle(for: period),
+                          amount: period.totalPlanned, sign: "− ")
+            }
             AmountRow(title: "Spent", amount: spent, sign: "− ")
-            if period.isCurrent && bankConnections.contains(where: { $0.isValid }) {
+            if period.isCurrent {
                 NavigationLink {
-                    BalanceView()
+                    CashCheckView(period: period)
                 } label: {
-                    Label("Compare with bank balance", systemImage: "building.columns")
+                    Label("Check your money", systemImage: "banknote")
                 }
             }
         }
@@ -274,6 +282,18 @@ struct OverviewView: View {
         }
     }
 
+    /// "Next: Credit card on 21 Dec" or "Nothing planned".
+    private func plannedSubtitle(for period: BudgetPeriod) -> String {
+        let inPeriod = plannedPayments.filter { period.contains($0.date) }
+        if inPeriod.isEmpty {
+            return "Nothing planned · tap to add"
+        }
+        if let next = inPeriod.first(where: { !$0.isPaid }) {
+            return "Next: " + next.name + " on " + next.date.formatted(.dateTime.day().month(.abbreviated))
+        }
+        return "All paid"
+    }
+
     // MARK: - Salary came early
 
     private var currentPeriod: BudgetPeriod? {
@@ -297,8 +317,10 @@ struct OverviewView: View {
 private struct LeftToSpendCard: View {
     let period: BudgetPeriod
     let spent: Double
+    /// Passed in (instead of read from the period) so the card updates when planned payments change.
+    let planned: Double
 
-    private var left: Double { period.totalIncome - period.totalFixedCosts - spent }
+    private var left: Double { period.totalIncome - period.totalFixedCosts - planned - spent }
 
     private var title: String {
         period.endDate <= .now ? "Left over" : "Left to spend"

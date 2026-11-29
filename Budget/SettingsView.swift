@@ -20,6 +20,7 @@ struct SettingsView: View {
     @AppStorage(Notifications.Kind.budget.rawValue) private var notifyBudget = false
     @AppStorage(Notifications.Kind.weekly.rawValue) private var notifyWeekly = false
     @AppStorage(Notifications.Kind.fixedCostChanges.rawValue) private var notifyFixedChanges = false
+    @AppStorage(Notifications.Kind.planned.rawValue) private var notifyPlanned = false
     @AppStorage(AppLock.enabledKey) private var lockEnabled = false
     @State private var shareFile: ShareFile?
     @State private var importing = false
@@ -128,6 +129,7 @@ struct SettingsView: View {
             .onChange(of: notifyBudget) { _, on in notificationsChanged(on) }
             .onChange(of: notifyWeekly) { _, on in notificationsChanged(on) }
             .onChange(of: notifyFixedChanges) { _, on in notificationsChanged(on) }
+            .onChange(of: notifyPlanned) { _, on in notificationsChanged(on) }
             .onChange(of: paydayDay) { _, _ in applyRule() }
             .onChange(of: saturdayRaw) { _, _ in applyRule() }
             .onChange(of: sundayRaw) { _, _ in applyRule() }
@@ -184,6 +186,7 @@ struct SettingsView: View {
             Toggle("Budget at 80% and 100%", isOn: $notifyBudget)
             Toggle("Weekly summary (Sunday)", isOn: $notifyWeekly)
             Toggle("Fixed cost changes", isOn: $notifyFixedChanges)
+            Toggle("Planned payments (day before)", isOn: $notifyPlanned)
         } header: {
             Text("Notifications")
         } footer: {

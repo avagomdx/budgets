@@ -114,6 +114,7 @@ enum PeriodManager {
         for item in (try? context.fetch(FetchDescriptor<BudgetPeriod>())) ?? [] { context.delete(item) }
         for item in (try? context.fetch(FetchDescriptor<CategoryRule>())) ?? [] { context.delete(item) }
         for item in (try? context.fetch(FetchDescriptor<SavingsGoal>())) ?? [] { context.delete(item) }
+        for item in (try? context.fetch(FetchDescriptor<PlannedPayment>())) ?? [] { context.delete(item) }
         for item in (try? context.fetch(FetchDescriptor<BudgetCategory>())) ?? [] { context.delete(item) }
         for item in (try? context.fetch(FetchDescriptor<IncomeSource>())) ?? [] { context.delete(item) }
         for item in (try? context.fetch(FetchDescriptor<FixedCostTemplate>())) ?? [] { context.delete(item) }
@@ -154,9 +155,9 @@ enum PeriodManager {
         }
     }
 
-    /// Income − fixed costs − spent.
+    /// Income − fixed costs − planned payments − spent.
     static func leftToSpend(in period: BudgetPeriod, expenses: [Expense]) -> Double {
-        period.totalIncome - period.totalFixedCosts - spent(in: period, expenses: expenses)
+        period.availableToSpend - spent(in: period, expenses: expenses)
     }
 
     /// Unspent (or overspent, negative) budget carried into `period` for a category with carry-over on.

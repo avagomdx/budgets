@@ -5,6 +5,8 @@ import SwiftData
 struct HistoryView: View {
     @Query(sort: \BudgetPeriod.startDate, order: .reverse) private var periods: [BudgetPeriod]
     @Query private var expenses: [Expense]
+    /// Not used directly; makes the list update when planned payments change.
+    @Query private var plannedPayments: [PlannedPayment]
 
     var body: some View {
         NavigationStack {
@@ -30,7 +32,7 @@ struct HistoryView: View {
 
                 ForEach(periods) { period in
                     let spent = PeriodManager.spent(in: period, expenses: expenses)
-                    let left = period.totalIncome - period.totalFixedCosts - spent
+                    let left = period.availableToSpend - spent
                     let saved = period.totalSavings + left
 
                     Section {
@@ -39,6 +41,9 @@ struct HistoryView: View {
                                   subtitle: period.totalSavings > 0
                                       ? "incl. \(period.totalSavings.asCurrency) savings" : nil,
                                   amount: period.totalFixedCosts, sign: "− ")
+                        if period.totalPlanned > 0 {
+                            AmountRow(title: "Planned payments", amount: period.totalPlanned, sign: "− ")
+                        }
                         AmountRow(title: "Spent", amount: spent, sign: "− ")
                         AmountRow(title: period.isCurrent ? "Left so far" : "Left over",
                                   amount: left,

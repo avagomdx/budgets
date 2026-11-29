@@ -14,6 +14,20 @@ struct BackupFile: Codable {
     var expenses: [ExpenseBackup]
     var rules: [RuleBackup]?
     var goals: [GoalBackup]?
+    var plannedPayments: [PlannedPaymentBackup]?
+}
+
+struct PlannedPaymentBackup: Codable {
+    var key: String
+    var name: String
+    var amount: Double
+    var date: Date
+    var note: String
+    var isPaid: Bool
+    var paidDate: Date?
+    var payeeKey: String
+    var payeeName: String
+    var externalID: String
 }
 
 struct RuleBackup: Codable {
@@ -64,6 +78,7 @@ struct FixedCostTemplateBackup: Codable {
     var isSavings: Bool
     var sortOrder: Int
     var categoryID: String?
+    var bankKeys: String?
 }
 
 struct PeriodBackup: Codable {
@@ -157,7 +172,8 @@ enum BackupManager {
                                                          anchorDate: template.anchorDate,
                                                          isSavings: template.isSavings,
                                                          sortOrder: template.sortOrder,
-                                                         categoryID: categoryID(of: template.category)))
+                                                         categoryID: categoryID(of: template.category),
+                                                         bankKeys: template.bankKeys))
         }
 
         var periodItems: [PeriodBackup] = []
@@ -203,11 +219,18 @@ enum BackupManager {
                                         createdAt: goal.createdAt, icon: goal.icon))
         }
 
+        let plannedModels = (try? context.fetch(FetchDescriptor<PlannedPayment>(sortBy: [SortDescriptor(\.date)]))) ?? []
+        let plannedItems = plannedModels.map { item in
+            PlannedPaymentBackup(key: item.key, name: item.name, amount: item.amount, date: item.date,
+                                 note: item.note, isPaid: item.isPaid, paidDate: item.paidDate,
+                                 payeeKey: item.payeeKey, payeeName: item.payeeName, externalID: item.externalID)
+        }
+
         let payday = PaydayBackup(day: rule.day, saturday: rule.saturday.rawValue, sunday: rule.sunday.rawValue)
         return BackupFile(version: 1, createdAt: .now, payday: payday,
                           categories: categoryItems, incomeSources: sourceItems,
                           fixedCostTemplates: templateItems, periods: periodItems, expenses: expenseItems,
-                          rules: ruleItems, goals: goalItems)
+                          rules: ruleItems, goals: goalItems, plannedPayments: plannedItems)
     }
 
     /// Writes a backup to a temporary file and returns its URL (for the share sheet).
@@ -266,6 +289,7 @@ enum BackupManager {
                                              anchorDate: item.anchorDate, isSavings: item.isSavings,
                                              sortOrder: item.sortOrder)
             template.key = item.key
+            template.bankKeys = item.bankKeys ?? ""
             context.insert(template)
             template.category = categoryFor(item.categoryID)
         }
@@ -312,6 +336,17 @@ enum BackupManager {
             goal.createdAt = item.createdAt
             goal.icon = item.icon
             context.insert(goal)
+        }
+
+        for item in backup.plannedPayments ?? [] {
+            let payment = PlannedPayment(name: item.name, amount: item.amount, date: item.date, note: item.note)
+            payment.key = item.key
+            payment.isPaid = item.isPaid
+            payment.paidDate = item.paidDate
+            payment.payeeKey = item.payeeKey
+            payment.payeeName = item.payeeName
+            payment.externalID = item.externalID
+            context.insert(payment)
         }
 
         try? context.save()

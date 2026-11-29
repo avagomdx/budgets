@@ -254,6 +254,7 @@ struct FixedCostCheckView: View {
         let template = FixedCostTemplate(name: suggestion.name, amount: suggestion.amount,
                                          frequency: suggestion.frequency, mode: .whenDue,
                                          anchorDate: suggestion.lastDate, isSavings: false, sortOrder: order)
+        template.addBankKey(suggestion.merchantKey)
         context.insert(template)
         template.category = AutoCategory.suggest(for: suggestion.name, in: categories)
         try? context.save()

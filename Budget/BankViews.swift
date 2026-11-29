@@ -311,6 +311,7 @@ struct BankPickerView: View {
 struct CategoryMenu: View {
     let categories: [BudgetCategory]
     @Binding var selection: BudgetCategory?
+    @State private var addingCategory = false
 
     var body: some View {
         Menu {
@@ -321,6 +322,12 @@ struct CategoryMenu: View {
                 } label: {
                     Label(category.name, systemImage: category.icon)
                 }
+            }
+            Divider()
+            Button {
+                addingCategory = true
+            } label: {
+                Label("New category…", systemImage: "plus")
             }
         } label: {
             HStack(spacing: 4) {
@@ -335,6 +342,9 @@ struct CategoryMenu: View {
                     .font(.caption2)
             }
             .font(.caption)
+        }
+        .newCategoryAlert(isPresented: $addingCategory) { category in
+            selection = category
         }
     }
 }
@@ -353,6 +363,8 @@ struct FixedCostImportRow: Identifiable {
     let info: String
     let warning: Bool
     let alreadyExists: Bool
+    /// The bank's merchant key, so these payments are recognised as this fixed cost later.
+    var merchantKey: String = ""
 
     var isValid: Bool {
         !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && amountText.parsedAmount != nil
@@ -527,7 +539,8 @@ struct FixedCostImportView: View {
                                           anchorDate: suggestion.lastDate,
                                           info: info,
                                           warning: suggestion.amountVaries,
-                                          alreadyExists: exists)
+                                          alreadyExists: exists,
+                                          merchantKey: suggestion.merchantKey)
             }
         } catch {
             errorMessage = error.localizedDescription
@@ -539,6 +552,7 @@ struct FixedCostImportView: View {
         if isWizard { return false }
         return templates.contains { template in
             if template.name.localizedCaseInsensitiveCompare(suggestion.name) == .orderedSame { return true }
+            if template.bankKeyList.contains(suggestion.merchantKey) { return true }
             guard MerchantKey.make(template.name) == suggestion.merchantKey else { return false }
             return abs(template.amount - suggestion.amount) <= max(2, suggestion.amount * 0.25)
         }
@@ -560,7 +574,8 @@ struct FixedCostImportView: View {
                                        anchorDate: merchant.lastDate,
                                        info: "Added by you · last paid \(merchant.lastDate.formatted(.dateTime.day().month(.abbreviated)))",
                                        warning: false,
-                                       alreadyExists: false))
+                                       alreadyExists: false,
+                                       merchantKey: MerchantKey.make(merchant.name)))
     }
 
     private func addSelected() {
@@ -573,7 +588,8 @@ struct FixedCostImportView: View {
                                frequency: row.frequency,
                                mode: .whenDue,
                                anchorDate: row.anchorDate,
-                               isSavings: row.isSavings)
+                               isSavings: row.isSavings,
+                               bankKey: row.merchantKey)
             }
             onAddDrafts(drafts)
             dismiss()
@@ -587,6 +603,7 @@ struct FixedCostImportView: View {
                                              frequency: row.frequency, mode: .whenDue,
                                              anchorDate: row.anchorDate, isSavings: row.isSavings,
                                              sortOrder: order)
+            template.addBankKey(row.merchantKey)
             context.insert(template)
             template.category = row.category
             order += 1
@@ -744,6 +761,8 @@ struct TransactionImportView: View {
     @State private var didSetFromDate = false
     @State private var rows: [Row] = []
     @State private var skippedDuplicates = 0
+    @State private var skippedFixed = 0
+    @State private var skippedPlanned = 0
     @State private var includeIncoming = false
     @State private var isLoading = false
     @State private var errorMessage: String?
@@ -758,9 +777,25 @@ struct TransactionImportView: View {
     }
 
     private var emptyText: String {
-        skippedDuplicates > 0
-            ? "No new transactions. \(skippedDuplicates) were already imported."
-            : "No transactions in this period."
+        hiddenText.isEmpty ? "No transactions in this period." : "No new transactions. " + hiddenText
+    }
+
+    private var hiddenText: String {
+        var parts: [String] = []
+        if skippedFixed > 0 {
+            parts.append(skippedFixed == 1
+                ? "1 payment is one of your fixed costs and is hidden."
+                : "\(skippedFixed) payments are fixed costs and are hidden.")
+        }
+        if skippedPlanned > 0 {
+            parts.append(skippedPlanned == 1
+                ? "1 payment is a planned payment and is hidden."
+                : "\(skippedPlanned) payments are planned payments and are hidden.")
+        }
+        if skippedDuplicates > 0 {
+            parts.append("\(skippedDuplicates) transactions were already imported and are hidden.")
+        }
+        return parts.joined(separator: " ")
     }
 
     private var importButtonTitle: String {
@@ -773,7 +808,7 @@ struct TransactionImportView: View {
                 DatePicker("From", selection: $fromDate, in: ...Date.now, displayedComponents: .date)
                 Toggle("Include incoming money (as extra income)", isOn: $includeIncoming)
             } footer: {
-                Text("Transfers between your own accounts and payments that look like fixed costs are unticked, so they aren't counted twice. Transactions you imported before are skipped.")
+                Text("Fixed costs are already deducted from your period, so their payments are hidden. Transfers between your own accounts and other recurring payments are unticked. Transactions you imported before are skipped.")
             }
 
             if isLoading {
@@ -796,8 +831,8 @@ struct TransactionImportView: View {
                 } header: {
                     Text("\(visibleRows.count) transactions")
                 } footer: {
-                    if skippedDuplicates > 0 {
-                        Text("\(skippedDuplicates) transactions were already imported and are hidden.")
+                    if !hiddenText.isEmpty {
+                        Text(hiddenText)
                     }
                 }
             }
@@ -885,7 +920,11 @@ struct TransactionImportView: View {
         errorMessage = nil
         defer { isLoading = false }
         do {
-            let fetched = try await BankLink.fetchTransactions(context: context, from: fromDate)
+            // Look back further than the chosen date, to recognise recurring payments.
+            let fetched = try await BankLink.fetchTransactions(context: context,
+                                                               from: min(fromDate, FixedCostMatcher.learningStart))
+            FixedCostMatcher.learn(from: fetched, context: context)
+            let plannedIDs = PlannedMatcher.match(fetched.transactions, context: context)
             let alreadyImported = Set(expenses.map(\.externalID).filter { !$0.isEmpty })
 
             // Remember which category you used for a merchant before.
@@ -896,27 +935,41 @@ struct TransactionImportView: View {
                 }
             }
 
-            let fixedKeys = Set(templates.map { MerchantKey.make($0.name) })
-                .union(RecurringDetector.detect(fetched.transactions, ownIBANs: fetched.ownIBANs).map(\.merchantKey))
+            let fixedKeys = FixedCostMatcher.fixedKeys(context: context)
+            let recurringKeys = Set(RecurringDetector.detect(fetched.transactions, ownIBANs: fetched.ownIBANs)
+                .map(\.merchantKey))
             let incomeKeys = Set(incomeSources.map { MerchantKey.make($0.name) })
                 .union(RecurringDetector.detect(fetched.transactions, ownIBANs: fetched.ownIBANs, incoming: true)
                     .map(\.merchantKey))
 
             var newRows: [Row] = []
             var duplicates = 0
+            var fixedCount = 0
+            var plannedCount = 0
             for transaction in fetched.transactions where transaction.date >= Calendar.current.startOfDay(for: fromDate) {
                 if alreadyImported.contains(transaction.id) {
                     duplicates += 1
                     continue
                 }
+                if plannedIDs.contains(transaction.id) {
+                    plannedCount += 1
+                    continue
+                }
                 let isOwnTransfer = fetched.ownIBANs.contains(transaction.counterpartyIBAN)
-                let looksFixed = transaction.isDebit && fixedKeys.contains(transaction.merchantKey)
+                let isFixed = transaction.isDebit && fixedKeys.contains(transaction.merchantKey)
+                    && !fetched.ownIBANs.contains(transaction.counterpartyIBAN)
+                if isFixed {
+                    // Already deducted at the start of the period: don't show it at all.
+                    fixedCount += 1
+                    continue
+                }
+                let looksRecurring = transaction.isDebit && recurringKeys.contains(transaction.merchantKey)
                 let looksLikeIncome = !transaction.isDebit && incomeKeys.contains(transaction.merchantKey)
                 var note: String?
                 if isOwnTransfer {
                     note = "Transfer between your own accounts"
-                } else if looksFixed {
-                    note = "Looks like a fixed cost"
+                } else if looksRecurring {
+                    note = "Looks like a recurring payment"
                 } else if looksLikeIncome {
                     note = "Regular income, already counted in your period's income"
                 }
@@ -926,12 +979,14 @@ struct TransactionImportView: View {
                                                 in: categories, rules: rules))
                     : nil
                 newRows.append(Row(transaction: transaction,
-                                   include: !isOwnTransfer && !looksFixed && !looksLikeIncome,
+                                   include: !isOwnTransfer && !looksRecurring && !looksLikeIncome,
                                    category: category,
                                    note: note))
             }
             rows = newRows
             skippedDuplicates = duplicates
+            skippedFixed = fixedCount
+            skippedPlanned = plannedCount
         } catch {
             rows = []
             errorMessage = error.localizedDescription

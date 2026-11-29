@@ -18,6 +18,7 @@ struct ExpenseFormView: View {
     @State private var receiptData: Data?
     @State private var didLoadReceipt = false
     @State private var confirmDelete = false
+    @State private var addingCategory = false
     @FocusState private var amountFocused: Bool
 
     init(expense: Expense? = nil) {
@@ -51,17 +52,13 @@ struct ExpenseFormView: View {
 
                 // Category
                 Section {
-                    if categories.isEmpty {
-                        Text("Create a category in Settings first.")
-                            .foregroundStyle(.secondary)
-                    } else {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 76), spacing: 8)], spacing: 8) {
-                            ForEach(categories) { category in
-                                categoryChip(category)
-                            }
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 76), spacing: 8)], spacing: 8) {
+                        ForEach(categories) { category in
+                            categoryChip(category)
                         }
-                        .padding(.vertical, 4)
+                        newCategoryChip
                     }
+                    .padding(.vertical, 4)
                 } header: {
                     Text("Category")
                 }
@@ -109,10 +106,10 @@ struct ExpenseFormView: View {
                         .fontWeight(.semibold)
                         .disabled(!canSave)
                 }
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    Button("Done") { amountFocused = false }
-                }
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .newCategoryAlert(isPresented: $addingCategory) { category in
+                selectedCategory = category
             }
             .confirmationDialog("Delete this expense?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) { deleteExpense() }
@@ -165,6 +162,30 @@ struct ExpenseFormView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+
+    private var newCategoryChip: some View {
+        Button {
+            Keyboard.dismiss()
+            addingCategory = true
+        } label: {
+            VStack(spacing: 6) {
+                Image(systemName: "plus")
+                    .font(.system(size: 18, weight: .semibold))
+                    .frame(width: 40, height: 40)
+                    .background(Color(uiColor: .secondarySystemFill),
+                                in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                Text("New")
+                    .font(.caption)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 8)
+            .foregroundStyle(Color.accentColor)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("New category")
     }
 
     private func dayChip(_ title: String, daysAgo: Int) -> some View {

@@ -19,11 +19,15 @@ struct ReviewView: View {
 
     @State private var ruleOffer: RuleOffer?
     @State private var isSyncing = false
+    @State private var markingFixed: Expense?
+    @State private var linkingPlanned: Expense?
+    @State private var newCategoryFor: Expense?
+    @Query(filter: #Predicate<PlannedPayment> { $0.isPaid == false }) private var openPlanned: [PlannedPayment]
 
     var body: some View {
         List {
             Section {
-                Text("New payments from your bank. Check the category and tap ✓. Swipe left on anything that isn't an expense, like a transfer.")
+                Text("New payments from your bank. Check the category and tap ✓. Swipe left on anything that isn't an expense, like a transfer. Swipe right on a fixed cost or planned payment, so it isn't counted twice.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
@@ -56,6 +60,22 @@ struct ReviewView: View {
                     .accessibilityLabel("Confirm")
                 }
                 .padding(.vertical, 2)
+                .swipeActions(edge: .leading) {
+                    Button {
+                        markingFixed = expense
+                    } label: {
+                        Label("Fixed cost", systemImage: "pin")
+                    }
+                    .tint(.blue)
+                    if !openPlanned.isEmpty {
+                        Button {
+                            linkingPlanned = expense
+                        } label: {
+                            Label("Planned", systemImage: "calendar")
+                        }
+                        .tint(.purple)
+                    }
+                }
             }
             .onDelete { offsets in
                 for index in offsets {
@@ -82,6 +102,18 @@ struct ReviewView: View {
         .refreshable {
             await BankSync.syncIfNeeded(context: context, force: true)
         }
+        .sheet(item: $markingFixed) { expense in
+            MarkFixedCostView(expense: expense)
+        }
+        .sheet(item: $linkingPlanned) { expense in
+            LinkPlannedPaymentView(expense: expense)
+        }
+        .newCategoryAlert(isPresented: Binding(get: { newCategoryFor != nil },
+                                               set: { if !$0 { newCategoryFor = nil } })) { category in
+            if let expense = newCategoryFor {
+                change(expense, to: category)
+            }
+        }
         .confirmationDialog(ruleOffer.map { "Always put \($0.merchant) in \($0.category.name)?" } ?? "",
                             isPresented: Binding(get: { ruleOffer != nil }, set: { if !$0 { ruleOffer = nil } }),
                             titleVisibility: .visible,
@@ -107,6 +139,12 @@ struct ReviewView: View {
                 } label: {
                     Label(category.name, systemImage: category.icon)
                 }
+            }
+            Divider()
+            Button {
+                newCategoryFor = expense
+            } label: {
+                Label("New category…", systemImage: "plus")
             }
         } label: {
             HStack(spacing: 4) {
@@ -270,5 +308,103 @@ struct RuleEditView: View {
                 }
             }
         }
+    }
+}
+
+// MARK: - Marking a bank payment as a fixed cost
+
+/// Links a bank payment to one of your fixed costs, so payments to this merchant
+/// are no longer imported as expenses (fixed costs are already deducted from your period).
+struct MarkFixedCostView: View {
+    let merchantName: String
+    let merchantKey: String
+    let amount: Double
+    let date: Date
+    let category: BudgetCategory?
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var context
+    @Query(sort: \FixedCostTemplate.sortOrder) private var templates: [FixedCostTemplate]
+    @Query(sort: \BudgetPeriod.startDate) private var periods: [BudgetPeriod]
+
+    init(expense: Expense) {
+        merchantName = expense.note.isEmpty ? "this merchant" : expense.note
+        merchantKey = MerchantKey.make(expense.note)
+        amount = expense.amount
+        date = expense.date
+        category = expense.category
+    }
+
+    private var newCostTitle: String {
+        "Add as new monthly fixed cost (" + amount.asCurrency + ")"
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Text("Fixed costs are already deducted from your period. Payments to \(merchantName) will no longer be imported as expenses, and the ones already imported are removed.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+
+                if !templates.isEmpty {
+                    Section {
+                        ForEach(templates) { template in
+                            Button {
+                                mark(as: template)
+                            } label: {
+                                HStack {
+                                    Text(template.name)
+                                        .foregroundStyle(Color.primary)
+                                    Spacer()
+                                    Text(template.amount.asCurrency)
+                                        .monospacedDigit()
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    } header: {
+                        Text("Which fixed cost is it?")
+                    }
+                }
+
+                Section {
+                    Button(newCostTitle) {
+                        addNewFixedCost()
+                    }
+                    Button("Not in my fixed costs, just skip it") {
+                        mark(as: nil)
+                    }
+                }
+            }
+            .navigationTitle("Fixed cost")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+            }
+        }
+    }
+
+    private func mark(as template: FixedCostTemplate?) {
+        FixedCostMatcher.markAsFixedCost(merchantKey: merchantKey, template: template, context: context)
+        dismiss()
+    }
+
+    private func addNewFixedCost() {
+        let order = (templates.map(\.sortOrder).max() ?? -1) + 1
+        let template = FixedCostTemplate(name: merchantName, amount: amount, frequency: .monthly, mode: .whenDue,
+                                         anchorDate: date, isSavings: false, sortOrder: order)
+        template.addBankKey(merchantKey)
+        context.insert(template)
+        template.category = category
+        try? context.save()
+        FixedCostMatcher.markAsFixedCost(merchantKey: merchantKey, template: template, context: context)
+        if let current = periods.last(where: { $0.isCurrent }) {
+            PeriodManager.addMissingDefaultFixedCosts(to: current, context: context)
+        }
+        dismiss()
     }
 }

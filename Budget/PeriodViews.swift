@@ -506,7 +506,7 @@ struct CheckInView: View {
 
                 Section {
                     AmountRow(title: "Left to spend this period",
-                              amount: period.totalIncome - period.totalFixedCosts)
+                              amount: period.availableToSpend)
                         .fontWeight(.semibold)
                 }
             }
