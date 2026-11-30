@@ -10,6 +10,15 @@
       "bundleIdentifier": "com.anthony.budget",
       "versions": [
         {
+          "version": "1.6.5",
+          "buildVersion": "22",
+          "date": "2026-11-30T15:49:12Z",
+          "localizedDescription": "Decimal amounts, store copy before updates, save errors shown, tests",
+          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.6.5/Budget.ipa",
+          "size": 1923095,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.6.4",
           "buildVersion": "21",
           "date": "2026-11-30T14:06:16Z",
@@ -89,21 +98,12 @@
           "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.4.0/Budget.ipa",
           "size": 1453145,
           "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.3.1",
-          "buildVersion": "9",
-          "date": "2026-11-27T18:24:34Z",
-          "localizedDescription": "Recognize weekly payments charged in batches",
-          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.3.1/Budget.ipa",
-          "size": 1093710,
-          "minOSVersion": "17.0"
         }
       ],
       "name": "Budget",
       "developerName": "avagomdx",
-      "subtitle": "Personal budgets and expenses",
-      "localizedDescription": "Track your spending and stay within budget.\n\n• Budgets per category with progress bars\n• Quick expense entry, date defaults to today\n• Monthly and daily overviews\n• CSV export\n\nAll data stays on your iPhone.",
+      "subtitle": "Budget from payday to payday",
+      "localizedDescription": "Budget from payday to payday and see what you can still spend.\n\n• Pay periods with income, fixed costs and budgets per category\n• Can I make it: your real money against what still goes out before payday\n• Bank sync via Enable Banking, with a list of payments to check\n• Planned payments, cash and ATM withdrawals\n• Savings goals, trends and a fixed cost check\n• Quick expense entry, Siri & Shortcuts, Face ID, receipt photos\n• Backup, restore and CSV export\n\nAll data stays on your iPhone.",
       "iconURL": "https://raw.githubusercontent.com/avagomdx/budgets/main/icon.png",
       "tintColor": "#239E6B",
       "category": "utilities",
