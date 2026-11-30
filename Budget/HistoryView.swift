@@ -19,7 +19,7 @@ struct HistoryView: View {
 
     /// Newest first, with what each period carried over from the ones before it.
     private var blocks: [Block] {
-        var carry = 0.0
+        var carry: Decimal = 0
         var result: [Block] = []
         for period in periods {
             let spent = PeriodManager.spent(in: period, expenses: expenses)
