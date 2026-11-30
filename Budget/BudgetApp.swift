@@ -13,7 +13,7 @@ struct BudgetApp: App {
             BudgetPeriod.self, IncomeEntry.self, PeriodFixedCost.self,
             BankConnection.self, BankAccountLink.self,
             CategoryRule.self, SavingsGoal.self,
-            PlannedPayment.self, CashWithdrawal.self,
+            PlannedPayment.self, CashWithdrawal.self, PeriodBudget.self,
         ])
         let configuration = ModelConfiguration("BudgetV2", schema: schema)
         do {

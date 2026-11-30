@@ -191,16 +191,20 @@ struct OverviewView: View {
                     CategoryDetailView(category: category, period: period)
                 } label: {
                     BudgetRow(category: category,
+                              budget: period.budget(for: category),
                               spent: PeriodManager.spent(in: period, category: category, expenses: expenses),
                               fixed: PeriodManager.fixedCosts(in: period, category: category))
                 }
             }
+            NavigationLink {
+                PeriodBudgetsView(period: period)
+            } label: {
+                Label("Change budgets for this period", systemImage: "slider.horizontal.3")
+            }
         } header: {
             Text("Budgets")
         } footer: {
-            if let text = budgetFooter {
-                Text(text)
-            }
+            Text("Budgets this period: " + period.totalBudgets.asCurrency + ".")
         }
     }
 
@@ -222,12 +226,6 @@ struct OverviewView: View {
                 Text("Coming up")
             }
         }
-    }
-
-    private var budgetFooter: String? {
-        let budgeted = categories.reduce(0) { $0 + $1.budget }
-        guard budgeted > 0 else { return nil }
-        return "Your budgets add up to " + budgeted.asCurrency + " per period."
     }
 
     // MARK: - Periods
@@ -334,6 +332,8 @@ private struct LeftToSpendCard: View {
 
 private struct BudgetRow: View {
     let category: BudgetCategory
+    /// This period's budget for the category.
+    let budget: Double
     let spent: Double
     let fixed: Double
 
@@ -342,7 +342,7 @@ private struct BudgetRow: View {
     }
 
     private var amountText: String {
-        category.budget > 0 ? spent.asCurrency + " of " + category.budget.asCurrency : spent.asCurrency
+        budget > 0 ? spent.asCurrency + " of " + budget.asCurrency : spent.asCurrency
     }
 
     var body: some View {
@@ -355,9 +355,9 @@ private struct BudgetRow: View {
                     Text(amountText)
                         .monospacedDigit()
                         .font(.subheadline.weight(.medium))
-                        .foregroundStyle(category.budget > 0 && spent > category.budget ? Color.red : Color.primary)
+                        .foregroundStyle(budget > 0 && spent > budget ? Color.red : Color.primary)
                 }
-                BudgetBar(spent: spent, budget: category.budget, color: category.color)
+                BudgetBar(spent: spent, budget: budget, color: category.color)
                 if fixed > 0 {
                     Text(fixedNote)
                         .font(.caption2)

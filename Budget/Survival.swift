@@ -196,9 +196,11 @@ struct SurvivalNumbers {
             .reduce(0) { $0 + $1.amount }
 
         var restOfBudgets = 0.0
-        for category in categories where category.budget > 0 {
+        for category in categories {
+            let budget = current.budget(for: category)
+            guard budget > 0 else { continue }
             let spent = PeriodManager.spent(in: current, category: category, expenses: expenses)
-            restOfBudgets += max(0, category.budget - spent)
+            restOfBudgets += max(0, budget - spent)
         }
 
         var nextBudgets = 0.0
@@ -207,9 +209,11 @@ struct SurvivalNumbers {
         if let next {
             nextSpent = PeriodManager.spent(in: next, expenses: expenses)
             nextBudgets = nextSpent
-            for category in categories where category.budget > 0 {
+            for category in categories {
+                let budget = next.budget(for: category)
+                guard budget > 0 else { continue }
                 let spent = PeriodManager.spent(in: next, category: category, expenses: expenses)
-                nextBudgets += max(0, category.budget - spent)
+                nextBudgets += max(0, budget - spent)
             }
             nextPlanned = planned.filter { next.contains($0.date) }.reduce(0) { $0 + $1.amount }
         }

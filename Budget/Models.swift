@@ -9,7 +9,8 @@ final class BudgetCategory {
     var name: String = ""
     var icon: String = "tag"
     var colorName: String = "blue"
-    /// Budget per pay period. 0 = no budget.
+    /// Budget used for the very first period (set in the setup). After that, every period
+    /// has its own budgets (`PeriodBudget`), copied from the period before.
     var budget: Double = 0
     /// Move unspent (or overspent) budget to the next period.
     var carryOver: Bool = false
@@ -26,6 +27,9 @@ final class BudgetCategory {
 
     @Relationship(deleteRule: .cascade, inverse: \CategoryRule.category)
     var rules: [CategoryRule]? = []
+
+    @Relationship(deleteRule: .cascade, inverse: \PeriodBudget.category)
+    var periodBudgets: [PeriodBudget]? = []
 
     init(name: String, icon: String, colorName: String, budget: Double, carryOver: Bool = false, sortOrder: Int) {
         self.name = name
@@ -186,6 +190,9 @@ final class BudgetPeriod {
     @Relationship(deleteRule: .cascade, inverse: \PeriodFixedCost.period)
     var fixedCosts: [PeriodFixedCost]? = []
 
+    @Relationship(deleteRule: .cascade, inverse: \PeriodBudget.period)
+    var budgets: [PeriodBudget]? = []
+
     init(startDate: Date, endDate: Date, isCheckedIn: Bool) {
         self.startDate = startDate
         self.endDate = endDate
@@ -227,6 +234,17 @@ final class BudgetPeriod {
 }
 
 extension BudgetPeriod {
+    /// This period's budget for a category (0 = no budget).
+    func budget(for category: BudgetCategory) -> Double {
+        let id = category.persistentModelID
+        return (budgets ?? []).first { $0.category?.persistentModelID == id }?.amount ?? 0
+    }
+
+    /// All budgets of this period added up.
+    var totalBudgets: Double {
+        (budgets ?? []).filter { $0.category != nil }.reduce(0) { $0 + $1.amount }
+    }
+
     /// One-off payments planned in this period (matched by date).
     var plannedPayments: [PlannedPayment] {
         guard let context = modelContext else { return [] }
@@ -238,6 +256,20 @@ extension BudgetPeriod {
 
     /// Income minus everything that's already spoken for: fixed costs and planned payments.
     var availableToSpend: Double { totalIncome - totalFixedCosts - totalPlanned }
+}
+
+// MARK: - Budgets per period
+
+/// The budget of one category in one period.
+@Model
+final class PeriodBudget {
+    var amount: Double = 0
+    var period: BudgetPeriod?
+    var category: BudgetCategory?
+
+    init(amount: Double) {
+        self.amount = amount
+    }
 }
 
 // MARK: - Planned payments

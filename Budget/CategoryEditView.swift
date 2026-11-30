@@ -13,30 +13,20 @@ struct CategoryEditView: View {
     @State private var name: String
     @State private var icon: String
     @State private var colorName: String
-    @State private var budgetText: String
 
     init(category: BudgetCategory?) {
         self.category = category
         _name = State(initialValue: category?.name ?? "")
         _icon = State(initialValue: category?.icon ?? "tag")
         _colorName = State(initialValue: category?.colorName ?? "blue")
-        let budget = category?.budget ?? 0
-        _budgetText = State(initialValue: budget > 0 ? budget.editableAmount : "")
     }
 
     private var trimmedName: String {
         name.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// nil = invalid input; empty field = 0 (no budget)
-    private var budget: Double? {
-        let text = budgetText.trimmingCharacters(in: .whitespaces)
-        if text.isEmpty { return 0 }
-        return text.parsedAmount
-    }
-
     private var canSave: Bool {
-        !trimmedName.isEmpty && budget != nil
+        !trimmedName.isEmpty
     }
 
     var body: some View {
@@ -50,15 +40,9 @@ struct CategoryEditView: View {
             }
 
             Section {
-                HStack {
-                    Text(AppFormat.currencySymbol).foregroundStyle(.secondary)
-                    TextField("No budget", text: $budgetText)
-                        .keyboardType(.decimalPad)
-                }
-            } header: {
-                Text("Budget per period")
-            } footer: {
-                Text("Leave empty if you don't want to track a budget for this category.")
+                Text("Budgets are set per period: Home → Change budgets for this period, or Plan → Budgets this period.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
             }
 
             CategoryStylePicker(icon: $icon, colorName: $colorName)
@@ -75,16 +59,15 @@ struct CategoryEditView: View {
     }
 
     private func save() {
-        guard let budget, !trimmedName.isEmpty else { return }
+        guard !trimmedName.isEmpty else { return }
         if let category {
             category.name = trimmedName
             category.icon = icon
             category.colorName = colorName
-            category.budget = budget
         } else {
             let nextOrder = (categories.map(\.sortOrder).max() ?? -1) + 1
             context.insert(BudgetCategory(name: trimmedName, icon: icon, colorName: colorName,
-                                          budget: budget, sortOrder: nextOrder))
+                                          budget: 0, sortOrder: nextOrder))
         }
         try? context.save()
         dismiss()

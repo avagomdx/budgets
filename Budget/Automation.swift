@@ -578,7 +578,7 @@ enum Notifications {
         var sent = Set(defaults.stringArray(forKey: sentBudgetAlertsKey) ?? [])
         let periodKey = String(Int(current.startDate.timeIntervalSince1970))
 
-        for category in categories where category.budget > 0 {
+        for category in categories where current.budget(for: category) > 0 {
             let budget = PeriodManager.effectiveBudget(category: category, period: current,
                                                        periods: periods, expenses: expenses)
             guard budget > 0 else { continue }

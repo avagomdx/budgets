@@ -88,6 +88,12 @@ struct PeriodBackup: Codable {
     var isCheckedIn: Bool
     var incomes: [IncomeEntryBackup]
     var fixedCosts: [PeriodFixedCostBackup]
+    var budgets: [PeriodBudgetBackup]?
+}
+
+struct PeriodBudgetBackup: Codable {
+    var categoryID: String?
+    var amount: Double
 }
 
 struct IncomeEntryBackup: Codable {
@@ -212,9 +218,13 @@ enum BackupManager {
                                                         bankPaymentIDs: cost.bankPaymentIDs,
                                                         markedPaid: cost.markedPaid))
             }
+            let budgetItems = (period.budgets ?? []).map { item in
+                PeriodBudgetBackup(categoryID: categoryID(of: item.category), amount: item.amount)
+            }
             periodItems.append(PeriodBackup(startDate: period.startDate, endDate: period.endDate,
                                             isCheckedIn: period.isCheckedIn,
-                                            incomes: incomeItems, fixedCosts: fixedItems))
+                                            incomes: incomeItems, fixedCosts: fixedItems,
+                                            budgets: budgetItems))
         }
 
         var expenseItems: [ExpenseBackup] = []
@@ -327,6 +337,13 @@ enum BackupManager {
         for item in backup.periods {
             let period = BudgetPeriod(startDate: item.startDate, endDate: item.endDate, isCheckedIn: item.isCheckedIn)
             context.insert(period)
+            for budget in item.budgets ?? [] {
+                guard let category = categoryFor(budget.categoryID) else { continue }
+                let periodBudget = PeriodBudget(amount: budget.amount)
+                context.insert(periodBudget)
+                periodBudget.period = period
+                periodBudget.category = category
+            }
             for income in item.incomes {
                 let entry = IncomeEntry(name: income.name, amount: income.amount, isExtra: income.isExtra,
                                         date: income.date, sortOrder: income.sortOrder, sourceKey: income.sourceKey)

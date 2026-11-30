@@ -12,6 +12,7 @@ enum PeriodManager {
     /// only the newest one still needs a check-in.
     static func ensureCurrentPeriod(context: ModelContext, rule: PaydayRule = .saved) {
         removeOldLeftoverIncome(context: context)
+        fillMissingBudgets(context: context)
         let now = Date.now
         let descriptor = FetchDescriptor<BudgetPeriod>(sortBy: [SortDescriptor(\.startDate)])
         let periods = (try? context.fetch(descriptor)) ?? []
@@ -49,11 +50,65 @@ enum PeriodManager {
         UserDefaults.standard.set(true, forKey: doneKey)
     }
 
+    /// Periods from before budgets were kept per period (or from an old backup) get the
+    /// categories' starting budgets.
+    private static func fillMissingBudgets(context: ModelContext) {
+        let periods = (try? context.fetch(FetchDescriptor<BudgetPeriod>())) ?? []
+        let empty = periods.filter { ($0.budgets ?? []).isEmpty }
+        guard !empty.isEmpty else { return }
+        let categories = (try? context.fetch(FetchDescriptor<BudgetCategory>())) ?? []
+        for period in empty {
+            for category in categories where category.budget > 0 {
+                let item = PeriodBudget(amount: category.budget)
+                context.insert(item)
+                item.period = period
+                item.category = category
+            }
+        }
+        try? context.save()
+    }
+
+    /// Sets a category's budget in one period.
+    static func setBudget(_ amount: Double, for category: BudgetCategory, in period: BudgetPeriod,
+                          context: ModelContext) {
+        let id = category.persistentModelID
+        if let existing = (period.budgets ?? []).first(where: { $0.category?.persistentModelID == id }) {
+            existing.amount = amount
+        } else {
+            let item = PeriodBudget(amount: amount)
+            context.insert(item)
+            item.period = period
+            item.category = category
+        }
+        try? context.save()
+    }
+
+    /// Gives `period` the budgets of `source`; without a source, the categories' starting budgets.
+    static func copyBudgets(into period: BudgetPeriod, from source: BudgetPeriod?, context: ModelContext) {
+        let categories = (try? context.fetch(FetchDescriptor<BudgetCategory>())) ?? []
+        for category in categories {
+            let amount = source.map { $0.budget(for: category) } ?? category.budget
+            let id = category.persistentModelID
+            if let existing = (period.budgets ?? []).first(where: { $0.category?.persistentModelID == id }) {
+                existing.amount = amount
+            } else if amount > 0 {
+                let item = PeriodBudget(amount: amount)
+                context.insert(item)
+                item.period = period
+                item.category = category
+            }
+        }
+    }
+
     /// Creates a period and fills it with copies of the default income and fixed costs.
     @discardableResult
     static func createPeriod(start: Date, end: Date, checkedIn: Bool, context: ModelContext) -> BudgetPeriod {
+        let existing = (try? context.fetch(FetchDescriptor<BudgetPeriod>(sortBy: [SortDescriptor(\.startDate)]))) ?? []
+        let previous = existing.last { $0.startDate < start }
         let period = BudgetPeriod(startDate: start, endDate: end, isCheckedIn: checkedIn)
         context.insert(period)
+        // Budgets are copied from the period before.
+        copyBudgets(into: period, from: previous, context: context)
 
         let sources = (try? context.fetch(FetchDescriptor<IncomeSource>(sortBy: [SortDescriptor(\.sortOrder)]))) ?? []
         for (index, source) in sources.enumerated() {
@@ -171,6 +226,7 @@ enum PeriodManager {
         for item in (try? context.fetch(FetchDescriptor<Expense>())) ?? [] { context.delete(item) }
         for item in (try? context.fetch(FetchDescriptor<IncomeEntry>())) ?? [] { context.delete(item) }
         for item in (try? context.fetch(FetchDescriptor<PeriodFixedCost>())) ?? [] { context.delete(item) }
+        for item in (try? context.fetch(FetchDescriptor<PeriodBudget>())) ?? [] { context.delete(item) }
         for item in (try? context.fetch(FetchDescriptor<BudgetPeriod>())) ?? [] { context.delete(item) }
         for item in (try? context.fetch(FetchDescriptor<CategoryRule>())) ?? [] { context.delete(item) }
         for item in (try? context.fetch(FetchDescriptor<SavingsGoal>())) ?? [] { context.delete(item) }
@@ -239,9 +295,11 @@ enum PeriodManager {
         for earlier in periods where earlier.startDate < period.startDate {
             var expectedSpent = spent(in: earlier, expenses: expenses)
             if earlier.endDate > .now {
-                for category in categories where category.budget > 0 {
+                for category in categories {
+                    let budget = earlier.budget(for: category)
+                    guard budget > 0 else { continue }
                     let spentInCategory = spent(in: earlier, category: category, expenses: expenses)
-                    expectedSpent += max(0, category.budget - spentInCategory)
+                    expectedSpent += max(0, budget - spentInCategory)
                 }
             }
             carry += earlier.availableToSpend - expectedSpent
@@ -257,7 +315,7 @@ enum PeriodManager {
     /// Budget for a category in a period. (What's left over moves on as a whole, not per category.)
     static func effectiveBudget(category: BudgetCategory, period: BudgetPeriod,
                                 periods: [BudgetPeriod], expenses: [Expense]) -> Double {
-        category.budget
+        period.budget(for: category)
     }
 
     /// Fixed costs (incl. savings) in a period assigned to a category.

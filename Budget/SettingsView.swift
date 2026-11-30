@@ -324,10 +324,10 @@ struct DefaultsView: View {
                 NavigationLink {
                     CategoriesSettingsView()
                 } label: {
-                    LabeledContent("Categories & budgets", value: categories.reduce(0) { $0 + $1.budget }.asCurrency)
+                    Text("Categories")
                 }
             } footer: {
-                Text("Every new period starts with these. You rarely need this screen: when you change something in the Plan tab and choose \"From now on\", these defaults are updated too.")
+                Text("Every new period starts with this income and these fixed costs. Budgets are copied from the period before. You rarely need this screen: when you change something in the Plan tab and choose \"From now on\", these defaults are updated too.")
             }
         }
         .navigationTitle("Defaults")
@@ -349,10 +349,6 @@ struct CategoriesSettingsView: View {
         expenses.filter { $0.category == nil }
     }
 
-    private var totalBudget: Double {
-        categories.reduce(0) { $0 + $1.budget }
-    }
-
     var body: some View {
         List {
             Section {
@@ -363,10 +359,6 @@ struct CategoriesSettingsView: View {
                         HStack(spacing: 12) {
                             CategoryIcon(category: category)
                             Text(category.name)
-                            Spacer()
-                            Text(category.budget > 0 ? category.budget.asCurrency : "No budget")
-                                .foregroundStyle(.secondary)
-                                .monospacedDigit()
                         }
                     }
                 }
@@ -383,7 +375,7 @@ struct CategoriesSettingsView: View {
                     Label("Add category", systemImage: "plus")
                 }
             } footer: {
-                Text("Total budget per period: \(totalBudget.asCurrency). Swipe left to delete, or tap Edit to reorder.")
+                Text("Budgets are set per period on Home or in Plan. Swipe left to delete, or tap Edit to reorder.")
             }
 
             Section {
@@ -403,7 +395,7 @@ struct CategoriesSettingsView: View {
         } message: {
             Text(autoMessage ?? "")
         }
-        .navigationTitle("Categories & budgets")
+        .navigationTitle("Categories")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             EditButton()

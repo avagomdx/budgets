@@ -77,12 +77,11 @@ struct PlanView: View {
     }
 
     private func budgetsSection(for period: BudgetPeriod) -> some View {
-        let budgeted = categories.reduce(0) { $0 + $1.budget }
-        return Section {
+        Section {
             NavigationLink {
-                CategoriesSettingsView()
+                PeriodBudgetsView(period: period)
             } label: {
-                LabeledContent("Categories & budgets", value: budgeted.asCurrency)
+                LabeledContent("Budgets this period", value: period.totalBudgets.asCurrency)
             }
             NavigationLink {
                 CategoryBreakdownView(period: period)
@@ -92,7 +91,7 @@ struct PlanView: View {
         } header: {
             Text("Budgets")
         } footer: {
-            Text("Budgets are the same every period.")
+            Text("Each period has its own budgets. A new period starts with the budgets of the period before it.")
         }
     }
 
@@ -162,5 +161,129 @@ struct PlanView: View {
         let base = countText(costs.count, "item", "items")
         guard hasBank, !costs.isEmpty else { return base }
         return base + " · \(linked) recognised at your bank"
+    }
+}
+
+// MARK: - Budgets of one period
+
+/// The budgets of one period. Every new period starts with the budgets of the period before it.
+struct PeriodBudgetsView: View {
+    let period: BudgetPeriod
+
+    @Environment(\.modelContext) private var context
+    @Query(sort: \BudgetCategory.sortOrder) private var categories: [BudgetCategory]
+    @Query(sort: \BudgetPeriod.startDate) private var periods: [BudgetPeriod]
+    @Query private var expenses: [Expense]
+    @State private var refresh = 0
+    @State private var message: String?
+
+    private var previous: BudgetPeriod? {
+        periods.last { $0.startDate < period.startDate }
+    }
+
+    private var later: [BudgetPeriod] {
+        periods.filter { $0.startDate > period.startDate }
+    }
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(categories) { category in
+                    PeriodBudgetRow(period: period, category: category,
+                                    spent: PeriodManager.spent(in: period, category: category, expenses: expenses))
+                        .id("\(category.persistentModelID.hashValue)-\(refresh)")
+                }
+            } header: {
+                Text(AppFormat.periodTitle(start: period.startDate, lastDay: period.lastDay))
+            } footer: {
+                Text("Only for this period. A new period starts with the budgets of the period before it. Leave a budget empty for no budget.")
+            }
+
+            Section {
+                AmountRow(title: "Total", amount: period.totalBudgets)
+                    .fontWeight(.semibold)
+            }
+
+            Section {
+                if previous != nil {
+                    Button {
+                        if let previous {
+                            PeriodManager.copyBudgets(into: period, from: previous, context: context)
+                            try? context.save()
+                            refresh += 1
+                            message = "This period now has the same budgets as the period before it."
+                        }
+                    } label: {
+                        Label("Same as the period before", systemImage: "arrow.uturn.backward")
+                    }
+                }
+                if !later.isEmpty {
+                    Button {
+                        for item in later {
+                            PeriodManager.copyBudgets(into: item, from: period, context: context)
+                        }
+                        try? context.save()
+                        message = later.count == 1
+                            ? "The next period now has these budgets too."
+                            : "The \(later.count) later periods now have these budgets too."
+                    } label: {
+                        Label("Use these in later periods too", systemImage: "arrow.right.to.line")
+                    }
+                }
+                NavigationLink {
+                    CategoriesSettingsView()
+                } label: {
+                    Label("Add or change categories", systemImage: "tag")
+                }
+            }
+        }
+        .navigationTitle("Budgets")
+        .navigationBarTitleDisplayMode(.inline)
+        .alert("Budgets", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
+            Button("OK", role: .cancel) { message = nil }
+        } message: {
+            Text(message ?? "")
+        }
+    }
+}
+
+private struct PeriodBudgetRow: View {
+    let period: BudgetPeriod
+    let category: BudgetCategory
+    let spent: Double
+
+    @Environment(\.modelContext) private var context
+    @State private var text: String
+
+    init(period: BudgetPeriod, category: BudgetCategory, spent: Double) {
+        self.period = period
+        self.category = category
+        self.spent = spent
+        let budget = period.budget(for: category)
+        _text = State(initialValue: budget > 0 ? budget.editableAmount : "")
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            CategoryIcon(category: category)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(category.name)
+                if spent > 0 {
+                    Text("Spent " + spent.asCurrency)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Spacer()
+            AmountField(placeholder: "None", text: $text)
+                .frame(maxWidth: 130)
+        }
+        .onChange(of: text) { _, newValue in
+            let trimmed = newValue.trimmingCharacters(in: .whitespaces)
+            let value: Double? = trimmed.isEmpty ? 0 : trimmed.amountValue
+            if let value {
+                PeriodManager.setBudget(value, for: category, in: period, context: context)
+            }
+        }
     }
 }
