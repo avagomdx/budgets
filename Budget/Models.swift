@@ -186,6 +186,9 @@ final class BudgetPeriod {
 
     var isCurrent: Bool { contains(.now) }
 
+    /// Planned ahead: hasn't started yet.
+    var isUpcoming: Bool { startDate > .now }
+
     /// Last day that belongs to this period.
     var lastDay: Date {
         Calendar.current.date(byAdding: .day, value: -1, to: endDate) ?? endDate

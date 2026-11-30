@@ -24,7 +24,7 @@ struct TrendsView: View {
     }
 
     private var points: [Point] {
-        periods.suffix(8).map { period in
+        periods.filter { !$0.isUpcoming }.suffix(8).map { period in
             let amount: Double
             if let category = selectedCategory {
                 amount = PeriodManager.spent(in: period, category: category, expenses: expenses)

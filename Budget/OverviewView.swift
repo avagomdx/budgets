@@ -18,6 +18,7 @@ struct OverviewView: View {
     @AppStorage("bankPromptDismissed") private var bankPromptDismissed = false
     @State private var selectedPeriodID: PersistentIdentifier?
     @State private var confirmingEarlyStart = false
+    @State private var confirmingRemovePlanned = false
     @State private var showingBankSetup = false
     @State private var showingFixedImport = false
     @State private var showingIncomeImport = false
@@ -36,7 +37,7 @@ struct OverviewView: View {
         NavigationStack {
             List {
                 Section {
-                    PeriodSwitcher(periods: periods, selectedID: $selectedPeriodID)
+                    PeriodSwitcher(periods: periods, selectedID: $selectedPeriodID, allowsPlanning: true)
                 }
 
                 if bankConnections.isEmpty && !bankPromptDismissed {
@@ -129,6 +130,13 @@ struct OverviewView: View {
             } message: {
                 Text("The current period ends yesterday, and a new period starts today with a check-in. Expenses from today onwards count for the new period.")
             }
+            .confirmationDialog("Remove this planned period?", isPresented: $confirmingRemovePlanned,
+                                titleVisibility: .visible) {
+                Button("Remove", role: .destructive) { removePlannedPeriod() }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("The changes you made to its income and fixed costs are removed. Planned payments stay. The period is created again on payday.")
+            }
             .navigationDestination(isPresented: $showingBankSetup) {
                 BankSettingsView()
             }
@@ -185,6 +193,19 @@ struct OverviewView: View {
     private func content(for period: BudgetPeriod) -> some View {
         let periodExpenses = PeriodManager.expenses(in: period, from: expenses)
         let spent = periodExpenses.reduce(0) { $0 + $1.amount }
+
+        if period.isUpcoming {
+            Section {
+                Label("Planned period", systemImage: "calendar.badge.clock")
+                    .font(.headline)
+                Text("This period starts on \(period.startDate.formatted(.dateTime.day().month(.wide))). Income and fixed costs are copied from your defaults: tap them to change them for this period only. Planned payments on these dates are already included.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                Button("Remove this planned period", role: .destructive) {
+                    confirmingRemovePlanned = true
+                }
+            }
+        }
 
         Section {
             LeftToSpendCard(period: period, spent: spent, planned: period.totalPlanned)
@@ -277,6 +298,10 @@ struct OverviewView: View {
             }
         } header: {
             Text("Budgets")
+        } footer: {
+            if let text = budgetFooter(for: period) {
+                Text(text)
+            }
         }
 
         if !periodExpenses.isEmpty {
@@ -300,6 +325,22 @@ struct OverviewView: View {
         }
     }
 
+    /// How your budgets compare with what's left after fixed costs and planned payments.
+    private func budgetFooter(for period: BudgetPeriod) -> String? {
+        var budgeted = 0.0
+        for category in categories where category.budget > 0 {
+            budgeted += PeriodManager.effectiveBudget(category: category, period: period,
+                                                      periods: periods, expenses: expenses)
+        }
+        guard budgeted > 0 else { return nil }
+        let free = period.availableToSpend - budgeted
+        let intro = "Your budgets add up to " + budgeted.asCurrency + ". "
+        if free >= 0 {
+            return intro + free.asCurrency + " of this period isn't assigned to a budget."
+        }
+        return intro + "That's " + (-free).asCurrency + " more than you have after fixed costs and planned payments."
+    }
+
     /// "Next: Credit card on 21 Dec" or "Nothing planned".
     private func plannedSubtitle(for period: BudgetPeriod) -> String {
         let inPeriod = plannedPayments.filter { period.contains($0.date) }
@@ -321,6 +362,12 @@ struct OverviewView: View {
     private var canStartEarly: Bool {
         guard let current = currentPeriod else { return false }
         return !Calendar.current.isDateInToday(current.startDate)
+    }
+
+    private func removePlannedPeriod() {
+        guard let period = PeriodManager.resolve(selectedPeriodID, in: periods), period.isUpcoming else { return }
+        selectedPeriodID = nil
+        PeriodManager.removePlannedPeriod(period, context: context)
     }
 
     private func startEarly() {

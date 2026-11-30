@@ -8,6 +8,11 @@ struct HistoryView: View {
     /// Not used directly; makes the list update when planned payments change.
     @Query private var plannedPayments: [PlannedPayment]
 
+    private func leftTitle(for period: BudgetPeriod) -> String {
+        if period.isUpcoming { return "Left to spend (planned)" }
+        return period.isCurrent ? "Left so far" : "Left over"
+    }
+
     var body: some View {
         NavigationStack {
             List {
@@ -45,11 +50,11 @@ struct HistoryView: View {
                             AmountRow(title: "Planned payments", amount: period.totalPlanned, sign: "− ")
                         }
                         AmountRow(title: "Spent", amount: spent, sign: "− ")
-                        AmountRow(title: period.isCurrent ? "Left so far" : "Left over",
+                        AmountRow(title: leftTitle(for: period),
                                   amount: left,
                                   color: left < 0 ? .red : .primary)
                             .fontWeight(.semibold)
-                        if !period.isCurrent {
+                        if !period.isCurrent && !period.isUpcoming {
                             AmountRow(title: "Saved",
                                       subtitle: "Savings plus what was left over",
                                       amount: saved,

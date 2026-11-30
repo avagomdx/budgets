@@ -28,6 +28,10 @@ extension CategoryIcon {
 struct PeriodSwitcher: View {
     let periods: [BudgetPeriod]
     @Binding var selectedID: PersistentIdentifier?
+    /// Lets you go one period past the current one, creating it so you can plan it.
+    var allowsPlanning = false
+
+    @Environment(\.modelContext) private var context
 
     private var selected: BudgetPeriod? {
         PeriodManager.resolve(selectedID, in: periods)
@@ -36,6 +40,23 @@ struct PeriodSwitcher: View {
     private var selectedIndex: Int? {
         guard let selected else { return nil }
         return periods.firstIndex { $0.persistentModelID == selected.persistentModelID }
+    }
+
+    private var isLast: Bool {
+        (selectedIndex ?? periods.count) >= periods.count - 1
+    }
+
+    /// At the last period, which has already started: the next one can be planned.
+    private var canPlanNext: Bool {
+        guard allowsPlanning, isLast, let selected else { return false }
+        return !selected.isUpcoming
+    }
+
+    private var subtitle: String {
+        guard let selected else { return "" }
+        if selected.isCurrent { return "Current period" }
+        if selected.isUpcoming { return "Upcoming · tap for current" }
+        return "Tap for current period"
     }
 
     var body: some View {
@@ -59,7 +80,7 @@ struct PeriodSwitcher: View {
                     if let selected {
                         Text(AppFormat.periodTitle(start: selected.startDate, lastDay: selected.lastDay))
                             .font(.headline)
-                        Text(selected.isCurrent ? "Current period" : "Tap for current period")
+                        Text(subtitle)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     } else {
@@ -74,12 +95,20 @@ struct PeriodSwitcher: View {
             Button {
                 if let index = selectedIndex, index < periods.count - 1 {
                     selectedID = periods[index + 1].persistentModelID
+                } else if canPlanNext, let selected {
+                    let next = PeriodManager.planNextPeriod(after: selected, context: context)
+                    selectedID = next.persistentModelID
                 }
             } label: {
-                Image(systemName: "chevron.right").font(.headline)
+                if canPlanNext {
+                    Image(systemName: "calendar.badge.plus").font(.headline)
+                } else {
+                    Image(systemName: "chevron.right").font(.headline)
+                }
             }
             .buttonStyle(.borderless)
-            .disabled((selectedIndex ?? periods.count) >= periods.count - 1)
+            .disabled(isLast && !canPlanNext)
+            .accessibilityLabel(canPlanNext ? "Plan next period" : "Next period")
         }
         .padding(.vertical, 2)
     }

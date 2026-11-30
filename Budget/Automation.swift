@@ -545,6 +545,7 @@ enum Insights {
     /// Short messages like "Dining out: on track for €210, 40% more than usual (€150)".
     static func categoryInsights(current: BudgetPeriod, periods: [BudgetPeriod],
                                  expenses: [Expense], categories: [BudgetCategory]) -> [String] {
+        guard !current.isUpcoming else { return [] }
         let fraction = elapsedFraction(of: current)
         guard !current.isCurrent || fraction >= 0.25 else { return [] }
         let previous = Array(periods.filter { $0.startDate < current.startDate }.suffix(6))

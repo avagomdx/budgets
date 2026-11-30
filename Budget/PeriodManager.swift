@@ -86,40 +86,69 @@ enum PeriodManager {
         return added
     }
 
+    /// Creates the period after `period` ahead of time, so you can plan its income and see
+    /// what's left for it. Returns the next period if it already exists.
+    @discardableResult
+    static func planNextPeriod(after period: BudgetPeriod, context: ModelContext,
+                               rule: PaydayRule = .saved) -> BudgetPeriod {
+        let periods = (try? context.fetch(FetchDescriptor<BudgetPeriod>(sortBy: [SortDescriptor(\.startDate)]))) ?? []
+        if let next = periods.first(where: { $0.startDate >= period.endDate }) {
+            return next
+        }
+        let next = createPeriod(start: period.endDate, end: rule.nextPayday(after: period.endDate),
+                                checkedIn: false, context: context)
+        try? context.save()
+        return next
+    }
+
+    /// Removes a period that hasn't started yet (with its planned income and fixed costs).
+    static func removePlannedPeriod(_ period: BudgetPeriod, context: ModelContext) {
+        guard period.startDate > .now else { return }
+        context.delete(period)
+        try? context.save()
+    }
+
     /// Salary came early: end the current period today and start the next one.
+    /// If you already planned the next period, that one starts today instead.
     static func startNextPeriodEarly(current: BudgetPeriod, context: ModelContext, rule: PaydayRule = .saved) {
         let today = Calendar.current.startOfDay(for: .now)
         guard today > current.startDate else { return }
         let scheduledPayday = current.endDate
         current.endDate = today
-        let end = rule.nextPayday(after: max(scheduledPayday, today))
-        createPeriod(start: today, end: end, checkedIn: false, context: context)
+
+        let periods = (try? context.fetch(FetchDescriptor<BudgetPeriod>(sortBy: [SortDescriptor(\.startDate)]))) ?? []
+        if let planned = periods.first(where: { $0.startDate >= scheduledPayday }) {
+            let oldStart = planned.startDate
+            planned.startDate = today
+            for entry in planned.incomes ?? [] where !entry.isExtra && entry.date == oldStart {
+                entry.date = today
+            }
+        } else {
+            let end = rule.nextPayday(after: max(scheduledPayday, today))
+            createPeriod(start: today, end: end, checkedIn: false, context: context)
+        }
         try? context.save()
     }
 
-    /// After the payday rule changes: move the end of the current period to the new next payday.
+    /// After the payday rule changes: move the end of the current period to the new next payday,
+    /// and move any periods you planned ahead along with it.
     static func applyRuleToCurrentPeriod(context: ModelContext, rule: PaydayRule) {
         let descriptor = FetchDescriptor<BudgetPeriod>(sortBy: [SortDescriptor(\.startDate)])
-        guard let latest = ((try? context.fetch(descriptor)) ?? []).last else { return }
-        latest.endDate = rule.nextPayday(after: latest.startDate)
+        let periods = (try? context.fetch(descriptor)) ?? []
+        guard let current = periods.last(where: { $0.isCurrent }) ?? periods.last else { return }
+        current.endDate = rule.nextPayday(after: current.startDate)
+        var previousEnd = current.endDate
+        for planned in periods where planned.startDate > current.startDate {
+            let oldStart = planned.startDate
+            planned.startDate = previousEnd
+            planned.endDate = rule.nextPayday(after: previousEnd)
+            for entry in planned.incomes ?? [] where !entry.isExtra && entry.date == oldStart {
+                entry.date = previousEnd
+            }
+            previousEnd = planned.endDate
+        }
         try? context.save()
         ensureCurrentPeriod(context: context, rule: rule)
-    }
-
-    /// Deletes all budget data so the setup wizard can run again. Bank connections are kept.
-    static func resetAllData(context: ModelContext) {
-        for item in (try? context.fetch(FetchDescriptor<Expense>())) ?? [] { context.delete(item) }
-        for item in (try? context.fetch(FetchDescriptor<IncomeEntry>())) ?? [] { context.delete(item) }
-        for item in (try? context.fetch(FetchDescriptor<PeriodFixedCost>())) ?? [] { context.delete(item) }
-        for item in (try? context.fetch(FetchDescriptor<BudgetPeriod>())) ?? [] { context.delete(item) }
-        for item in (try? context.fetch(FetchDescriptor<CategoryRule>())) ?? [] { context.delete(item) }
-        for item in (try? context.fetch(FetchDescriptor<SavingsGoal>())) ?? [] { context.delete(item) }
-        for item in (try? context.fetch(FetchDescriptor<PlannedPayment>())) ?? [] { context.delete(item) }
-        for item in (try? context.fetch(FetchDescriptor<CashWithdrawal>())) ?? [] { context.delete(item) }
-        for item in (try? context.fetch(FetchDescriptor<BudgetCategory>())) ?? [] { context.delete(item) }
-        for item in (try? context.fetch(FetchDescriptor<IncomeSource>())) ?? [] { context.delete(item) }
-        for item in (try? context.fetch(FetchDescriptor<FixedCostTemplate>())) ?? [] { context.delete(item) }
-        try? context.save()
     }
 
     // MARK: - Looking up periods
