@@ -28,7 +28,22 @@ Requires iOS 17 or later.
 
 ## Install with AltStore
 
-Budget needs AltStore Classic (sideloaded with AltServer); AltStore PAL only installs apps notarized by Apple. Open this on the iPhone to add the source to AltStore Classic:
+Budget needs AltStore Classic. AltStore PAL only installs apps notarized by Apple, so it can't install Budget itself, but it can install AltStore Classic.
+
+### Without a computer
+
+1. Install **AltStore PAL** from [altstore.io](https://altstore.io) (EU).
+2. In AltStore PAL, install **AltStore Classic** (version 2.3 or later, iOS 17.4 or later).
+3. In AltStore Classic, go to **Settings → Set up Remote AltServer**: install **LocalDevVPN** and sign in with your own Apple ID (a free one works).
+4. Open the link below on the iPhone. It opens AltStore Classic (also when AltStore PAL is installed), adds the source, and you can install **Budget**.
+
+With a free Apple ID, apps stop opening after 7 days unless they're refreshed. AltStore Classic refreshes Budget by itself while the iPhone is on Wi-Fi (not cellular) and connected to LocalDevVPN; check AltStore now and then to see that it worked. Your data stays on your iPhone either way.
+
+### With a computer
+
+Install AltStore Classic with AltServer on a Mac or Windows PC (see [faq.altstore.io](https://faq.altstore.io)), then open the link below on the iPhone.
+
+### Add the source
 
 <a href="https://avagomdx.github.io/budgets/install.html">
   <picture>
