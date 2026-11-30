@@ -47,92 +47,7 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                paydaySection
-
-                Section {
-                    NavigationLink {
-                        IncomeSourcesView()
-                    } label: {
-                        LabeledContent("Income",
-                                       value: incomeSources.reduce(0) { $0 + $1.amount }.asCurrency)
-                    }
-                    NavigationLink {
-                        FixedCostTemplatesView()
-                    } label: {
-                        LabeledContent("Fixed costs & savings",
-                                       value: "≈ " + templates.reduce(0) { $0 + $1.spec.averagePerPeriod }.asCurrency)
-                    }
-                    NavigationLink {
-                        CategoriesSettingsView()
-                    } label: {
-                        LabeledContent("Categories & budgets",
-                                       value: categories.reduce(0) { $0 + $1.budget }.asCurrency)
-                    }
-                } header: {
-                    Text("Defaults for new periods")
-                } footer: {
-                    Text("Every new period starts with these. To change only the current period, tap Income or Fixed costs on the Overview.")
-                }
-
-                notificationsSection
-                securitySection
-                moreSection
-
-                Section {
-                    NavigationLink {
-                        BankSettingsView()
-                    } label: {
-                        Label("Bank connections", systemImage: "building.columns")
-                    }
-                } header: {
-                    Text("Bank")
-                } footer: {
-                    Text("Connect ABN AMRO, Revolut and other banks through Enable Banking to import fixed costs or transactions.")
-                }
-
-                Section {
-                    Button {
-                        share { try BackupManager.writeBackupFile(context: context) }
-                    } label: {
-                        Label("Back up all data", systemImage: "externaldrive.badge.plus")
-                    }
-                    Button {
-                        importing = true
-                    } label: {
-                        Label("Restore from backup", systemImage: "externaldrive.badge.timemachine")
-                    }
-                    Button {
-                        share { try BackupManager.writeCSV(context: context) }
-                    } label: {
-                        Label("Export to CSV (Excel)", systemImage: "tablecells")
-                    }
-
-                    Button(role: .destructive) {
-                        confirmingReset = true
-                    } label: {
-                        Label("Reset all data and run setup", systemImage: "arrow.counterclockwise")
-                    }
-                } header: {
-                    Text("Data")
-                } footer: {
-                    Text("Your data is stored only on this iPhone. Make a backup now and then, and save it in Files or iCloud Drive: deleting the app deletes your data. The CSV contains all expenses and fixed costs, with their category and period.")
-                }
-
-                Section {
-                    LabeledContent("Version", value: appVersion)
-                    LabeledContent("Expenses recorded", value: "\(expenses.count)")
-                }
-            }
-            .navigationTitle("Settings")
-            .onChange(of: notifyPayday) { _, on in notificationsChanged(on) }
-            .onChange(of: notifyBudget) { _, on in notificationsChanged(on) }
-            .onChange(of: notifyWeekly) { _, on in notificationsChanged(on) }
-            .onChange(of: notifyFixedChanges) { _, on in notificationsChanged(on) }
-            .onChange(of: notifyPlanned) { _, on in notificationsChanged(on) }
-            .onChange(of: paydayDay) { _, _ in applyRule() }
-            .onChange(of: saturdayRaw) { _, _ in applyRule() }
-            .onChange(of: sundayRaw) { _, _ in applyRule() }
+            listWithHandlers
             .sheet(item: $shareFile) { file in
                 ActivityView(items: [file.url])
             }
@@ -177,6 +92,111 @@ struct SettingsView: View {
             } message: {
                 Text("All expenses, periods, income, fixed costs and categories are deleted, and the setup wizard starts again.")
             }
+        }
+    }
+
+    /// Split up from `body` so the compiler can type-check it in reasonable time.
+    private var listWithHandlers: some View {
+        settingsList
+            .navigationTitle("Settings")
+            .onChange(of: notifyPayday) { _, on in notificationsChanged(on) }
+            .onChange(of: notifyBudget) { _, on in notificationsChanged(on) }
+            .onChange(of: notifyWeekly) { _, on in notificationsChanged(on) }
+            .onChange(of: notifyFixedChanges) { _, on in notificationsChanged(on) }
+            .onChange(of: notifyPlanned) { _, on in notificationsChanged(on) }
+            .onChange(of: paydayDay) { _, _ in applyRule() }
+            .onChange(of: saturdayRaw) { _, _ in applyRule() }
+            .onChange(of: sundayRaw) { _, _ in applyRule() }
+    }
+
+    private var settingsList: some View {
+        List {
+            paydaySection
+            defaultsSection
+            notificationsSection
+            securitySection
+            moreSection
+            bankSection
+            dataSection
+            aboutSection
+        }
+    }
+
+    private var defaultsSection: some View {
+        Section {
+            NavigationLink {
+                IncomeSourcesView()
+            } label: {
+                LabeledContent("Income",
+                               value: incomeSources.reduce(0) { $0 + $1.amount }.asCurrency)
+            }
+            NavigationLink {
+                FixedCostTemplatesView()
+            } label: {
+                LabeledContent("Fixed costs & savings",
+                               value: "≈ " + templates.reduce(0) { $0 + $1.spec.averagePerPeriod }.asCurrency)
+            }
+            NavigationLink {
+                CategoriesSettingsView()
+            } label: {
+                LabeledContent("Categories & budgets",
+                               value: categories.reduce(0) { $0 + $1.budget }.asCurrency)
+            }
+        } header: {
+            Text("Defaults for new periods")
+        } footer: {
+            Text("Every new period starts with these. To change only the current period, tap Income or Fixed costs on the Overview.")
+        }
+    }
+
+    private var bankSection: some View {
+        Section {
+            NavigationLink {
+                BankSettingsView()
+            } label: {
+                Label("Bank connections", systemImage: "building.columns")
+            }
+        } header: {
+            Text("Bank")
+        } footer: {
+            Text("Connect ABN AMRO, Revolut and other banks through Enable Banking to import fixed costs or transactions.")
+        }
+    }
+
+    private var dataSection: some View {
+        Section {
+            Button {
+                share { try BackupManager.writeBackupFile(context: context) }
+            } label: {
+                Label("Back up all data", systemImage: "externaldrive.badge.plus")
+            }
+            Button {
+                importing = true
+            } label: {
+                Label("Restore from backup", systemImage: "externaldrive.badge.timemachine")
+            }
+            Button {
+                share { try BackupManager.writeCSV(context: context) }
+            } label: {
+                Label("Export to CSV (Excel)", systemImage: "tablecells")
+            }
+
+            Button(role: .destructive) {
+                confirmingReset = true
+            } label: {
+                Label("Reset all data and run setup", systemImage: "arrow.counterclockwise")
+            }
+        } header: {
+            Text("Data")
+        } footer: {
+            Text("Your data is stored only on this iPhone. Make a backup now and then, and save it in Files or iCloud Drive: deleting the app deletes your data. The CSV contains all expenses and fixed costs, with their category and period.")
+        }
+    }
+
+    private var aboutSection: some View {
+        Section {
+            LabeledContent("Version", value: appVersion)
+            LabeledContent("Expenses recorded", value: "\(expenses.count)")
         }
     }
 

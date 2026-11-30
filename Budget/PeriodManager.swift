@@ -151,6 +151,22 @@ enum PeriodManager {
         ensureCurrentPeriod(context: context, rule: rule)
     }
 
+    /// Deletes all budget data so the setup wizard can run again. Bank connections are kept.
+    static func resetAllData(context: ModelContext) {
+        for item in (try? context.fetch(FetchDescriptor<Expense>())) ?? [] { context.delete(item) }
+        for item in (try? context.fetch(FetchDescriptor<IncomeEntry>())) ?? [] { context.delete(item) }
+        for item in (try? context.fetch(FetchDescriptor<PeriodFixedCost>())) ?? [] { context.delete(item) }
+        for item in (try? context.fetch(FetchDescriptor<BudgetPeriod>())) ?? [] { context.delete(item) }
+        for item in (try? context.fetch(FetchDescriptor<CategoryRule>())) ?? [] { context.delete(item) }
+        for item in (try? context.fetch(FetchDescriptor<SavingsGoal>())) ?? [] { context.delete(item) }
+        for item in (try? context.fetch(FetchDescriptor<PlannedPayment>())) ?? [] { context.delete(item) }
+        for item in (try? context.fetch(FetchDescriptor<CashWithdrawal>())) ?? [] { context.delete(item) }
+        for item in (try? context.fetch(FetchDescriptor<BudgetCategory>())) ?? [] { context.delete(item) }
+        for item in (try? context.fetch(FetchDescriptor<IncomeSource>())) ?? [] { context.delete(item) }
+        for item in (try? context.fetch(FetchDescriptor<FixedCostTemplate>())) ?? [] { context.delete(item) }
+        try? context.save()
+    }
+
     // MARK: - Looking up periods
 
     /// The selected period, or the current one, or the newest one.
