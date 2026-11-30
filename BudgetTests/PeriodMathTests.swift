@@ -1,0 +1,105 @@
+import XCTest
+@testable import Budget
+
+final class PaydayRuleTests: XCTestCase {
+    private let calendar = TestDates.calendar
+    private let rule = PaydayRule.standard  // day 20, Saturday → Friday, Sunday → Monday
+    private func day(_ y: Int, _ m: Int, _ d: Int) -> Date { TestDates.day(y, m, d) }
+
+    func testPaydayOnAWeekdayStaysPut() {
+        XCTAssertEqual(rule.payday(year: 2026, month: 11, calendar: calendar), day(2026, 11, 20))
+    }
+
+    func testSaturdayMovesToFriday() {
+        XCTAssertEqual(rule.payday(year: 2025, month: 12, calendar: calendar), day(2025, 12, 19))
+    }
+
+    func testSundayMovesToMonday() {
+        XCTAssertEqual(rule.payday(year: 2026, month: 9, calendar: calendar), day(2026, 9, 21))
+    }
+
+    func testSameDayKeepsWeekendPayday() {
+        let sameDay = PaydayRule(day: 20, saturday: .sameDay, sunday: .sameDay)
+        XCTAssertEqual(sameDay.payday(year: 2026, month: 6, calendar: calendar), day(2026, 6, 20))
+    }
+
+    func testDayIsClampedToTheEndOfTheMonth() {
+        let endOfMonth = PaydayRule(day: 31, saturday: .sameDay, sunday: .sameDay)
+        XCTAssertEqual(endOfMonth.payday(year: 2026, month: 2, calendar: calendar), day(2026, 2, 28))
+    }
+
+    func testNextPaydayIsStrictlyAfter() {
+        // 20 Dec 2026 is a Sunday, so the next payday is Monday 21 Dec.
+        XCTAssertEqual(rule.nextPayday(after: day(2026, 11, 20), calendar: calendar), day(2026, 12, 21))
+    }
+
+    func testPeriodStartIsTheLatestPaydayOnOrBefore() {
+        XCTAssertEqual(rule.periodStart(containing: day(2026, 12, 5), calendar: calendar), day(2026, 11, 20))
+        // Sunday 20 Dec still belongs to the period that started on 20 Nov.
+        XCTAssertEqual(rule.periodStart(containing: day(2026, 12, 20), calendar: calendar), day(2026, 11, 20))
+        XCTAssertEqual(rule.periodStart(containing: day(2026, 12, 21), calendar: calendar), day(2026, 12, 21))
+    }
+}
+
+final class FixedCostSpecTests: XCTestCase {
+    private let calendar = TestDates.calendar
+    private func day(_ y: Int, _ m: Int, _ d: Int) -> Date { TestDates.day(y, m, d) }
+
+    func testMonthlyIsAlwaysTheFullAmount() {
+        let spec = FixedCostSpec(amount: 850, frequency: .monthly, mode: .whenDue, anchorDate: day(2026, 1, 1))
+        XCTAssertEqual(spec.charge(start: day(2026, 11, 20), end: day(2026, 12, 21), calendar: calendar).amount, 850)
+    }
+
+    func testWeeklyWhenDueCountsTheWeeksInThePeriod() {
+        // Mondays in 20 Nov – 20 Dec 2026: 23 Nov, 30 Nov, 7 Dec, 14 Dec. 21 Dec is the next period.
+        let spec = FixedCostSpec(amount: 10, frequency: .weekly, mode: .whenDue, anchorDate: day(2026, 11, 23))
+        XCTAssertEqual(spec.charge(start: day(2026, 11, 20), end: day(2026, 12, 21), calendar: calendar).amount, 40)
+    }
+
+    func testWeeklyWhenDueWithAnAnchorLongAgo() {
+        let spec = FixedCostSpec(amount: 10, frequency: .weekly, mode: .whenDue, anchorDate: day(2020, 1, 6))  // a Monday
+        XCTAssertEqual(spec.charge(start: day(2026, 11, 20), end: day(2026, 12, 21), calendar: calendar).amount, 40)
+    }
+
+    func testWeeklySpreadIsAveragedPerMonth() {
+        let spec = FixedCostSpec(amount: 10, frequency: .weekly, mode: .spread, anchorDate: day(2026, 1, 5))
+        XCTAssertEqual(spec.charge(start: day(2026, 11, 20), end: day(2026, 12, 21), calendar: calendar).amount, 43.33)
+    }
+
+    func testYearlyWhenDueOnlyInItsPeriod() {
+        let spec = FixedCostSpec(amount: 420, frequency: .yearly, mode: .whenDue, anchorDate: day(2026, 3, 15))
+        XCTAssertEqual(spec.charge(start: day(2027, 2, 20), end: day(2027, 3, 22), calendar: calendar).amount, 420)
+        XCTAssertEqual(spec.charge(start: day(2026, 11, 20), end: day(2026, 12, 21), calendar: calendar).amount, 0)
+    }
+
+    func testYearlySpread() {
+        let spec = FixedCostSpec(amount: 1000, frequency: .yearly, mode: .spread, anchorDate: day(2026, 3, 15))
+        XCTAssertEqual(spec.charge(start: day(2026, 11, 20), end: day(2026, 12, 21), calendar: calendar).amount, 83.33)
+    }
+
+    func testQuarterlyWhenDue() {
+        let spec = FixedCostSpec(amount: 90, frequency: .quarterly, mode: .whenDue, anchorDate: day(2026, 1, 25))
+        // Due 25 Jan, 25 Apr, 25 Jul, 25 Oct, 25 Jan ...
+        XCTAssertEqual(spec.charge(start: day(2026, 10, 20), end: day(2026, 11, 20), calendar: calendar).amount, 90)
+        XCTAssertEqual(spec.charge(start: day(2026, 11, 20), end: day(2026, 12, 21), calendar: calendar).amount, 0)
+    }
+}
+
+final class AmountParsingTests: XCTestCase {
+    func testReadsCommonWaysOfTypingAnAmount() {
+        XCTAssertEqual("12,50".amountValue, 12.5)
+        XCTAssertEqual("12.5".amountValue, 12.5)
+        XCTAssertEqual("€ 12".amountValue, 12)
+        XCTAssertEqual("1.500".amountValue, 1500)
+        XCTAssertEqual("1.234,56".amountValue, 1234.56)
+        XCTAssertEqual("1,234.56".amountValue, 1234.56)
+        XCTAssertEqual("0,1".amountValue, 0.1)
+    }
+
+    func testRejectsEmptyOrInvalidInput() {
+        XCTAssertNil("".amountValue)
+        XCTAssertNil("abc".amountValue)
+        XCTAssertNil("0".parsedAmount)
+        XCTAssertEqual("  ".parsedNonNegativeAmount, 0)
+    }
+}

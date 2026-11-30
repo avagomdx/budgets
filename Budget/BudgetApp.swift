@@ -5,16 +5,19 @@ import SwiftData
 struct BudgetApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
+    /// Every model the app stores.
+    static let schema = Schema([
+        BudgetCategory.self, Expense.self,
+        IncomeSource.self, FixedCostTemplate.self,
+        BudgetPeriod.self, IncomeEntry.self, PeriodFixedCost.self,
+        BankConnection.self, BankAccountLink.self,
+        CategoryRule.self, SavingsGoal.self,
+        PlannedPayment.self, CashWithdrawal.self, PeriodBudget.self,
+    ])
+
     /// A new store name, so data from the first version is not carried over.
     static let container: ModelContainer = {
-        let schema = Schema([
-            BudgetCategory.self, Expense.self,
-            IncomeSource.self, FixedCostTemplate.self,
-            BudgetPeriod.self, IncomeEntry.self, PeriodFixedCost.self,
-            BankConnection.self, BankAccountLink.self,
-            CategoryRule.self, SavingsGoal.self,
-            PlannedPayment.self, CashWithdrawal.self, PeriodBudget.self,
-        ])
+        let schema = Self.schema
         let configuration = ModelConfiguration("BudgetV2", schema: schema)
         do {
             return try ModelContainer(for: schema, configurations: [configuration])

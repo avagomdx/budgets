@@ -1,0 +1,77 @@
+name: Build & test
+
+# Checks that the app compiles and the tests pass, without releasing anything.
+# Runs on every branch except main (main has "Build & release") and on pull requests.
+on:
+  push:
+    branches-ignore: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: macos-latest
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v5
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Pick a simulator
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          data = json.load(sys.stdin)["devices"]
+          runtimes = sorted((r for r in data if "iOS" in r), reverse=True)
+          for runtime in runtimes:
+              for device in data[runtime]:
+                  if device["name"].startswith("iPhone"):
+                      print(device["udid"]); sys.exit(0)
+          sys.exit("No iPhone simulator found")
+          ')
+          echo "Simulator: $UDID"
+          echo "SIMULATOR=$UDID" >> "$GITHUB_ENV"
+
+      - name: Build and run tests
+        run: |
+          set +e
+          xcodebuild \
+            -project Budget.xcodeproj \
+            -scheme Budget \
+            -destination "id=$SIMULATOR" \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            test > build.log 2>&1
+          status=$?
+          set -e
+
+          # Compiler errors and failed tests as annotations on the run summary page.
+          grep -E "error:|Test Case .* failed|XCTAssert" build.log | sort -u | head -n 50 | while IFS= read -r line; do
+            echo "::error::${line}"
+          done
+          grep -E "Executed [0-9]+ tests?" build.log | tail -n 1 || true
+
+          if [ "$status" -ne 0 ]; then
+            echo "::error::xcodebuild failed with exit code $status (last 80 lines below)"
+            tail -n 80 build.log
+            exit 1
+          fi
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
+          if-no-files-found: ignore
