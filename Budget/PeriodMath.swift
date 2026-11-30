@@ -184,6 +184,41 @@ struct FixedCostSpec {
         }
     }
 
+    /// The days this cost is charged in [from, to), based on its date and frequency (start of day).
+    /// A monthly cost on the 31st falls on the last day of shorter months.
+    func chargeDates(from: Date, to: Date, calendar: Calendar = .current) -> [Date] {
+        let anchor = calendar.startOfDay(for: anchorDate)
+        let start = calendar.startOfDay(for: from)
+        guard start < to else { return [] }
+        var dates: [Date] = []
+
+        if frequency == .weekly {
+            let days = calendar.dateComponents([.day], from: anchor, to: start).day ?? 0
+            var step = Int((Double(days) / 7).rounded(.down)) - 1
+            while let date = calendar.date(byAdding: .day, value: step * 7, to: anchor), date < to {
+                if date >= start { dates.append(date) }
+                step += 1
+            }
+            return dates
+        }
+
+        let months: Int
+        switch frequency {
+        case .monthly: months = 1
+        case .quarterly: months = 3
+        case .yearly: months = 12
+        case .weekly: months = 1  // handled above
+        }
+        let between = calendar.dateComponents([.month], from: anchor, to: start).month ?? 0
+        var step = Int((Double(between) / Double(months)).rounded(.down)) - 1
+        // Always from the anchor (not from the previous date), so the 31st stays the 31st.
+        while let date = calendar.date(byAdding: .month, value: step * months, to: anchor), date < to {
+            if date >= start { dates.append(calendar.startOfDay(for: date)) }
+            step += 1
+        }
+        return dates
+    }
+
     func weeklyOccurrences(start: Date, end: Date, calendar: Calendar) -> Int {
         let anchor = calendar.startOfDay(for: anchorDate)
         let daysBetween = calendar.dateComponents([.day], from: anchor, to: start).day ?? 0

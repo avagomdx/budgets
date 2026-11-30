@@ -240,11 +240,14 @@ struct NotificationsSecurityView: View {
     @AppStorage(Notifications.Kind.weekly.rawValue) private var notifyWeekly = false
     @AppStorage(Notifications.Kind.fixedCostChanges.rawValue) private var notifyFixedChanges = false
     @AppStorage(Notifications.Kind.planned.rawValue) private var notifyPlanned = false
+    @AppStorage(Notifications.Kind.fixedCosts.rawValue) private var notifyFixedCosts = false
+    @AppStorage(Notifications.fixedCostDaysKey) private var fixedCostDays = 1
     @AppStorage(AppLock.enabledKey) private var lockEnabled = false
 
     var body: some View {
         List {
             notificationsSection
+            fixedCostsSection
             securitySection
         }
         .navigationTitle("Notifications & Face ID")
@@ -254,6 +257,8 @@ struct NotificationsSecurityView: View {
         .onChange(of: notifyWeekly) { _, on in notificationsChanged(on) }
         .onChange(of: notifyFixedChanges) { _, on in notificationsChanged(on) }
         .onChange(of: notifyPlanned) { _, on in notificationsChanged(on) }
+        .onChange(of: notifyFixedCosts) { _, on in notificationsChanged(on) }
+        .onChange(of: fixedCostDays) { _, _ in notificationsChanged(false) }
     }
 
     private var notificationsSection: some View {
@@ -267,6 +272,27 @@ struct NotificationsSecurityView: View {
             Text("Notifications")
         } footer: {
             Text("The weekly summary uses your numbers from the last time you opened the app.")
+        }
+    }
+
+    private var fixedCostsSection: some View {
+        Section {
+            Toggle("Fixed costs before they're charged", isOn: $notifyFixedCosts)
+            if notifyFixedCosts {
+                Stepper(value: $fixedCostDays, in: Notifications.fixedCostDaysRange) {
+                    LabeledContent("When", value: fixedCostDaysText)
+                }
+            }
+        } footer: {
+            Text("A reminder at 9:00 for every fixed cost and savings, based on its usual date and frequency. Fixed costs you've already paid this period are skipped.")
+        }
+    }
+
+    private var fixedCostDaysText: String {
+        switch fixedCostDays {
+        case 0: return "On the day"
+        case 1: return "1 day before"
+        default: return "\(fixedCostDays) days before"
         }
     }
 
