@@ -8,6 +8,7 @@ struct ExpenseFormView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \BudgetCategory.sortOrder) private var categories: [BudgetCategory]
     @AppStorage("lastCategoryName") private var lastCategoryName = ""
+    @AppStorage("lastPaymentMethod") private var lastPaymentMethod = "bank"
 
     private let expense: Expense?
 
@@ -19,6 +20,7 @@ struct ExpenseFormView: View {
     @State private var didLoadReceipt = false
     @State private var confirmDelete = false
     @State private var addingCategory = false
+    @State private var paymentMethod: String
     @FocusState private var amountFocused: Bool
 
     init(expense: Expense? = nil) {
@@ -27,7 +29,12 @@ struct ExpenseFormView: View {
         _date = State(initialValue: expense?.date ?? .now)
         _note = State(initialValue: expense?.note ?? "")
         _selectedCategory = State(initialValue: expense?.category)
+        let method = expense?.paymentMethod ?? ""
+        _paymentMethod = State(initialValue: method == "cash" ? "cash" : "bank")
     }
+
+    /// Imported from the bank, so it was paid from a bank account.
+    private var isFromBank: Bool { expense?.source == "bank" }
 
     private var isEditing: Bool { expense != nil }
     private var amount: Double? { amountText.parsedAmount }
@@ -61,6 +68,23 @@ struct ExpenseFormView: View {
                     .padding(.vertical, 4)
                 } header: {
                     Text("Category")
+                }
+
+                // Paid with
+                if !isFromBank {
+                    Section {
+                        Picker("Paid with", selection: $paymentMethod) {
+                            Text("Bank").tag("bank")
+                            Text("Cash").tag("cash")
+                        }
+                        .pickerStyle(.segmented)
+                    } header: {
+                        Text("Paid with")
+                    } footer: {
+                        if paymentMethod == "cash" {
+                            Text("Comes off your cash.")
+                        }
+                    }
                 }
 
                 // Date (defaults to today)
@@ -124,6 +148,9 @@ struct ExpenseFormView: View {
                 }
             }
             .task {
+                if !isEditing {
+                    paymentMethod = lastPaymentMethod == "cash" ? "cash" : "bank"
+                }
                 if selectedCategory == nil {
                     selectedCategory = categories.first { $0.name == lastCategoryName } ?? categories.first
                 }
@@ -220,12 +247,17 @@ struct ExpenseFormView: View {
             expense.needsReview = false
             expense.receiptData = receiptData
             expense.hasReceipt = receiptData != nil
+            if !isFromBank {
+                expense.paymentMethod = paymentMethod
+            }
         } else {
             let newExpense = Expense(amount: amount, date: date, note: trimmedNote, category: nil)
             context.insert(newExpense)
             newExpense.category = selectedCategory
             newExpense.receiptData = receiptData
             newExpense.hasReceipt = receiptData != nil
+            newExpense.paymentMethod = paymentMethod
+            lastPaymentMethod = paymentMethod
         }
         try? context.save()
         Notifications.checkBudgets(context: context)

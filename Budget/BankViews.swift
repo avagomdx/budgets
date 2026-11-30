@@ -763,6 +763,7 @@ struct TransactionImportView: View {
     @State private var skippedDuplicates = 0
     @State private var skippedFixed = 0
     @State private var skippedPlanned = 0
+    @State private var skippedWithdrawals = 0
     @State private var includeIncoming = false
     @State private var isLoading = false
     @State private var errorMessage: String?
@@ -791,6 +792,11 @@ struct TransactionImportView: View {
             parts.append(skippedPlanned == 1
                 ? "1 payment is a planned payment and is hidden."
                 : "\(skippedPlanned) payments are planned payments and are hidden.")
+        }
+        if skippedWithdrawals > 0 {
+            parts.append(skippedWithdrawals == 1
+                ? "1 ATM withdrawal went to your cash and is hidden."
+                : "\(skippedWithdrawals) ATM withdrawals went to your cash and are hidden.")
         }
         if skippedDuplicates > 0 {
             parts.append("\(skippedDuplicates) transactions were already imported and are hidden.")
@@ -925,6 +931,8 @@ struct TransactionImportView: View {
                                                                from: min(fromDate, FixedCostMatcher.learningStart))
             FixedCostMatcher.learn(from: fetched, context: context)
             let plannedIDs = PlannedMatcher.match(fetched.transactions, context: context)
+            let withdrawalIDs = CashWallet.recordWithdrawals(fetched.transactions, context: context)
+            CashWallet.removeImportedWithdrawals(ids: withdrawalIDs, context: context)
             let alreadyImported = Set(expenses.map(\.externalID).filter { !$0.isEmpty })
 
             // Remember which category you used for a merchant before.
@@ -946,6 +954,7 @@ struct TransactionImportView: View {
             var duplicates = 0
             var fixedCount = 0
             var plannedCount = 0
+            var withdrawalCount = 0
             for transaction in fetched.transactions where transaction.date >= Calendar.current.startOfDay(for: fromDate) {
                 if alreadyImported.contains(transaction.id) {
                     duplicates += 1
@@ -953,6 +962,10 @@ struct TransactionImportView: View {
                 }
                 if plannedIDs.contains(transaction.id) {
                     plannedCount += 1
+                    continue
+                }
+                if withdrawalIDs.contains(transaction.id) {
+                    withdrawalCount += 1
                     continue
                 }
                 let isOwnTransfer = fetched.ownIBANs.contains(transaction.counterpartyIBAN)
@@ -987,6 +1000,7 @@ struct TransactionImportView: View {
             skippedDuplicates = duplicates
             skippedFixed = fixedCount
             skippedPlanned = plannedCount
+            skippedWithdrawals = withdrawalCount
         } catch {
             rows = []
             errorMessage = error.localizedDescription

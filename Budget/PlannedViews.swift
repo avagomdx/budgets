@@ -375,8 +375,14 @@ struct CashCheckView: View {
     @Query private var templates: [FixedCostTemplate]
     @Query(sort: \BankConnection.createdAt) private var connections: [BankConnection]
 
+    @Query private var withdrawals: [CashWithdrawal]
+
     @State private var date: Date = .now
-    @State private var amountText = ""
+    @State private var bankText = ""
+    @State private var cashText = ""
+    @State private var didLoadCash = false
+    /// The remembered cash as filled in on opening; not a change by you.
+    @State private var loadedCashText = ""
     @State private var paidFixed: Set<PersistentIdentifier> = []
     @State private var isLoadingBank = false
     @State private var bankError: String?
@@ -428,8 +434,23 @@ struct CashCheckView: View {
         return period.availableToSpend - incomeLater - spentSoFar
     }
 
+    private var bankAmount: Double? { bankText.amountValue }
+    private var cashAmount: Double? { cashText.amountValue }
+
+    /// Bank accounts plus cash. Nil until at least one of them is filled in.
     private var cash: Double? {
-        amountText.amountValue
+        if bankAmount == nil && cashAmount == nil { return nil }
+        return (bankAmount ?? 0) + (cashAmount ?? 0)
+    }
+
+    private var cashFooter: String {
+        guard Calendar.current.isDateInToday(date) else {
+            return "For a check on an earlier day, enter the cash you had then. It isn't saved as your cash count."
+        }
+        guard CashWallet.countedAt != nil else {
+            return "Saved as your cash count, so Budget can keep track of it from now on."
+        }
+        return "Filled in from your last count, minus cash expenses and plus ATM withdrawals since. Change it if it's different; it's saved as your new count."
     }
 
     private var difference: Double? {
@@ -459,14 +480,21 @@ struct CashCheckView: View {
     var body: some View {
         List {
             Section {
-                Text("Enter how much money you have: your bank accounts and cash, without savings accounts. Budget compares it with what it expects you to have.")
+                Text("Enter how much money you have in your bank accounts (without savings accounts) and in cash. Budget compares it with what it expects you to have.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
 
             Section {
                 DatePicker("On", selection: $date, in: dateRange, displayedComponents: .date)
-                AmountField(placeholder: "0.00", text: $amountText)
+            }
+
+            Section {
+                HStack {
+                    Text("Bank accounts")
+                    Spacer()
+                    AmountField(placeholder: "0.00", text: $bankText)
+                }
                 if hasBank && Calendar.current.isDateInToday(date) {
                     Button {
                         Task { await fillFromBank() }
@@ -485,7 +513,19 @@ struct CashCheckView: View {
                         .foregroundStyle(.red)
                 }
             } header: {
-                Text("Money you have")
+                Text("Bank")
+            }
+
+            Section {
+                HStack {
+                    Text("Cash")
+                    Spacer()
+                    AmountField(placeholder: "0.00", text: $cashText)
+                }
+            } header: {
+                Text("Cash")
+            } footer: {
+                Text(cashFooter)
             }
 
             if !fixedCosts.isEmpty {
@@ -519,7 +559,10 @@ struct CashCheckView: View {
 
             if let cash, let difference {
                 Section {
+                    AmountRow(title: "Bank accounts", amount: bankAmount ?? 0)
+                    AmountRow(title: "Cash", amount: cashAmount ?? 0)
                     AmountRow(title: "Money you have", amount: cash)
+                        .fontWeight(.semibold)
                     AmountRow(title: "Still to pay this period", amount: stillToPay, sign: "− ")
                     AmountRow(title: "Free to spend, by your money", amount: cash - stillToPay)
                         .fontWeight(.semibold)
@@ -550,7 +593,23 @@ struct CashCheckView: View {
             if !dateRange.contains(date) {
                 date = dateRange.upperBound
             }
+            if !didLoadCash {
+                didLoadCash = true
+                if CashWallet.countedAt != nil && Calendar.current.isDateInToday(date) {
+                    loadedCashText = CashWallet.balance(expenses: expenses, withdrawals: withdrawals).editableAmount
+                    cashText = loadedCashText
+                }
+            }
             guessPaidFixedCosts()
+        }
+        .onChange(of: cashText) { _, newValue in
+            guard didLoadCash, newValue != loadedCashText, Calendar.current.isDateInToday(date) else { return }
+            let trimmed = newValue.trimmingCharacters(in: .whitespaces)
+            if trimmed.isEmpty {
+                CashWallet.setCounted(0)
+            } else if let value = trimmed.amountValue {
+                CashWallet.setCounted(value)
+            }
         }
         .onChange(of: date) { _, _ in
             guessPaidFixedCosts()
@@ -638,7 +697,7 @@ struct CashCheckView: View {
                 }
             }
             if found {
-                amountText = total.editableAmount
+                bankText = total.editableAmount
             } else {
                 bankError = "Your bank didn't return a balance. Enter the amount yourself."
             }

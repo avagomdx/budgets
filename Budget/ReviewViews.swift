@@ -27,7 +27,7 @@ struct ReviewView: View {
     var body: some View {
         List {
             Section {
-                Text("New payments from your bank. Check the category and tap ✓. Swipe left on anything that isn't an expense, like a transfer. Swipe right on a fixed cost or planned payment, so it isn't counted twice.")
+                Text("New payments from your bank. Check the category and tap ✓. Swipe left on anything that isn't an expense, like a transfer. Swipe right on a fixed cost, planned payment or ATM withdrawal, so it isn't counted twice.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
@@ -75,6 +75,12 @@ struct ReviewView: View {
                         }
                         .tint(.purple)
                     }
+                    Button {
+                        CashWallet.convertToWithdrawal(expense, context: context)
+                    } label: {
+                        Label("To cash", systemImage: "banknote")
+                    }
+                    .tint(.green)
                 }
             }
             .onDelete { offsets in

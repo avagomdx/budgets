@@ -54,8 +54,12 @@ enum BankSync {
                 FixedCostMatcher.learn(from: fetched, context: context)
             }
             let plannedIDs = PlannedMatcher.match(fetched.transactions, context: context)
+            let withdrawalIDs = CashWallet.recordWithdrawals(fetched.transactions, context: context)
+            CashWallet.removeImportedWithdrawals(ids: withdrawalIDs, context: context)
             let startOfFrom = Calendar.current.startOfDay(for: from)
-            let recent = fetched.transactions.filter { $0.date >= startOfFrom && !plannedIDs.contains($0.id) }
+            let recent = fetched.transactions.filter {
+                $0.date >= startOfFrom && !plannedIDs.contains($0.id) && !withdrawalIDs.contains($0.id)
+            }
             let added = addForReview(recent, ownIBANs: fetched.ownIBANs, context: context)
             FixedCostMatcher.removeUncheckedFixedCosts(context: context)
             PlannedMatcher.absorbImportedExpenses(context: context)

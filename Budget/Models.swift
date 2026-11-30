@@ -56,6 +56,8 @@ final class Expense {
     @Attribute(.externalStorage) var receiptData: Data?
     /// Quick check for lists, so the photo itself doesn't have to be loaded.
     var hasReceipt: Bool = false
+    /// "cash" when paid with cash; empty or "bank" when paid from a bank account.
+    var paymentMethod: String = ""
 
     init(amount: Double, date: Date, note: String, category: BudgetCategory?) {
         self.amount = amount
@@ -63,6 +65,25 @@ final class Expense {
         self.note = note
         self.category = category
         self.createdAt = .now
+    }
+
+    var isCash: Bool { paymentMethod == "cash" }
+}
+
+/// Money taken from the bank at an ATM. It's not spending: it moves to your cash.
+@Model
+final class CashWithdrawal {
+    /// Bank transaction ID, or empty when added by hand.
+    var externalID: String = ""
+    var amount: Double = 0
+    var date: Date = Date.now
+    var accountName: String = ""
+
+    init(externalID: String, amount: Double, date: Date, accountName: String) {
+        self.externalID = externalID
+        self.amount = amount
+        self.date = date
+        self.accountName = accountName
     }
 }
 

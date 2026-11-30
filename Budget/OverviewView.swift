@@ -12,6 +12,9 @@ struct OverviewView: View {
     @Query(filter: #Predicate<Expense> { $0.needsReview == true }) private var toReview: [Expense]
     @Query(sort: \SavingsGoal.createdAt) private var goals: [SavingsGoal]
     @Query(sort: \PlannedPayment.date) private var plannedPayments: [PlannedPayment]
+    @Query private var withdrawals: [CashWithdrawal]
+    /// Read so the cash row updates when you count your cash.
+    @AppStorage("cashOnHandUpdated") private var cashCountedAt: Double = 0
     @AppStorage("bankPromptDismissed") private var bankPromptDismissed = false
     @State private var selectedPeriodID: PersistentIdentifier?
     @State private var confirmingEarlyStart = false
@@ -210,9 +213,14 @@ struct OverviewView: View {
             AmountRow(title: "Spent", amount: spent, sign: "− ")
             if period.isCurrent {
                 NavigationLink {
+                    CashWalletView()
+                } label: {
+                    cashRow
+                }
+                NavigationLink {
                     CashCheckView(period: period)
                 } label: {
-                    Label("Check your money", systemImage: "banknote")
+                    Label("Check your money", systemImage: "checkmark.seal")
                 }
             }
         }
@@ -279,6 +287,16 @@ struct OverviewView: View {
             } header: {
                 Text("Recent expenses")
             }
+        }
+    }
+
+    @ViewBuilder
+    private var cashRow: some View {
+        if cashCountedAt == 0 {
+            Label("Count your cash", systemImage: "banknote")
+        } else {
+            AmountRow(title: "Cash", subtitle: "In your wallet, carries on to the next period",
+                      amount: CashWallet.balance(expenses: expenses, withdrawals: withdrawals))
         }
     }
 

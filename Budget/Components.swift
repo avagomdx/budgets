@@ -176,6 +176,12 @@ struct ExpenseRow: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
+            if expense.isCash {
+                Image(systemName: "banknote")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel("Cash")
+            }
             if expense.hasReceipt {
                 Image(systemName: "paperclip")
                     .font(.caption)

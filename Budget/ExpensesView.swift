@@ -120,6 +120,12 @@ struct ExpensesView: View {
                                         }
                                         .tint(.purple)
                                     }
+                                    Button {
+                                        CashWallet.convertToWithdrawal(expense, context: context)
+                                    } label: {
+                                        Label("To cash", systemImage: "banknote")
+                                    }
+                                    .tint(.green)
                                 }
                             }
                             .contextMenu {
@@ -135,6 +141,11 @@ struct ExpensesView: View {
                                         } label: {
                                             Label("This is a planned payment", systemImage: "calendar")
                                         }
+                                    }
+                                    Button {
+                                        CashWallet.convertToWithdrawal(expense, context: context)
+                                    } label: {
+                                        Label("This is an ATM withdrawal", systemImage: "banknote")
                                     }
                                 }
                             }

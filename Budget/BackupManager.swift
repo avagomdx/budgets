@@ -15,6 +15,7 @@ struct BackupFile: Codable {
     var rules: [RuleBackup]?
     var goals: [GoalBackup]?
     var plannedPayments: [PlannedPaymentBackup]?
+    var cash: CashBackup?
 }
 
 struct PlannedPaymentBackup: Codable {
@@ -117,6 +118,20 @@ struct ExpenseBackup: Codable {
     var externalID: String?
     var source: String?
     var needsReview: Bool?
+    var paymentMethod: String?
+}
+
+struct CashBackup: Codable {
+    var counted: Double
+    var countedAt: Date?
+    var withdrawals: [CashWithdrawalBackup]
+}
+
+struct CashWithdrawalBackup: Codable {
+    var externalID: String
+    var amount: Double
+    var date: Date
+    var accountName: String
 }
 
 enum BackupError: LocalizedError {
@@ -202,7 +217,8 @@ enum BackupManager {
                                               createdAt: expense.createdAt,
                                               categoryID: categoryID(of: expense.category),
                                               externalID: expense.externalID, source: expense.source,
-                                              needsReview: expense.needsReview))
+                                              needsReview: expense.needsReview,
+                                              paymentMethod: expense.paymentMethod))
         }
 
         let ruleModels = (try? context.fetch(FetchDescriptor<CategoryRule>())) ?? []
@@ -226,11 +242,19 @@ enum BackupManager {
                                  payeeKey: item.payeeKey, payeeName: item.payeeName, externalID: item.externalID)
         }
 
+        let withdrawalModels = (try? context.fetch(FetchDescriptor<CashWithdrawal>())) ?? []
+        let withdrawalItems = withdrawalModels.map { item in
+            CashWithdrawalBackup(externalID: item.externalID, amount: item.amount, date: item.date,
+                                 accountName: item.accountName)
+        }
+
         let payday = PaydayBackup(day: rule.day, saturday: rule.saturday.rawValue, sunday: rule.sunday.rawValue)
         return BackupFile(version: 1, createdAt: .now, payday: payday,
                           categories: categoryItems, incomeSources: sourceItems,
                           fixedCostTemplates: templateItems, periods: periodItems, expenses: expenseItems,
-                          rules: ruleItems, goals: goalItems, plannedPayments: plannedItems)
+                          rules: ruleItems, goals: goalItems, plannedPayments: plannedItems,
+                          cash: CashBackup(counted: CashWallet.counted, countedAt: CashWallet.countedAt,
+                                           withdrawals: withdrawalItems))
     }
 
     /// Writes a backup to a temporary file and returns its URL (for the share sheet).
@@ -320,6 +344,7 @@ enum BackupManager {
             expense.externalID = item.externalID ?? ""
             expense.source = item.source ?? ""
             expense.needsReview = item.needsReview ?? false
+            expense.paymentMethod = item.paymentMethod ?? ""
             context.insert(expense)
             expense.category = categoryFor(item.categoryID)
         }
@@ -347,6 +372,14 @@ enum BackupManager {
             payment.payeeName = item.payeeName
             payment.externalID = item.externalID
             context.insert(payment)
+        }
+
+        if let cash = backup.cash {
+            CashWallet.restore(counted: cash.counted, countedAt: cash.countedAt)
+            for item in cash.withdrawals {
+                context.insert(CashWithdrawal(externalID: item.externalID, amount: item.amount,
+                                              date: item.date, accountName: item.accountName))
+            }
         }
 
         try? context.save()
