@@ -58,6 +58,26 @@ Or add this source by hand (**Sources → +**):
 https://raw.githubusercontent.com/avagomdx/budgets/main/apps.json
 ```
 
+## Connect your bank
+
+Budget reads your bank accounts (e.g. ING, Revolut) through [Enable Banking](https://enablebanking.com). Everyone uses their own free Enable Banking account and key; don't share yours. All of this works on the iPhone in Safari.
+
+1. Sign up at [enablebanking.com](https://enablebanking.com) and open the Control Panel.
+2. Create an application:
+   - Environment: **Production**
+   - Redirect URL (exactly this):
+     ```
+     https://avagomdx.github.io/budgets/bank-callback.html
+     ```
+   - Let it generate the key in the browser. The `.pem` file it downloads (named after the application ID) is saved in Files.
+3. In the Control Panel, link your own accounts (log in once at each bank, e.g. ING and Revolut). A free application can only read accounts linked there.
+4. In Budget, go to **Settings → Bank connections**:
+   - Step 1: import the `.pem` file. The application ID is filled in from the file name, and the key stays in your iPhone's keychain. Leave the redirect URL empty.
+   - Step 2: add your banks. Revolut may be listed under Lithuania (LT) if you don't find it under your own country.
+   - Step 3: import your fixed costs, income or transactions, if you like.
+
+Access to a bank ends after a while (often 90–180 days). Budget then shows "Expired, reconnect"; log in at your bank again. The redirect page only sends your bank's answer back to the app; your bank data goes nowhere else.
+
 ## Build locally
 
 On a Mac with Xcode 16 or later:
