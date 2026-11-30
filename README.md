@@ -28,7 +28,16 @@ Requires iOS 17 or later.
 
 ## Install with AltStore
 
-Add this source in AltStore (**Sources → +**):
+Open this on an iPhone with AltStore (Classic or PAL) to add the source and go straight to Budget:
+
+<a href="https://altstore.io/source/raw.githubusercontent.com/avagomdx/budgets/main/apps.json?app=com.anthony.budget">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/badges/DownloadBadge_dark.png">
+    <img src="docs/badges/DownloadBadge_light.png" alt="Download on AltStore" width="245" height="82">
+  </picture>
+</a>
+
+Or add this source by hand (**Sources → +**):
 
 ```
 https://raw.githubusercontent.com/avagomdx/budgets/main/apps.json
