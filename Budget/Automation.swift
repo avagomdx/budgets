@@ -132,12 +132,17 @@ enum BankSync {
 /// must not be imported as expenses as well.
 @MainActor
 enum FixedCostMatcher {
-    private static let lastLearnKey = "fixedCostMatcherLastLearn"
+    private static let lastLearnKey = "fixedCostMatcherLastLearnV2"
     /// Merchants you said to always skip, without linking them to a fixed cost.
     private static let skippedKey = "bankSkippedMerchantKeys"
 
     static var learningStart: Date {
         Calendar.current.date(byAdding: .day, value: -185, to: .now) ?? .now
+    }
+
+    /// Look again at the next sync, e.g. after you changed your fixed costs.
+    static func requestLearning() {
+        UserDefaults.standard.removeObject(forKey: lastLearnKey)
     }
 
     static var needsLearning: Bool {
@@ -165,16 +170,24 @@ enum FixedCostMatcher {
         let suggestions = RecurringDetector.detect(fetched.transactions, ownIBANs: fetched.ownIBANs)
             .filter { !$0.amountVaries }
         let suggestionKeys = Set(suggestions.map(\.merchantKey))
+        // Payees that already belong to a fixed cost can't be linked to another one.
+        var takenKeys: Set<String> = []
+        for template in templates {
+            takenKeys.formUnion(template.bankKeyList)
+            takenKeys.insert(MerchantKey.make(template.name))
+        }
 
         for template in templates {
             let ownKeys = Set(template.bankKeyList + [MerchantKey.make(template.name)])
             guard ownKeys.isDisjoint(with: suggestionKeys) else { continue }
             let tolerance = max(0.5, template.amount * 0.02)
             let candidates = suggestions.filter {
-                $0.frequency == template.frequency && abs($0.amount - template.amount) <= tolerance
+                !takenKeys.contains($0.merchantKey)
+                    && $0.frequency == template.frequency && abs($0.amount - template.amount) <= tolerance
             }
             if candidates.count == 1, let match = candidates.first {
                 template.addBankKey(match.merchantKey)
+                takenKeys.insert(match.merchantKey)
             }
         }
         try? context.save()
@@ -524,7 +537,7 @@ enum Notifications {
 @MainActor
 enum Insights {
     /// Where you'll end up if you keep spending at the current pace. Nil early in the period.
-    static func forecast(period: BudgetPeriod, spent: Double) -> (spent: Double, left: Double)? {
+    static func forecast(period: BudgetPeriod, spent: Double, carried: Double = 0) -> (spent: Double, left: Double)? {
         guard period.isCurrent else { return nil }
         let calendar = Calendar.current
         let totalDays = calendar.dateComponents([.day], from: period.startDate, to: period.endDate).day ?? 0
@@ -532,7 +545,7 @@ enum Insights {
                                                 to: calendar.startOfDay(for: .now)).day ?? 0) + 1
         guard elapsed >= 3, totalDays > elapsed else { return nil }
         let projected = spent / Double(elapsed) * Double(totalDays)
-        return (projected, period.availableToSpend - projected)
+        return (projected, carried + period.availableToSpend - projected)
     }
 
     /// Share of the period that has passed (0...1).

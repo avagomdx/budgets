@@ -1,22 +1,25 @@
 import SwiftUI
 import SwiftData
 
+/// The Transactions tab: new bank payments to check at the top, then everything in the period by day.
+/// With a bank connected, typing in an expense is only for what the bank doesn't show (like cash).
 struct ExpensesView: View {
     @Binding var showingAdd: Bool
 
     @Environment(\.modelContext) private var context
     @Query(sort: \Expense.date, order: .reverse) private var expenses: [Expense]
     @Query(sort: \BudgetPeriod.startDate) private var periods: [BudgetPeriod]
+    @Query private var bankConnections: [BankConnection]
     @State private var selectedPeriodID: PersistentIdentifier?
     @State private var editing: Expense?
     @State private var searchText = ""
     @State private var showingImport = false
-    @State private var markingFixed: Expense?
-    @State private var linkingPlanned: Expense?
-    @Query(filter: #Predicate<PlannedPayment> { $0.isPaid == false }) private var openPlanned: [PlannedPayment]
+    @State private var classifying: Expense?
     @State private var confirmRemoveFixed = false
-    @Query private var bankConnections: [BankConnection]
-    @Query(filter: #Predicate<Expense> { $0.needsReview == true }) private var toReview: [Expense]
+
+    private var hasBank: Bool {
+        bankConnections.contains { $0.isValid }
+    }
 
     private struct DayGroup: Identifiable {
         let day: Date
@@ -25,11 +28,12 @@ struct ExpensesView: View {
         var total: Double { items.reduce(0) { $0 + $1.amount } }
     }
 
+    /// Checked transactions only; the ones to check are in their own section.
     private func groups(for period: BudgetPeriod?) -> [DayGroup] {
         guard let period else { return [] }
         let query = searchText.trimmingCharacters(in: .whitespaces)
         let filtered = expenses.filter { expense in
-            guard period.contains(expense.date) else { return false }
+            guard period.contains(expense.date), !expense.needsReview else { return false }
             guard !query.isEmpty else { return true }
             return expense.note.localizedCaseInsensitiveContains(query)
                 || (expense.category?.name.localizedCaseInsensitiveContains(query) ?? false)
@@ -41,17 +45,18 @@ struct ExpensesView: View {
     }
 
     private var emptyTitle: String {
-        searchText.isEmpty ? "No expenses" : "No results"
+        searchText.isEmpty ? "No transactions" : "No results"
     }
 
     private var emptyMessage: String {
-        searchText.isEmpty
-            ? "There are no expenses in this period yet."
-            : "Try a different search term."
+        if !searchText.isEmpty { return "Try a different search term." }
+        return hasBank
+            ? "Payments from your bank show up here. Pull down to check for new ones."
+            : "There are no expenses in this period yet."
     }
 
     private func fixedBannerTitle(_ count: Int) -> String {
-        count == 1 ? "1 imported expense is a fixed cost" : "\(count) imported expenses are fixed costs"
+        count == 1 ? "1 imported payment is a fixed cost" : "\(count) imported payments are fixed costs"
     }
 
     var body: some View {
@@ -66,10 +71,8 @@ struct ExpensesView: View {
                     PeriodSwitcher(periods: periods, selectedID: $selectedPeriodID)
                 }
 
-                if !toReview.isEmpty {
-                    Section {
-                        ReviewBanner(count: toReview.count)
-                    }
+                if searchText.isEmpty {
+                    ToCheckSection(classifying: $classifying)
                 }
 
                 if !importedFixed.isEmpty {
@@ -82,7 +85,7 @@ struct ExpensesView: View {
                                 .fontWeight(.medium)
                         }
                     } footer: {
-                        Text("Fixed costs are already deducted from your period, so these would be counted twice.")
+                        Text("Fixed costs are already taken off at the start of the period, so these would be counted twice. Tap to remove them.")
                     }
                 }
 
@@ -98,62 +101,15 @@ struct ExpensesView: View {
                 ForEach(dayGroups) { group in
                     Section {
                         ForEach(group.items) { expense in
-                            Button {
-                                editing = expense
-                            } label: {
-                                ExpenseRow(expense: expense)
-                            }
-                            .buttonStyle(.plain)
-                            .swipeActions(edge: .leading) {
-                                if expense.source == "bank" {
-                                    Button {
-                                        markingFixed = expense
-                                    } label: {
-                                        Label("Fixed cost", systemImage: "pin")
-                                    }
-                                    .tint(.blue)
-                                    if !openPlanned.isEmpty {
-                                        Button {
-                                            linkingPlanned = expense
-                                        } label: {
-                                            Label("Planned", systemImage: "calendar")
-                                        }
-                                        .tint(.purple)
-                                    }
-                                    Button {
-                                        CashWallet.convertToWithdrawal(expense, context: context)
-                                    } label: {
-                                        Label("To cash", systemImage: "banknote")
-                                    }
-                                    .tint(.green)
-                                }
-                            }
-                            .contextMenu {
-                                if expense.source == "bank" {
-                                    Button {
-                                        markingFixed = expense
-                                    } label: {
-                                        Label("This is a fixed cost", systemImage: "pin")
-                                    }
-                                    if !openPlanned.isEmpty {
-                                        Button {
-                                            linkingPlanned = expense
-                                        } label: {
-                                            Label("This is a planned payment", systemImage: "calendar")
-                                        }
-                                    }
-                                    Button {
-                                        CashWallet.convertToWithdrawal(expense, context: context)
-                                    } label: {
-                                        Label("This is an ATM withdrawal", systemImage: "banknote")
-                                    }
-                                }
-                            }
+                            row(for: expense)
                         }
                         .onDelete { offsets in
                             for index in offsets {
-                                context.delete(group.items[index])
+                                let expense = group.items[index]
+                                BankSync.dismiss(externalID: expense.externalID)
+                                context.delete(expense)
                             }
+                            try? context.save()
                         }
                     } header: {
                         HStack {
@@ -165,34 +121,39 @@ struct ExpensesView: View {
                     }
                 }
             }
-            .navigationTitle("Expenses")
+            .navigationTitle("Transactions")
             .refreshable {
                 await BankSync.syncIfNeeded(context: context, force: true)
             }
             .toolbar {
-                if bankConnections.contains(where: { $0.isValid }) {
-                    ToolbarItem(placement: .primaryAction) {
+                ToolbarItem(placement: .primaryAction) {
+                    Menu {
                         Button {
-                            showingImport = true
+                            showingAdd = true
                         } label: {
-                            Label("Import from bank", systemImage: "square.and.arrow.down")
+                            Label(hasBank ? "Add an expense by hand" : "Add an expense", systemImage: "square.and.pencil")
                         }
+                        if hasBank {
+                            Button {
+                                showingImport = true
+                            } label: {
+                                Label("Import older bank payments", systemImage: "square.and.arrow.down")
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "plus")
                     }
+                    .accessibilityLabel("Add")
                 }
             }
             .navigationDestination(isPresented: $showingImport) {
                 TransactionImportView()
             }
-            .searchable(text: $searchText, prompt: "Search notes or categories")
+            .searchable(text: $searchText, prompt: "Search names or categories")
             .sheet(item: $editing) { expense in
                 ExpenseFormView(expense: expense)
             }
-            .sheet(item: $markingFixed) { expense in
-                MarkFixedCostView(expense: expense)
-            }
-            .sheet(item: $linkingPlanned) { expense in
-                LinkPlannedPaymentView(expense: expense)
-            }
+            .transactionKindActions(for: $classifying)
             .confirmationDialog("Remove imported fixed costs?", isPresented: $confirmRemoveFixed,
                                 titleVisibility: .visible) {
                 Button("Remove", role: .destructive) {
@@ -200,10 +161,31 @@ struct ExpensesView: View {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("These bank payments belong to your fixed costs, which are already deducted from your period.")
+                Text("These bank payments belong to your fixed costs, which are already taken off at the start of the period.")
             }
             .safeAreaInset(edge: .bottom) {
-                AddExpenseButton { showingAdd = true }
+                if !hasBank {
+                    AddExpenseButton { showingAdd = true }
+                }
+            }
+        }
+    }
+
+    private func row(for expense: Expense) -> some View {
+        Button {
+            editing = expense
+        } label: {
+            ExpenseRow(expense: expense)
+        }
+        .buttonStyle(.plain)
+        .swipeActions(edge: .leading) {
+            if expense.source == "bank" {
+                Button {
+                    classifying = expense
+                } label: {
+                    Label("What is this?", systemImage: "questionmark.circle")
+                }
+                .tint(.blue)
             }
         }
     }

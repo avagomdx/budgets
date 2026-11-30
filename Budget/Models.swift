@@ -155,6 +155,18 @@ final class FixedCostTemplate {
         guard !merchantKey.isEmpty, !bankKeyList.contains(merchantKey) else { return }
         bankKeys = (bankKeyList + [merchantKey]).joined(separator: "\n")
     }
+
+    func removeBankKey(_ merchantKey: String) {
+        bankKeys = bankKeyList.filter { $0 != merchantKey }.joined(separator: "\n")
+    }
+
+    /// Renames the fixed cost without losing the link with its bank payments:
+    /// the old name is kept as a bank payee.
+    func rename(to newName: String) {
+        guard newName != name else { return }
+        addBankKey(MerchantKey.make(name))
+        name = newName
+    }
 }
 
 // MARK: - Pay periods

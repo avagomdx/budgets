@@ -431,7 +431,8 @@ struct CashCheckView: View {
         let incomeLater = (period.incomes ?? [])
             .filter { $0.date >= endOfCheckDay }
             .reduce(0) { $0 + $1.amount }
-        return period.availableToSpend - incomeLater - spentSoFar
+        let carried = PeriodManager.carriedOver(into: period, expenses: expenses)
+        return carried + period.availableToSpend - incomeLater - spentSoFar
     }
 
     private var bankAmount: Double? { bankText.amountValue }
@@ -462,7 +463,7 @@ struct CashCheckView: View {
             return "Budget matches your money."
         }
         return value > 0
-            ? "You have \(value.asCurrency) more than Budget expects, for example money left from earlier periods or income you didn't enter."
+            ? "You have \(value.asCurrency) more than Budget expects, for example income you didn't enter."
             : "You have \((-value).asCurrency) less than Budget expects, for example payments that aren't in Budget yet."
     }
 
@@ -718,7 +719,7 @@ struct CashCheckView: View {
             let expense = Expense(amount: -difference, date: bookingDate, note: "Money check", category: nil)
             expense.source = "money-check"
             context.insert(expense)
-            bookedMessage = "Added \((-difference).asCurrency) as an expense without a category. You can give it a category in Expenses."
+            bookedMessage = "Added \((-difference).asCurrency) as an expense without a category. You can give it a category in Transactions."
         }
         try? context.save()
     }

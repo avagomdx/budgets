@@ -54,7 +54,7 @@ struct NewCategoryAlert: ViewModifier {
                     name = ""
                 }
             } message: {
-                Text("You can set a budget, icon and color later in Settings.")
+                Text("You can set a budget, icon and color later in Plan → Categories & budgets.")
             }
     }
 
@@ -160,7 +160,7 @@ struct AssignCategoriesView: View {
             Button("Add") { addCategory() }
             Button("Cancel", role: .cancel) { newCategoryName = "" }
         } message: {
-            Text("It's created without a budget. You can set one later in Settings.")
+            Text("It's created without a budget. You can set one later in Plan → Categories & budgets.")
         }
     }
 

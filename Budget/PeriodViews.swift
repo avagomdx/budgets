@@ -89,6 +89,8 @@ struct PeriodFixedCostSections: View {
     let period: BudgetPeriod
     let onSelect: (FixedCostEditTarget) -> Void
 
+    @Query private var templates: [FixedCostTemplate]
+
     var body: some View {
         let costs = period.sortedFixedCosts
         let regular = costs.filter { !$0.isSavings }
@@ -106,7 +108,7 @@ struct PeriodFixedCostSections: View {
         } header: {
             Text("Fixed costs")
         } footer: {
-            Text("Changes here only apply to this period. Your defaults for new periods are in Settings.")
+            Text("Tap a fixed cost to change it for this period only, or for every period from now on. \(Image(systemName: "building.columns")) = recognised at your bank.")
         }
 
         if !savings.isEmpty {
@@ -125,12 +127,25 @@ struct PeriodFixedCostSections: View {
         }
     }
 
+    private func isLinkedToBank(_ cost: PeriodFixedCost) -> Bool {
+        guard !cost.templateKey.isEmpty,
+              let template = templates.first(where: { $0.key == cost.templateKey }) else { return false }
+        return !template.bankKeyList.isEmpty
+    }
+
     private func row(for cost: PeriodFixedCost) -> some View {
         Button {
             onSelect(.edit(cost))
         } label: {
-            AmountRow(title: cost.name, subtitle: cost.detail, amount: cost.amount)
-                .contentShape(Rectangle())
+            HStack(spacing: 6) {
+                if isLinkedToBank(cost) {
+                    Image(systemName: "building.columns")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                AmountRow(title: cost.name, subtitle: cost.detail, amount: cost.amount)
+            }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
@@ -141,10 +156,21 @@ struct PeriodFixedCostSections: View {
 struct PeriodIncomeView: View {
     let period: BudgetPeriod
     @State private var target: IncomeEditTarget?
+    @Query private var connections: [BankConnection]
 
     var body: some View {
         List {
             PeriodIncomeSections(period: period) { target = $0 }
+
+            if connections.contains(where: { $0.isValid }) {
+                Section {
+                    NavigationLink {
+                        IncomeImportView()
+                    } label: {
+                        Label("Find your income in your bank", systemImage: "building.columns")
+                    }
+                }
+            }
         }
         .navigationTitle("Income")
         .navigationBarTitleDisplayMode(.inline)
@@ -156,12 +182,25 @@ struct PeriodIncomeView: View {
 
 struct PeriodFixedCostsView: View {
     @Environment(\.modelContext) private var context
+    @Query private var connections: [BankConnection]
     let period: BudgetPeriod
     @State private var target: FixedCostEditTarget?
     @State private var resultMessage: String?
 
     var body: some View {
         List {
+            if connections.contains(where: { $0.isValid }) {
+                Section {
+                    NavigationLink {
+                        FixedCostImportView()
+                    } label: {
+                        Label("Find fixed costs in your bank", systemImage: "building.columns")
+                    }
+                } footer: {
+                    Text("Looks for payments that come back every week, month, quarter or year. You can change their names and amounts before adding them.")
+                }
+            }
+
             PeriodFixedCostSections(period: period) { target = $0 }
 
             Section {
@@ -174,7 +213,7 @@ struct PeriodFixedCostsView: View {
                     Label("Add missing defaults", systemImage: "square.and.arrow.down")
                 }
             } footer: {
-                Text("Adds default fixed costs (Settings) that aren't in this period yet.")
+                Text("Adds default fixed costs that aren't in this period yet.")
             }
         }
         .alert("Fixed costs",
@@ -194,10 +233,40 @@ struct PeriodFixedCostsView: View {
 
 // MARK: - Edit sheets
 
+/// "Only this period" or "this and later periods" (which also changes the default for new periods).
+struct ChangeScopePicker: View {
+    @Binding var fromNowOn: Bool
+    let isNew: Bool
+
+    private var footer: String {
+        if isNew {
+            return fromNowOn
+                ? "Added to this period, the periods after it, and every new period."
+                : "Only added to this period."
+        }
+        return fromNowOn
+            ? "Changes this period, the periods after it, and every new period."
+            : "Only this period changes. Other periods stay as they are."
+    }
+
+    var body: some View {
+        Section {
+            Picker("Apply to", selection: $fromNowOn) {
+                Text("Only this period").tag(false)
+                Text("From now on").tag(true)
+            }
+            .pickerStyle(.segmented)
+        } footer: {
+            Text(footer)
+        }
+    }
+}
+
 struct IncomeEntryEditView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
     @Query private var sources: [IncomeSource]
+    @Query(sort: \BudgetPeriod.startDate) private var periods: [BudgetPeriod]
 
     let period: BudgetPeriod
     private let entry: IncomeEntry?
@@ -206,7 +275,7 @@ struct IncomeEntryEditView: View {
     @State private var name: String
     @State private var amountText: String
     @State private var date: Date
-    @State private var updateDefault = false
+    @State private var fromNowOn = false
 
     init(period: BudgetPeriod, target: IncomeEditTarget) {
         self.period = period
@@ -231,6 +300,15 @@ struct IncomeEntryEditView: View {
         return sources.first { $0.key == key }
     }
 
+    /// Regular income can apply to later periods: new income, or income that comes from a default.
+    private var canApplyLater: Bool {
+        !isExtra && (entry == nil || linkedSource != nil)
+    }
+
+    private var laterPeriods: [BudgetPeriod] {
+        periods.filter { $0.startDate > period.startDate }
+    }
+
     private var amount: Double? { amountText.parsedNonNegativeAmount }
 
     private var canSave: Bool {
@@ -248,17 +326,13 @@ struct IncomeEntryEditView: View {
                     }
                 }
 
-                if linkedSource != nil {
-                    Section {
-                        Toggle("Also use for future periods", isOn: $updateDefault)
-                    } footer: {
-                        Text("Updates your default income, so new periods start with this amount.")
-                    }
+                if canApplyLater {
+                    ChangeScopePicker(fromNowOn: $fromNowOn, isNew: entry == nil)
                 }
 
                 if entry != nil {
                     Section {
-                        Button("Delete", role: .destructive) {
+                        Button("Delete from this period", role: .destructive) {
                             if let entry {
                                 context.delete(entry)
                                 try? context.save()
@@ -290,15 +364,34 @@ struct IncomeEntryEditView: View {
             entry.name = trimmed
             entry.amount = amount
             if isExtra { entry.date = date }
-            if updateDefault, let source = linkedSource {
-                source.amount = amount
+            if fromNowOn, let source = linkedSource {
                 source.name = trimmed
+                source.amount = amount
+                for later in laterPeriods {
+                    for copy in later.incomes ?? [] where copy.sourceKey == source.key {
+                        copy.name = trimmed
+                        copy.amount = amount
+                    }
+                }
             }
         } else {
+            var sourceKey = ""
+            if fromNowOn && !isExtra {
+                let order = (sources.map(\.sortOrder).max() ?? -1) + 1
+                let source = IncomeSource(name: trimmed, amount: amount, sortOrder: order)
+                context.insert(source)
+                sourceKey = source.key
+                for later in laterPeriods {
+                    let copy = IncomeEntry(name: trimmed, amount: amount, isExtra: false, date: later.startDate,
+                                           sortOrder: order, sourceKey: source.key)
+                    context.insert(copy)
+                    copy.period = later
+                }
+            }
             let order = (period.incomes ?? []).map(\.sortOrder).max() ?? 0
             let newEntry = IncomeEntry(name: trimmed, amount: amount, isExtra: isExtra,
                                        date: isExtra ? date : period.startDate,
-                                       sortOrder: order + 1, sourceKey: "")
+                                       sortOrder: order + 1, sourceKey: sourceKey)
             context.insert(newEntry)
             newEntry.period = period
         }
@@ -311,6 +404,7 @@ struct PeriodFixedCostEditView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
     @Query private var templates: [FixedCostTemplate]
+    @Query(sort: \BudgetPeriod.startDate) private var periods: [BudgetPeriod]
 
     let period: BudgetPeriod
     private let cost: PeriodFixedCost?
@@ -319,7 +413,7 @@ struct PeriodFixedCostEditView: View {
     @State private var amountText: String
     @State private var isSavings: Bool
     @State private var category: BudgetCategory?
-    @State private var updateDefault = false
+    @State private var fromNowOn = false
 
     init(period: BudgetPeriod, target: FixedCostEditTarget) {
         self.period = period
@@ -339,11 +433,24 @@ struct PeriodFixedCostEditView: View {
         }
     }
 
-    /// The default this cost came from, only when it's a monthly one (others are calculated per period).
-    private var linkedMonthlyTemplate: FixedCostTemplate? {
+    /// The default this cost was copied from.
+    private var linkedTemplate: FixedCostTemplate? {
         guard let key = cost?.templateKey, !key.isEmpty else { return nil }
-        guard let template = templates.first(where: { $0.key == key }), template.frequency == .monthly else { return nil }
-        return template
+        return templates.first { $0.key == key }
+    }
+
+    /// New costs, and costs that come from a default, can apply to later periods.
+    private var canApplyLater: Bool {
+        cost == nil || linkedTemplate != nil
+    }
+
+    /// Weekly, quarterly and yearly amounts are calculated per period, so only the name etc. carry on.
+    private var amountCarriesOn: Bool {
+        linkedTemplate.map { $0.frequency == .monthly } ?? true
+    }
+
+    private var laterPeriods: [BudgetPeriod] {
+        periods.filter { $0.startDate > period.startDate }
     }
 
     private var amount: Double? { amountText.parsedAmount }
@@ -366,12 +473,17 @@ struct PeriodFixedCostEditView: View {
                     }
                 }
 
-                if linkedMonthlyTemplate != nil {
-                    Section {
-                        Toggle("Also update the default", isOn: $updateDefault)
-                    } footer: {
-                        Text("Off: only this period changes. On: new periods use this amount too.")
+                if canApplyLater {
+                    ChangeScopePicker(fromNowOn: $fromNowOn, isNew: cost == nil)
+                    if fromNowOn && !amountCarriesOn {
+                        Text("The amount of a weekly, quarterly or yearly cost is worked out per period, so only the name, savings and category change in other periods.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
+                }
+
+                if let template = linkedTemplate {
+                    FixedCostBankSection(template: template)
                 }
 
                 if cost != nil {
@@ -409,19 +521,48 @@ struct PeriodFixedCostEditView: View {
             cost.amount = amount
             cost.isSavings = isSavings
             cost.category = category
-            if updateDefault, let template = linkedMonthlyTemplate {
-                template.name = trimmed
-                template.amount = amount
+            if fromNowOn, let template = linkedTemplate {
+                template.rename(to: trimmed)
                 template.isSavings = isSavings
                 template.category = category
+                if amountCarriesOn {
+                    template.amount = amount
+                }
+                for later in laterPeriods {
+                    for copy in later.fixedCosts ?? [] where copy.templateKey == template.key {
+                        copy.name = trimmed
+                        copy.isSavings = isSavings
+                        copy.category = category
+                        if amountCarriesOn {
+                            copy.amount = amount
+                        }
+                    }
+                }
+                FixedCostMatcher.requestLearning()
             }
         } else {
+            var templateKey = ""
+            if fromNowOn {
+                let order = (templates.map(\.sortOrder).max() ?? -1) + 1
+                let template = FixedCostTemplate(name: trimmed, amount: amount, frequency: .monthly, mode: .whenDue,
+                                                 anchorDate: period.startDate, isSavings: isSavings, sortOrder: order)
+                context.insert(template)
+                template.category = category
+                templateKey = template.key
+            }
             let order = (period.fixedCosts ?? []).map(\.sortOrder).max() ?? 0
             let newCost = PeriodFixedCost(name: trimmed, amount: amount, isSavings: isSavings,
-                                          sortOrder: order + 1, templateKey: "", detail: "This period only")
+                                          sortOrder: order + 1, templateKey: templateKey,
+                                          detail: fromNowOn ? "Monthly" : "This period only")
             context.insert(newCost)
             newCost.period = period
             newCost.category = category
+            if fromNowOn {
+                try? context.save()
+                for later in laterPeriods {
+                    PeriodManager.addMissingDefaultFixedCosts(to: later, context: context)
+                }
+            }
         }
         try? context.save()
         dismiss()
@@ -441,13 +582,9 @@ struct CheckInView: View {
     @State private var incomeTarget: IncomeEditTarget?
     @State private var costTarget: FixedCostEditTarget?
 
+    /// Left over from earlier periods; added to this period automatically.
     private var previousLeftover: Double {
-        guard let previous = PeriodManager.previous(of: period, in: periods) else { return 0 }
-        return PeriodManager.leftToSpend(in: previous, expenses: expenses)
-    }
-
-    private var hasAddedLeftover: Bool {
-        (period.incomes ?? []).contains { $0.sourceKey == PeriodManager.leftoverSourceKey }
+        PeriodManager.carriedOver(into: period, expenses: expenses)
     }
 
     var body: some View {
@@ -469,36 +606,27 @@ struct CheckInView: View {
 
                 PeriodIncomeSections(period: period, showsExtra: false) { incomeTarget = $0 }
 
-                if previousLeftover > 0 && !hasAddedLeftover && movedToGoalName == nil {
+                if abs(previousLeftover) >= 0.01 {
                     Section {
-                        Button {
-                            addLeftover()
-                        } label: {
-                            Label("Add \(previousLeftover.asCurrency) left over from last period",
-                                  systemImage: "arrow.uturn.down.circle")
-                        }
-                        if !goals.isEmpty {
+                        AmountRow(title: "From last period", amount: previousLeftover,
+                                  color: previousLeftover < 0 ? Color.red : Color.primary)
+                        if previousLeftover > 0 && !goals.isEmpty && movedToGoalName == nil {
                             Menu {
                                 ForEach(goals) { goal in
                                     Button(goal.name) {
-                                        goal.savedAmount += previousLeftover
-                                        try? context.save()
-                                        movedToGoalName = goal.name
+                                        moveLeftover(to: goal)
                                     }
                                 }
                             } label: {
-                                Label("Put \(previousLeftover.asCurrency) in a savings goal", systemImage: "star")
+                                Label("Put it in a savings goal instead", systemImage: "star")
                             }
                         }
+                        if let movedToGoalName {
+                            Label("Moved to \(movedToGoalName)", systemImage: "checkmark.circle")
+                                .foregroundStyle(.green)
+                        }
                     } footer: {
-                        Text("Optional: use what you didn't spend last period in this one, or save it.")
-                    }
-                }
-
-                if let movedToGoalName {
-                    Section {
-                        Label("\(previousLeftover.asCurrency) added to \(movedToGoalName)", systemImage: "checkmark.circle")
-                            .foregroundStyle(.green)
+                        Text(leftoverFooter)
                     }
                 }
 
@@ -506,7 +634,7 @@ struct CheckInView: View {
 
                 Section {
                     AmountRow(title: "Left to spend this period",
-                              amount: period.availableToSpend)
+                              amount: previousLeftover + period.availableToSpend)
                         .fontWeight(.semibold)
                 }
             }
@@ -530,12 +658,22 @@ struct CheckInView: View {
         }
     }
 
-    private func addLeftover() {
-        let entry = IncomeEntry(name: "Left over from last period", amount: previousLeftover, isExtra: false,
-                                date: period.startDate, sortOrder: 1000,
-                                sourceKey: PeriodManager.leftoverSourceKey)
-        context.insert(entry)
-        entry.period = period
+    private var leftoverFooter: String {
+        previousLeftover >= 0
+            ? "What you didn't spend last period is added to this one automatically."
+            : "You spent more than you had last period, so it's taken off this one."
+    }
+
+    /// Saves last period's left-over money: it goes out as savings in this period.
+    private func moveLeftover(to goal: SavingsGoal) {
+        let amount = previousLeftover
+        let order = ((period.fixedCosts ?? []).map(\.sortOrder).max() ?? 0) + 1
+        let cost = PeriodFixedCost(name: "To " + goal.name, amount: amount, isSavings: true,
+                                   sortOrder: order, templateKey: "", detail: "Left over from last period")
+        context.insert(cost)
+        cost.period = period
+        goal.savedAmount += amount
         try? context.save()
+        movedToGoalName = goal.name
     }
 }

@@ -16,12 +16,6 @@ struct SettingsView: View {
     @AppStorage(RootView.setupKey) private var didCompleteSetup = true
 
     @State private var confirmingReset = false
-    @AppStorage(Notifications.Kind.payday.rawValue) private var notifyPayday = false
-    @AppStorage(Notifications.Kind.budget.rawValue) private var notifyBudget = false
-    @AppStorage(Notifications.Kind.weekly.rawValue) private var notifyWeekly = false
-    @AppStorage(Notifications.Kind.fixedCostChanges.rawValue) private var notifyFixedChanges = false
-    @AppStorage(Notifications.Kind.planned.rawValue) private var notifyPlanned = false
-    @AppStorage(AppLock.enabledKey) private var lockEnabled = false
     @State private var shareFile: ShareFile?
     @State private var importing = false
     @State private var pickedBackupURL: URL?
@@ -99,11 +93,6 @@ struct SettingsView: View {
     private var listWithHandlers: some View {
         settingsList
             .navigationTitle("Settings")
-            .onChange(of: notifyPayday) { _, on in notificationsChanged(on) }
-            .onChange(of: notifyBudget) { _, on in notificationsChanged(on) }
-            .onChange(of: notifyWeekly) { _, on in notificationsChanged(on) }
-            .onChange(of: notifyFixedChanges) { _, on in notificationsChanged(on) }
-            .onChange(of: notifyPlanned) { _, on in notificationsChanged(on) }
             .onChange(of: paydayDay) { _, _ in applyRule() }
             .onChange(of: saturdayRaw) { _, _ in applyRule() }
             .onChange(of: sundayRaw) { _, _ in applyRule() }
@@ -112,40 +101,27 @@ struct SettingsView: View {
     private var settingsList: some View {
         List {
             paydaySection
-            defaultsSection
-            notificationsSection
-            securitySection
-            moreSection
             bankSection
+            appSection
             dataSection
             aboutSection
         }
     }
 
-    private var defaultsSection: some View {
+    private var appSection: some View {
         Section {
             NavigationLink {
-                IncomeSourcesView()
+                DefaultsView()
             } label: {
-                LabeledContent("Income",
-                               value: incomeSources.reduce(0) { $0 + $1.amount }.asCurrency)
+                Label("Defaults for new periods", systemImage: "square.stack")
             }
             NavigationLink {
-                FixedCostTemplatesView()
+                NotificationsSecurityView()
             } label: {
-                LabeledContent("Fixed costs & savings",
-                               value: "≈ " + templates.reduce(0) { $0 + $1.spec.averagePerPeriod }.asCurrency)
+                Label("Notifications & Face ID", systemImage: "bell.badge")
             }
-            NavigationLink {
-                CategoriesSettingsView()
-            } label: {
-                LabeledContent("Categories & budgets",
-                               value: categories.reduce(0) { $0 + $1.budget }.asCurrency)
-            }
-        } header: {
-            Text("Defaults for new periods")
         } footer: {
-            Text("Every new period starts with these. To change only the current period, tap Income or Fixed costs on the Overview.")
+            Text("Income, fixed costs and budgets for this or the next period are in the Plan tab.")
         }
     }
 
@@ -155,6 +131,11 @@ struct SettingsView: View {
                 BankSettingsView()
             } label: {
                 Label("Bank connections", systemImage: "building.columns")
+            }
+            NavigationLink {
+                RulesView()
+            } label: {
+                Label("Category rules", systemImage: "wand.and.stars")
             }
         } header: {
             Text("Bank")
@@ -200,6 +181,81 @@ struct SettingsView: View {
         }
     }
 
+    private var paydaySection: some View {
+        Section {
+            Picker("Salary arrives on day", selection: $paydayDay) {
+                ForEach(1...31, id: \.self) { day in
+                    Text("\(day)").tag(day)
+                }
+            }
+            Picker("If it's a Saturday", selection: $saturdayRaw) {
+                ForEach(WeekendShift.allCases) { item in
+                    Text(item.title).tag(item.rawValue)
+                }
+            }
+            Picker("If it's a Sunday", selection: $sundayRaw) {
+                ForEach(WeekendShift.allCases) { item in
+                    Text(item.title).tag(item.rawValue)
+                }
+            }
+        } header: {
+            Text("Pay day")
+        } footer: {
+            if let currentPeriod {
+                Text("Current period: \(AppFormat.periodTitle(start: currentPeriod.startDate, lastDay: currentPeriod.lastDay)). Next payday: \(currentPeriod.endDate.shortDayTitle).")
+            }
+        }
+    }
+
+    private func applyRule() {
+        PeriodManager.applyRuleToCurrentPeriod(context: context, rule: rule)
+        Notifications.reschedule(context: context)
+    }
+
+    private func share(_ makeFile: () throws -> URL) {
+        do {
+            shareFile = ShareFile(url: try makeFile())
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func readBackup(from url: URL) {
+        do {
+            let data = try Data(contentsOf: url)
+            try? FileManager.default.removeItem(at: url)  // the picker gave us a temporary copy
+            pendingRestore = try BackupManager.decode(data)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+}
+
+// MARK: - Notifications & Face ID
+
+struct NotificationsSecurityView: View {
+    @Environment(\.modelContext) private var context
+    @AppStorage(Notifications.Kind.payday.rawValue) private var notifyPayday = false
+    @AppStorage(Notifications.Kind.budget.rawValue) private var notifyBudget = false
+    @AppStorage(Notifications.Kind.weekly.rawValue) private var notifyWeekly = false
+    @AppStorage(Notifications.Kind.fixedCostChanges.rawValue) private var notifyFixedChanges = false
+    @AppStorage(Notifications.Kind.planned.rawValue) private var notifyPlanned = false
+    @AppStorage(AppLock.enabledKey) private var lockEnabled = false
+
+    var body: some View {
+        List {
+            notificationsSection
+            securitySection
+        }
+        .navigationTitle("Notifications & Face ID")
+        .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: notifyPayday) { _, on in notificationsChanged(on) }
+        .onChange(of: notifyBudget) { _, on in notificationsChanged(on) }
+        .onChange(of: notifyWeekly) { _, on in notificationsChanged(on) }
+        .onChange(of: notifyFixedChanges) { _, on in notificationsChanged(on) }
+        .onChange(of: notifyPlanned) { _, on in notificationsChanged(on) }
+    }
+
     private var notificationsSection: some View {
         Section {
             Toggle("Payday reminder", isOn: $notifyPayday)
@@ -234,52 +290,6 @@ struct SettingsView: View {
         }
     }
 
-    private var moreSection: some View {
-        Section {
-            NavigationLink {
-                GoalsView()
-            } label: {
-                Label("Savings goals", systemImage: "star")
-            }
-            NavigationLink {
-                RulesView()
-            } label: {
-                Label("Category rules", systemImage: "wand.and.stars")
-            }
-        }
-    }
-
-    private var paydaySection: some View {
-        Section {
-            Picker("Salary arrives on day", selection: $paydayDay) {
-                ForEach(1...31, id: \.self) { day in
-                    Text("\(day)").tag(day)
-                }
-            }
-            Picker("If it's a Saturday", selection: $saturdayRaw) {
-                ForEach(WeekendShift.allCases) { item in
-                    Text(item.title).tag(item.rawValue)
-                }
-            }
-            Picker("If it's a Sunday", selection: $sundayRaw) {
-                ForEach(WeekendShift.allCases) { item in
-                    Text(item.title).tag(item.rawValue)
-                }
-            }
-        } header: {
-            Text("Pay day")
-        } footer: {
-            if let currentPeriod {
-                Text("Current period: \(AppFormat.periodTitle(start: currentPeriod.startDate, lastDay: currentPeriod.lastDay)). Next payday: \(currentPeriod.endDate.shortDayTitle).")
-            }
-        }
-    }
-
-    private func applyRule() {
-        PeriodManager.applyRuleToCurrentPeriod(context: context, rule: rule)
-        Notifications.reschedule(context: context)
-    }
-
     private func notificationsChanged(_ turnedOn: Bool) {
         Task {
             if turnedOn {
@@ -288,23 +298,40 @@ struct SettingsView: View {
             Notifications.reschedule(context: context)
         }
     }
+}
 
-    private func share(_ makeFile: () throws -> URL) {
-        do {
-            shareFile = ShareFile(url: try makeFile())
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-    }
+// MARK: - Defaults for new periods
 
-    private func readBackup(from url: URL) {
-        do {
-            let data = try Data(contentsOf: url)
-            try? FileManager.default.removeItem(at: url)  // the picker gave us a temporary copy
-            pendingRestore = try BackupManager.decode(data)
-        } catch {
-            errorMessage = error.localizedDescription
+struct DefaultsView: View {
+    @Query(sort: \IncomeSource.sortOrder) private var incomeSources: [IncomeSource]
+    @Query(sort: \FixedCostTemplate.sortOrder) private var templates: [FixedCostTemplate]
+    @Query(sort: \BudgetCategory.sortOrder) private var categories: [BudgetCategory]
+
+    var body: some View {
+        List {
+            Section {
+                NavigationLink {
+                    IncomeSourcesView()
+                } label: {
+                    LabeledContent("Income", value: incomeSources.reduce(0) { $0 + $1.amount }.asCurrency)
+                }
+                NavigationLink {
+                    FixedCostTemplatesView()
+                } label: {
+                    LabeledContent("Fixed costs & savings",
+                                   value: "≈ " + templates.reduce(0) { $0 + $1.spec.averagePerPeriod }.asCurrency)
+                }
+                NavigationLink {
+                    CategoriesSettingsView()
+                } label: {
+                    LabeledContent("Categories & budgets", value: categories.reduce(0) { $0 + $1.budget }.asCurrency)
+                }
+            } footer: {
+                Text("Every new period starts with these. You rarely need this screen: when you change something in the Plan tab and choose \"From now on\", these defaults are updated too.")
+            }
         }
+        .navigationTitle("Defaults")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -335,14 +362,7 @@ struct CategoriesSettingsView: View {
                     } label: {
                         HStack(spacing: 12) {
                             CategoryIcon(category: category)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(category.name)
-                                if category.carryOver {
-                                    Text("Carries over")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                            }
+                            Text(category.name)
                             Spacer()
                             Text(category.budget > 0 ? category.budget.asCurrency : "No budget")
                                 .foregroundStyle(.secondary)
@@ -607,7 +627,7 @@ struct FixedCostTemplatesView: View {
             } header: {
                 Text("Fixed costs")
             } footer: {
-                Text("Changes apply from the next period. To change the current period, tap Fixed costs on the Overview.")
+                Text("Changes apply to new periods. To change this or the next period, use the Plan tab.")
             }
 
             if !savings.isEmpty {
@@ -706,6 +726,9 @@ struct FixedCostTemplateEditView: View {
                 } footer: {
                     Text("Used to show fixed and variable costs per category. Applied to all periods.")
                 }
+                if let template {
+                    FixedCostBankSection(template: template)
+                }
             }
             .navigationTitle(template == nil ? "New fixed cost" : "Fixed cost")
             .navigationBarTitleDisplayMode(.inline)
@@ -726,7 +749,7 @@ struct FixedCostTemplateEditView: View {
         guard let amount else { return }
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         if let template {
-            template.name = trimmed
+            template.rename(to: trimmed)
             template.amount = amount
             template.frequency = frequency
             template.mode = mode
@@ -734,6 +757,7 @@ struct FixedCostTemplateEditView: View {
             template.isSavings = isSavings
             template.category = category
             PeriodManager.syncCategory(of: template, context: context)
+            FixedCostMatcher.requestLearning()
         } else {
             let order = (templates.map(\.sortOrder).max() ?? -1) + 1
             let newTemplate = FixedCostTemplate(name: trimmed, amount: amount, frequency: frequency, mode: mode,

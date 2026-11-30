@@ -84,7 +84,10 @@ struct MainView: View {
     @Environment(\.modelContext) var context
     @Environment(\.scenePhase) private var scenePhase
     @Query(sort: \BudgetPeriod.startDate) private var periods: [BudgetPeriod]
+    @Query(filter: #Predicate<Expense> { $0.needsReview == true }) private var toReview: [Expense]
     @State private var showingAdd = false
+
+    private var toReviewCount: Int { toReview.count }
 
     /// The current period, if its check-in hasn't been done yet.
     private var periodNeedingCheckIn: BudgetPeriod? {
@@ -94,13 +97,14 @@ struct MainView: View {
     var body: some View {
         TabView {
             OverviewView(showingAdd: $showingAdd)
-                .tabItem { Label("Overview", systemImage: "chart.pie.fill") }
+                .tabItem { Label("Home", systemImage: "house.fill") }
 
             ExpensesView(showingAdd: $showingAdd)
-                .tabItem { Label("Expenses", systemImage: "list.bullet.rectangle") }
+                .tabItem { Label("Transactions", systemImage: "list.bullet.rectangle") }
+                .badge(toReviewCount)
 
-            HistoryView()
-                .tabItem { Label("History", systemImage: "clock.arrow.circlepath") }
+            PlanView()
+                .tabItem { Label("Plan", systemImage: "calendar") }
 
             SettingsView()
                 .tabItem { Label("Settings", systemImage: "gearshape") }

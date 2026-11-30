@@ -11,6 +11,7 @@ enum PeriodManager {
     /// Makes sure a period exists for today. Missed periods are created as well;
     /// only the newest one still needs a check-in.
     static func ensureCurrentPeriod(context: ModelContext, rule: PaydayRule = .saved) {
+        removeOldLeftoverIncome(context: context)
         let now = Date.now
         let descriptor = FetchDescriptor<BudgetPeriod>(sortBy: [SortDescriptor(\.startDate)])
         let periods = (try? context.fetch(descriptor)) ?? []
@@ -32,6 +33,20 @@ enum PeriodManager {
         if created > 0 {
             try? context.save()
         }
+    }
+
+    /// Left-over money used to be added by hand as income at the check-in. It now moves to the
+    /// next period automatically, so those entries would count it twice. Removed once.
+    private static func removeOldLeftoverIncome(context: ModelContext) {
+        let doneKey = "removedOldLeftoverIncome"
+        guard !UserDefaults.standard.bool(forKey: doneKey) else { return }
+        let key = leftoverSourceKey
+        let descriptor = FetchDescriptor<IncomeEntry>(predicate: #Predicate<IncomeEntry> { $0.sourceKey == key })
+        for entry in (try? context.fetch(descriptor)) ?? [] {
+            context.delete(entry)
+        }
+        try? context.save()
+        UserDefaults.standard.set(true, forKey: doneKey)
     }
 
     /// Creates a period and fills it with copies of the default income and fixed costs.
@@ -201,27 +216,27 @@ enum PeriodManager {
         }
     }
 
-    /// Income − fixed costs − planned payments − spent.
-    static func leftToSpend(in period: BudgetPeriod, expenses: [Expense]) -> Double {
-        period.availableToSpend - spent(in: period, expenses: expenses)
-    }
-
-    /// Unspent (or overspent, negative) budget carried into `period` for a category with carry-over on.
-    static func carriedIn(category: BudgetCategory, period: BudgetPeriod,
-                          periods: [BudgetPeriod], expenses: [Expense]) -> Double {
-        guard category.carryOver, category.budget > 0 else { return 0 }
+    /// What was left at the end of all earlier periods (negative when you overspent).
+    /// It moves to the next period automatically.
+    static func carriedOver(into period: BudgetPeriod, expenses: [Expense]) -> Double {
+        guard let context = period.modelContext else { return 0 }
+        let periods = (try? context.fetch(FetchDescriptor<BudgetPeriod>(sortBy: [SortDescriptor(\.startDate)]))) ?? []
         var carry = 0.0
         for earlier in periods where earlier.startDate < period.startDate {
-            let spentThere = spent(in: earlier, category: category, expenses: expenses)
-            carry = category.budget + carry - spentThere
+            carry += earlier.availableToSpend - spent(in: earlier, expenses: expenses)
         }
         return carry
     }
 
-    /// Budget available for a category in a period, including carry-over.
+    /// From last period + income − fixed costs − planned payments − spent.
+    static func leftToSpend(in period: BudgetPeriod, expenses: [Expense]) -> Double {
+        carriedOver(into: period, expenses: expenses) + period.availableToSpend - spent(in: period, expenses: expenses)
+    }
+
+    /// Budget for a category in a period. (What's left over moves on as a whole, not per category.)
     static func effectiveBudget(category: BudgetCategory, period: BudgetPeriod,
                                 periods: [BudgetPeriod], expenses: [Expense]) -> Double {
-        category.budget + carriedIn(category: category, period: period, periods: periods, expenses: expenses)
+        category.budget
     }
 
     /// Fixed costs (incl. savings) in a period assigned to a category.

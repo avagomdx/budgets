@@ -187,7 +187,7 @@ struct BankSettingsView: View {
             } header: {
                 Text("Step 3 · Import")
             } footer: {
-                Text("Fixed costs and income: finds recurring payments and income in the last six months. Transactions: adds your payments as expenses after you've reviewed them, with categories filled in for well-known shops. You can also start these from the ⋯ menu on the Overview.")
+                Text("Fixed costs and income: finds recurring payments and income in the last six months. Transactions: adds your payments as expenses after you've reviewed them, with categories filled in for well-known shops. You can also start these from the Plan tab (fixed costs, income) and the + button in Transactions.")
             }
             .disabled(!hasValidConnection)
         }
@@ -1270,5 +1270,98 @@ struct IncomeImportRowView: View {
         }
         .padding(.vertical, 4)
         .opacity(row.include ? 1 : 0.7)
+    }
+}
+
+// MARK: - Linking a fixed cost to its bank payments
+
+/// Shows which bank payees belong to a fixed cost, so you can name the fixed cost however you like
+/// and its payments still don't show up as expenses.
+struct FixedCostBankSection: View {
+    let template: FixedCostTemplate
+
+    @Environment(\.modelContext) private var context
+    @Query private var connections: [BankConnection]
+    @State private var picking = false
+
+    private var hasBank: Bool { connections.contains { $0.isValid } }
+
+    var body: some View {
+        if hasBank || !template.bankKeyList.isEmpty {
+            Section {
+                ForEach(template.bankKeyList, id: \.self) { key in
+                    Label(key.capitalized, systemImage: "building.columns")
+                }
+                .onDelete { offsets in
+                    let keys = template.bankKeyList
+                    for index in offsets {
+                        template.removeBankKey(keys[index])
+                    }
+                    try? context.save()
+                }
+                if hasBank {
+                    Button {
+                        picking = true
+                    } label: {
+                        Label("Link a payment from your bank", systemImage: "link")
+                    }
+                }
+            } header: {
+                Text("At your bank")
+            } footer: {
+                Text("Payments to these payees count as this fixed cost, so they don't show up as expenses. The name you give the fixed cost doesn't matter.")
+            }
+            .sheet(isPresented: $picking) {
+                NavigationStack {
+                    BankPayeePicker { merchant in
+                        template.addBankKey(MerchantKey.make(merchant.name))
+                        try? context.save()
+                        FixedCostMatcher.removeUncheckedFixedCosts(context: context)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Loads who you paid in the last six months and lets you pick one.
+struct BankPayeePicker: View {
+    let onPick: (MerchantSummary) -> Void
+
+    @Environment(\.modelContext) private var context
+    @State private var merchants: [MerchantSummary] = []
+    @State private var isLoading = true
+    @State private var errorMessage: String?
+
+    var body: some View {
+        Group {
+            if isLoading {
+                ProgressView("Loading payments…")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if let errorMessage {
+                Text(errorMessage)
+                    .foregroundStyle(.red)
+                    .padding()
+            } else {
+                MerchantPickerView(merchants: merchants, onPick: onPick)
+            }
+        }
+        .navigationTitle("Choose a payment")
+        .navigationBarTitleDisplayMode(.inline)
+        .task {
+            await load()
+        }
+    }
+
+    private func load() async {
+        isLoading = true
+        defer { isLoading = false }
+        do {
+            let from = Calendar.current.date(byAdding: .day, value: -185, to: .now) ?? .now
+            let fetched = try await BankLink.fetchTransactions(context: context, from: from)
+            merchants = RecurringDetector.merchants(fetched.transactions, ownIBANs: fetched.ownIBANs)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 }

@@ -35,7 +35,6 @@ struct DraftCategory: Identifiable {
     var icon: String
     var colorName: String
     var budgetText: String
-    var carryOver: Bool = false
 
     var budget: Double { budgetText.parsedNonNegativeAmount ?? 0 }
 }
@@ -67,6 +66,7 @@ struct SetupWizardView: View {
     @State private var rule = PaydayRule.standard
     @State private var incomes: [DraftIncome] = [DraftIncome(name: "Salary")]
     @State private var fixedCosts: [DraftFixedCost] = []
+    @State private var stylingCategoryID: UUID?
     @State private var categories: [DraftCategory] = Suggestions.categories.map {
         DraftCategory(name: $0.name, icon: $0.icon, colorName: $0.color, budgetText: $0.budget.editableAmount)
     }
@@ -162,7 +162,7 @@ struct SetupWizardView: View {
                     Button("Finish anyway") { finish() }
                     Button("Go back", role: .cancel) {}
                 } message: {
-                    Text("Your fixed costs and budgets are \((-buffer).asCurrency) more than your income. You can change this later in Settings.")
+                    Text("Your fixed costs and budgets are \((-buffer).asCurrency) more than your income. You can change this later in the Plan tab.")
                 }
         }
     }
@@ -242,7 +242,7 @@ struct SetupWizardView: View {
                     Label("Budgets for your day-to-day spending", systemImage: "chart.pie")
                 }
 
-                Text("You can change everything later in Settings.")
+                Text("You can change everything later in the Plan tab.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -461,17 +461,19 @@ struct SetupWizardView: View {
 
             Section {
                 ForEach($categories) { $category in
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
+                    HStack {
+                        Button {
+                            stylingCategoryID = category.id
+                        } label: {
                             CategoryIcon(icon: category.icon,
                                          color: CategoryPalette.color(named: category.colorName),
-                                         size: 30)
-                            TextField("Name", text: $category.name)
-                            AmountField(placeholder: "0.00", text: $category.budgetText)
-                                .frame(maxWidth: 120)
+                                         size: 34)
                         }
-                        Toggle("Carry over what's left", isOn: $category.carryOver)
-                            .font(.subheadline)
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Change icon and color")
+                        TextField("Name", text: $category.name)
+                        AmountField(placeholder: "0.00", text: $category.budgetText)
+                            .frame(maxWidth: 120)
                     }
                 }
                 .onDelete { offsets in
@@ -486,7 +488,7 @@ struct SetupWizardView: View {
             } header: {
                 Text("Budgets per period")
             } footer: {
-                Text("Carry over: what's left in a category (or what you overspent) moves to the next period. You can change icons and colors later in Settings.")
+                Text("Tap an icon to change it and its color. Money you don't spend in a period moves on to the next one automatically.")
             }
 
             if buffer < 0 {
@@ -495,6 +497,12 @@ struct SetupWizardView: View {
                           systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(.red)
                 }
+            }
+        }
+        .sheet(isPresented: Binding(get: { stylingCategoryID != nil },
+                                    set: { if !$0 { stylingCategoryID = nil } })) {
+            if let index = categories.firstIndex(where: { $0.id == stylingCategoryID }) {
+                DraftCategoryStyleSheet(category: $categories[index])
             }
         }
     }
@@ -520,7 +528,7 @@ struct SetupWizardView: View {
                           systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(.red)
                 } footer: {
-                    Text("You can still finish, and adjust your budgets later in Settings.")
+                    Text("You can still finish, and adjust your budgets later in the Plan tab.")
                 }
             }
 
@@ -588,7 +596,7 @@ struct SetupWizardView: View {
             let name = category.name.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !name.isEmpty else { continue }
             context.insert(BudgetCategory(name: name, icon: category.icon, colorName: category.colorName,
-                                          budget: category.budget, carryOver: category.carryOver,
+                                          budget: category.budget,
                                           sortOrder: order))
             order += 1
         }
@@ -599,5 +607,36 @@ struct SetupWizardView: View {
         try? context.save()
 
         didCompleteSetup = true
+    }
+}
+
+/// Name, icon and color of a category in the setup wizard.
+struct DraftCategoryStyleSheet: View {
+    @Binding var category: DraftCategory
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    HStack(spacing: 12) {
+                        CategoryIcon(icon: category.icon,
+                                     color: CategoryPalette.color(named: category.colorName),
+                                     size: 44)
+                        TextField("Name", text: $category.name)
+                            .font(.title3)
+                    }
+                }
+                CategoryStylePicker(icon: $category.icon, colorName: $category.colorName)
+            }
+            .navigationTitle("Category")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                        .fontWeight(.semibold)
+                }
+            }
+        }
     }
 }

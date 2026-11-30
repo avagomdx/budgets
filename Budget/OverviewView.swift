@@ -1,6 +1,8 @@
 import SwiftUI
 import SwiftData
 
+/// The Home tab: what you have left, what needs checking, what's coming up, and your budgets.
+/// Details are one tap away (tap the big number).
 struct OverviewView: View {
     @Binding var showingAdd: Bool
 
@@ -10,24 +12,16 @@ struct OverviewView: View {
     @Query(sort: \BudgetPeriod.startDate) private var periods: [BudgetPeriod]
     @Query private var bankConnections: [BankConnection]
     @Query(filter: #Predicate<Expense> { $0.needsReview == true }) private var toReview: [Expense]
-    @Query(sort: \SavingsGoal.createdAt) private var goals: [SavingsGoal]
     @Query(sort: \PlannedPayment.date) private var plannedPayments: [PlannedPayment]
-    @Query private var withdrawals: [CashWithdrawal]
-    /// Read so the cash row updates when you count your cash.
-    @AppStorage("cashOnHandUpdated") private var cashCountedAt: Double = 0
     @AppStorage("bankPromptDismissed") private var bankPromptDismissed = false
     @State private var selectedPeriodID: PersistentIdentifier?
+    @State private var showingBreakdown = false
     @State private var confirmingEarlyStart = false
     @State private var confirmingRemovePlanned = false
     @State private var showingBankSetup = false
-    @State private var showingFixedImport = false
-    @State private var showingIncomeImport = false
-    @State private var showingTrends = false
-    @State private var showingGoals = false
-    @State private var showingFixedCheck = false
-    @State private var showingTransactionImport = false
+    @State private var showingMoneyCheck = false
 
-    private var hasBankConnection: Bool {
+    private var hasBank: Bool {
         bankConnections.contains { $0.isValid }
     }
 
@@ -40,16 +34,6 @@ struct OverviewView: View {
                     PeriodSwitcher(periods: periods, selectedID: $selectedPeriodID, allowsPlanning: true)
                 }
 
-                if bankConnections.isEmpty && !bankPromptDismissed {
-                    bankPrompt
-                }
-
-                if !toReview.isEmpty {
-                    Section {
-                        ReviewBanner(count: toReview.count)
-                    }
-                }
-
                 if let period {
                     content(for: period)
                 } else {
@@ -57,71 +41,24 @@ struct OverviewView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .navigationTitle("Overview")
+            .navigationTitle("Home")
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Menu {
+                    menu
+                }
+                if hasBank {
+                    ToolbarItem(placement: .primaryAction) {
                         Button {
-                            confirmingEarlyStart = true
+                            showingAdd = true
                         } label: {
-                            Label("Salary came early", systemImage: "forward.end")
+                            Image(systemName: "plus")
                         }
-                        .disabled(!canStartEarly)
-
-                        Section {
-                            Button {
-                                showingTrends = true
-                            } label: {
-                                Label("Trends", systemImage: "chart.bar")
-                            }
-                            Button {
-                                showingGoals = true
-                            } label: {
-                                Label("Savings goals", systemImage: "star")
-                            }
-                            Button {
-                                showingFixedCheck = true
-                            } label: {
-                                Label("Fixed costs check", systemImage: "checklist")
-                            }
-                        }
-
-                        Section {
-                            if hasBankConnection {
-                                Button {
-                                    showingTransactionImport = true
-                                } label: {
-                                    Label("Import transactions from bank", systemImage: "square.and.arrow.down")
-                                }
-                                Button {
-                                    showingFixedImport = true
-                                } label: {
-                                    Label("Import fixed costs from bank", systemImage: "repeat")
-                                }
-                                Button {
-                                    showingIncomeImport = true
-                                } label: {
-                                    Label("Import income from bank", systemImage: "arrow.down.circle")
-                                }
-                            }
-                            Button {
-                                showingBankSetup = true
-                            } label: {
-                                Label("Bank connections", systemImage: "building.columns")
-                            }
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis.circle")
+                        .accessibilityLabel("Add an expense by hand")
                     }
                 }
-                ToolbarItem(placement: .primaryAction) {
-                    Button {
-                        showingAdd = true
-                    } label: {
-                        Image(systemName: "plus.circle.fill")
-                    }
-                    .accessibilityLabel("Add expense")
-                }
+            }
+            .refreshable {
+                await BankSync.syncIfNeeded(context: context, force: true)
             }
             .confirmationDialog("Start the next period today?", isPresented: $confirmingEarlyStart,
                                 titleVisibility: .visible) {
@@ -140,27 +77,45 @@ struct OverviewView: View {
             .navigationDestination(isPresented: $showingBankSetup) {
                 BankSettingsView()
             }
-            .navigationDestination(isPresented: $showingFixedImport) {
-                FixedCostImportView()
+            .navigationDestination(isPresented: $showingMoneyCheck) {
+                if let current = currentPeriod {
+                    CashCheckView(period: current)
+                }
             }
-            .navigationDestination(isPresented: $showingIncomeImport) {
-                IncomeImportView()
-            }
-            .navigationDestination(isPresented: $showingTrends) {
-                TrendsView()
-            }
-            .navigationDestination(isPresented: $showingGoals) {
-                GoalsView()
-            }
-            .navigationDestination(isPresented: $showingFixedCheck) {
-                FixedCostCheckView()
-            }
-            .navigationDestination(isPresented: $showingTransactionImport) {
-                TransactionImportView()
+            .sheet(isPresented: $showingBreakdown) {
+                if let period {
+                    PeriodBreakdownView(period: period)
+                }
             }
             .safeAreaInset(edge: .bottom) {
-                AddExpenseButton { showingAdd = true }
+                if !hasBank {
+                    AddExpenseButton { showingAdd = true }
+                }
             }
+        }
+    }
+
+    private var menu: some View {
+        Menu {
+            Button {
+                confirmingEarlyStart = true
+            } label: {
+                Label("Salary came early", systemImage: "forward.end")
+            }
+            .disabled(!canStartEarly)
+            Button {
+                showingMoneyCheck = true
+            } label: {
+                Label("Check your money", systemImage: "checkmark.seal")
+            }
+            .disabled(currentPeriod == nil)
+            Button {
+                showingBankSetup = true
+            } label: {
+                Label("Bank connections", systemImage: "building.columns")
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle")
         }
     }
 
@@ -169,7 +124,7 @@ struct OverviewView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Label("Connect your bank", systemImage: "building.columns")
                     .font(.headline)
-                Text("Import your fixed costs and transactions from ABN AMRO, Revolut and other banks, instead of typing them in.")
+                Text("Budget works best with your bank connected: payments come in by themselves and you only check their category.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 HStack {
@@ -191,14 +146,14 @@ struct OverviewView: View {
 
     @ViewBuilder
     private func content(for period: BudgetPeriod) -> some View {
-        let periodExpenses = PeriodManager.expenses(in: period, from: expenses)
-        let spent = periodExpenses.reduce(0) { $0 + $1.amount }
+        let spent = PeriodManager.spent(in: period, expenses: expenses)
+        let carried = PeriodManager.carriedOver(into: period, expenses: expenses)
 
         if period.isUpcoming {
             Section {
                 Label("Planned period", systemImage: "calendar.badge.clock")
                     .font(.headline)
-                Text("This period starts on \(period.startDate.formatted(.dateTime.day().month(.wide))). Income and fixed costs are copied from your defaults: tap them to change them for this period only. Planned payments on these dates are already included.")
+                Text("Starts on \(period.startDate.formatted(.dateTime.day().month(.wide))). Change its income and fixed costs in the Plan tab.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 Button("Remove this planned period", role: .destructive) {
@@ -208,152 +163,78 @@ struct OverviewView: View {
         }
 
         Section {
-            LeftToSpendCard(period: period, spent: spent, planned: period.totalPlanned)
+            Button {
+                showingBreakdown = true
+            } label: {
+                LeftToSpendCard(period: period, spent: spent, planned: period.totalPlanned, carried: carried)
+            }
+            .buttonStyle(.plain)
         }
+
+        if !toReview.isEmpty && !period.isUpcoming {
+            Section {
+                ReviewBanner(count: toReview.count)
+            }
+        }
+
+        if bankConnections.isEmpty && !bankPromptDismissed {
+            bankPrompt
+        }
+
+        upcomingSection(for: period)
 
         Section {
-            NavigationLink {
-                PeriodIncomeView(period: period)
-            } label: {
-                AmountRow(title: "Income", amount: period.totalIncome, sign: "+ ")
-            }
-            NavigationLink {
-                PeriodFixedCostsView(period: period)
-            } label: {
-                AmountRow(title: "Fixed costs",
-                          subtitle: period.totalSavings > 0 ? "incl. \(period.totalSavings.asCurrency) savings" : nil,
-                          amount: period.totalFixedCosts, sign: "− ")
-            }
-            NavigationLink {
-                PlannedPaymentsView(period: period)
-            } label: {
-                AmountRow(title: "Planned payments",
-                          subtitle: plannedSubtitle(for: period),
-                          amount: period.totalPlanned, sign: "− ")
-            }
-            AmountRow(title: "Spent", amount: spent, sign: "− ")
-            if period.isCurrent {
-                NavigationLink {
-                    CashWalletView()
-                } label: {
-                    cashRow
-                }
-                NavigationLink {
-                    CashCheckView(period: period)
-                } label: {
-                    Label("Check your money", systemImage: "checkmark.seal")
-                }
-            }
-        }
-
-        let insights = Insights.categoryInsights(current: period, periods: periods, expenses: expenses,
-                                                 categories: categories)
-        if !insights.isEmpty {
-            Section {
-                ForEach(insights, id: \.self) { text in
-                    Label(text, systemImage: "lightbulb")
-                        .font(.subheadline)
-                }
-                NavigationLink {
-                    TrendsView()
-                } label: {
-                    Text("See trends")
-                }
-            } header: {
-                Text("Stands out")
-            }
-        }
-
-        if !goals.isEmpty {
-            Section {
-                ForEach(goals) { goal in
-                    NavigationLink {
-                        GoalsView()
-                    } label: {
-                        GoalRow(goal: goal, progress: GoalMath.progress(of: goal, periods: periods))
-                    }
-                }
-            } header: {
-                Text("Savings goals")
-            }
-        }
-
-        Section {
-            NavigationLink {
-                CategoryBreakdownView(period: period)
-            } label: {
-                Label("Variable vs fixed by category", systemImage: "chart.bar.xaxis")
-            }
-
             ForEach(categories) { category in
-                let categorySpent = PeriodManager.spent(in: period, category: category, expenses: expenses)
-                let carried = PeriodManager.carriedIn(category: category, period: period,
-                                                      periods: periods, expenses: expenses)
-                let fixed = PeriodManager.fixedCosts(in: period, category: category)
                 NavigationLink {
                     CategoryDetailView(category: category, period: period)
                 } label: {
-                    BudgetRow(category: category, spent: categorySpent, carried: carried, fixed: fixed)
+                    BudgetRow(category: category,
+                              spent: PeriodManager.spent(in: period, category: category, expenses: expenses),
+                              fixed: PeriodManager.fixedCosts(in: period, category: category))
                 }
             }
         } header: {
             Text("Budgets")
         } footer: {
-            if let text = budgetFooter(for: period) {
+            if let text = budgetFooter(for: period, carried: carried) {
                 Text(text)
-            }
-        }
-
-        if !periodExpenses.isEmpty {
-            Section {
-                ForEach(periodExpenses.prefix(5)) { expense in
-                    ExpenseRow(expense: expense, showDate: true)
-                }
-            } header: {
-                Text("Recent expenses")
             }
         }
     }
 
+    /// Planned payments in this period that haven't gone out yet.
     @ViewBuilder
-    private var cashRow: some View {
-        if cashCountedAt == 0 {
-            Label("Count your cash", systemImage: "banknote")
-        } else {
-            AmountRow(title: "Cash", subtitle: "In your wallet, carries on to the next period",
-                      amount: CashWallet.balance(expenses: expenses, withdrawals: withdrawals))
+    private func upcomingSection(for period: BudgetPeriod) -> some View {
+        let open = plannedPayments.filter { period.contains($0.date) && !$0.isPaid }
+        if !open.isEmpty {
+            Section {
+                ForEach(open.prefix(3)) { payment in
+                    PlannedPaymentRow(payment: payment)
+                }
+                NavigationLink {
+                    PlannedPaymentsView(period: period)
+                } label: {
+                    Text("All planned payments")
+                }
+            } header: {
+                Text("Coming up")
+            }
         }
     }
 
     /// How your budgets compare with what's left after fixed costs and planned payments.
-    private func budgetFooter(for period: BudgetPeriod) -> String? {
-        var budgeted = 0.0
-        for category in categories where category.budget > 0 {
-            budgeted += PeriodManager.effectiveBudget(category: category, period: period,
-                                                      periods: periods, expenses: expenses)
-        }
+    private func budgetFooter(for period: BudgetPeriod, carried: Double) -> String? {
+        let budgeted = categories.reduce(0) { $0 + $1.budget }
         guard budgeted > 0 else { return nil }
-        let free = period.availableToSpend - budgeted
+        let free = carried + period.availableToSpend - budgeted
         let intro = "Your budgets add up to " + budgeted.asCurrency + ". "
         if free >= 0 {
-            return intro + free.asCurrency + " of this period isn't assigned to a budget."
+            return intro + free.asCurrency + " isn't assigned to a budget."
         }
         return intro + "That's " + (-free).asCurrency + " more than you have after fixed costs and planned payments."
     }
 
-    /// "Next: Credit card on 21 Dec" or "Nothing planned".
-    private func plannedSubtitle(for period: BudgetPeriod) -> String {
-        let inPeriod = plannedPayments.filter { period.contains($0.date) }
-        if inPeriod.isEmpty {
-            return "Nothing planned · tap to add"
-        }
-        if let next = inPeriod.first(where: { !$0.isPaid }) {
-            return "Next: " + next.name + " on " + next.date.formatted(.dateTime.day().month(.abbreviated))
-        }
-        return "All paid"
-    }
-
-    // MARK: - Salary came early
+    // MARK: - Periods
 
     private var currentPeriod: BudgetPeriod? {
         periods.last { $0.isCurrent }
@@ -384,8 +265,9 @@ private struct LeftToSpendCard: View {
     let spent: Double
     /// Passed in (instead of read from the period) so the card updates when planned payments change.
     let planned: Double
+    let carried: Double
 
-    private var left: Double { period.totalIncome - period.totalFixedCosts - planned - spent }
+    private var left: Double { carried + period.totalIncome - period.totalFixedCosts - planned - spent }
 
     private var title: String {
         period.endDate <= .now ? "Left over" : "Left to spend"
@@ -399,11 +281,18 @@ private struct LeftToSpendCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+            HStack {
+                Text(title)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Label("Details", systemImage: "chevron.right")
+                    .labelStyle(.titleAndIcon)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             Text(left.asCurrency)
-                .font(.system(size: 36, weight: .bold, design: .rounded))
+                .font(.system(size: 40, weight: .bold, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(left < 0 ? Color.red : Color.primary)
                 .contentTransition(.numericText())
@@ -412,12 +301,12 @@ private struct LeftToSpendCard: View {
                 let days = PeriodManager.daysLeft(in: period)
                 let dayWord = days == 1 ? "day" : "days"
                 if left > 0 {
-                    Label("About \((left / Double(days)).asCurrency) per day for \(days) \(dayWord)",
+                    Label("About \((left / Double(days)).asCurrency) a day for \(days) \(dayWord)",
                           systemImage: "calendar")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
-                if let forecast = Insights.forecast(period: period, spent: spent) {
+                if let forecast = Insights.forecast(period: period, spent: spent, carried: carried) {
                     Label(forecastText(forecast.left), systemImage: "chart.line.uptrend.xyaxis")
                         .font(.caption)
                         .foregroundStyle(forecast.left < 0 ? Color.red : Color.secondary)
@@ -428,6 +317,7 @@ private struct LeftToSpendCard: View {
             }
         }
         .padding(.vertical, 6)
+        .contentShape(Rectangle())
         .animation(.default, value: left)
     }
 }
@@ -435,19 +325,14 @@ private struct LeftToSpendCard: View {
 private struct BudgetRow: View {
     let category: BudgetCategory
     let spent: Double
-    let carried: Double
     let fixed: Double
-
-    private var budget: Double { category.budget + carried }
 
     private var fixedNote: String {
         "Fixed \(fixed.asCurrency) · Total \((spent + fixed).asCurrency)"
     }
 
-    private var carryNote: String {
-        carried > 0
-            ? "incl. \(carried.asCurrency) carried over"
-            : "\((-carried).asCurrency) overspent last period"
+    private var amountText: String {
+        category.budget > 0 ? spent.asCurrency + " of " + category.budget.asCurrency : spent.asCurrency
     }
 
     var body: some View {
@@ -457,17 +342,12 @@ private struct BudgetRow: View {
                 HStack {
                     Text(category.name)
                     Spacer()
-                    Text(spent.asCurrency)
+                    Text(amountText)
                         .monospacedDigit()
-                        .fontWeight(.medium)
-                        .foregroundStyle(budget > 0 && spent > budget ? Color.red : Color.primary)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(category.budget > 0 && spent > category.budget ? Color.red : Color.primary)
                 }
-                BudgetBar(spent: spent, budget: budget, color: category.color)
-                if carried != 0 {
-                    Text(carryNote)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
+                BudgetBar(spent: spent, budget: category.budget, color: category.color)
                 if fixed > 0 {
                     Text(fixedNote)
                         .font(.caption2)
@@ -477,5 +357,77 @@ private struct BudgetRow: View {
             }
         }
         .padding(.vertical, 4)
+    }
+}
+
+// MARK: - How "left to spend" is made up
+
+struct PeriodBreakdownView: View {
+    let period: BudgetPeriod
+
+    @Environment(\.dismiss) private var dismiss
+    @Query private var expenses: [Expense]
+    /// Not used directly; makes the numbers update when planned payments change.
+    @Query private var plannedPayments: [PlannedPayment]
+
+    var body: some View {
+        let spent = PeriodManager.spent(in: period, expenses: expenses)
+        let carried = PeriodManager.carriedOver(into: period, expenses: expenses)
+        let left = carried + period.availableToSpend - spent
+
+        NavigationStack {
+            List {
+                Section {
+                    if abs(carried) >= 0.01 {
+                        AmountRow(title: "From last period", subtitle: "What was left, moves on automatically",
+                                  amount: carried)
+                    }
+                    NavigationLink {
+                        PeriodIncomeView(period: period)
+                    } label: {
+                        AmountRow(title: "Income", amount: period.totalIncome, sign: "+ ")
+                    }
+                    NavigationLink {
+                        PeriodFixedCostsView(period: period)
+                    } label: {
+                        AmountRow(title: "Fixed costs", subtitle: savingsNote, amount: period.totalFixedCosts, sign: "− ")
+                    }
+                    NavigationLink {
+                        PlannedPaymentsView(period: period)
+                    } label: {
+                        AmountRow(title: "Planned payments", amount: period.totalPlanned, sign: "− ")
+                    }
+                    AmountRow(title: "Spent", amount: spent, sign: "− ")
+                    AmountRow(title: "Left to spend", amount: left,
+                              color: left < 0 ? Color.red : Color.primary)
+                        .fontWeight(.semibold)
+                } footer: {
+                    Text("Tap a line to see or change it.")
+                }
+
+                if period.isCurrent {
+                    Section {
+                        NavigationLink {
+                            CashCheckView(period: period)
+                        } label: {
+                            Label("Compare with your real money", systemImage: "checkmark.seal")
+                        }
+                    } footer: {
+                        Text("Enter what's in your bank accounts and wallet, and see if Budget matches.")
+                    }
+                }
+            }
+            .navigationTitle(AppFormat.periodTitle(start: period.startDate, lastDay: period.lastDay))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+    }
+
+    private var savingsNote: String? {
+        period.totalSavings > 0 ? "incl. " + period.totalSavings.asCurrency + " savings" : nil
     }
 }

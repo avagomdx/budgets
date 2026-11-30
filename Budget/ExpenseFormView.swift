@@ -43,18 +43,10 @@ struct ExpenseFormView: View {
     var body: some View {
         NavigationStack {
             Form {
-                // Amount
-                Section {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(AppFormat.currencySymbol)
-                            .font(.system(size: 34, weight: .semibold, design: .rounded))
-                            .foregroundStyle(.secondary)
-                        TextField(0.0.editableAmount, text: $amountText)
-                            .keyboardType(.decimalPad)
-                            .font(.system(size: 44, weight: .bold, design: .rounded))
-                            .focused($amountFocused)
-                    }
-                    .padding(.vertical, 4)
+                if isFromBank {
+                    bankDetailsSection
+                } else {
+                    amountSection
                 }
 
                 // Category
@@ -70,56 +62,21 @@ struct ExpenseFormView: View {
                     Text("Category")
                 }
 
-                // Paid with
                 if !isFromBank {
-                    Section {
-                        Picker("Paid with", selection: $paymentMethod) {
-                            Text("Bank").tag("bank")
-                            Text("Cash").tag("cash")
-                        }
-                        .pickerStyle(.segmented)
-                    } header: {
-                        Text("Paid with")
-                    } footer: {
-                        if paymentMethod == "cash" {
-                            Text("Comes off your cash.")
-                        }
-                    }
-                }
-
-                // Date (defaults to today)
-                Section {
-                    HStack(spacing: 8) {
-                        dayChip("Today", daysAgo: 0)
-                        dayChip("Yesterday", daysAgo: 1)
-                        Spacer(minLength: 4)
-                        DatePicker("Date", selection: $date, displayedComponents: .date)
-                            .labelsHidden()
-                    }
-                } header: {
-                    Text("Date")
-                }
-
-                // Note
-                Section {
-                    TextField("e.g. Supermarket", text: $note)
-                        .submitLabel(.done)
-                        .onSubmit { if canSave { save() } }
-                } header: {
-                    Text("Note (optional)")
+                    manualDetailsSections
                 }
 
                 ReceiptSection(data: $receiptData)
 
                 if isEditing {
                     Section {
-                        Button("Delete expense", role: .destructive) {
+                        Button(isFromBank ? "Not an expense, remove it" : "Delete expense", role: .destructive) {
                             confirmDelete = true
                         }
                     }
                 }
             }
-            .navigationTitle(isEditing ? "Edit expense" : "New expense")
+            .navigationTitle(navigationTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -160,6 +117,79 @@ struct ExpenseFormView: View {
                     amountFocused = true
                 }
             }
+        }
+    }
+
+    private var navigationTitle: String {
+        if isFromBank { return "Bank payment" }
+        return isEditing ? "Edit expense" : "New expense"
+    }
+
+    /// Name, amount and date come from the bank and can't be changed here.
+    private var bankDetailsSection: some View {
+        Section {
+            LabeledContent("Name", value: note.isEmpty ? "Bank payment" : note)
+            LabeledContent("Amount", value: amount.map { $0.asCurrency } ?? "")
+            LabeledContent("Date", value: date.dayTitle)
+        } footer: {
+            Text("From your bank. Only the category can be changed. If it's a fixed cost or a transfer, swipe right on it in Transactions.")
+        }
+    }
+
+    private var amountSection: some View {
+        // Amount
+        Section {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(AppFormat.currencySymbol)
+                    .font(.system(size: 34, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.secondary)
+                TextField(0.0.editableAmount, text: $amountText)
+                    .keyboardType(.decimalPad)
+                    .font(.system(size: 44, weight: .bold, design: .rounded))
+                    .focused($amountFocused)
+            }
+            .padding(.vertical, 4)
+        }
+    }
+
+    /// Paid with, date and note: only for expenses you add yourself.
+    @ViewBuilder
+    private var manualDetailsSections: some View {
+        // Paid with
+        Section {
+            Picker("Paid with", selection: $paymentMethod) {
+                Text("Bank").tag("bank")
+                Text("Cash").tag("cash")
+            }
+            .pickerStyle(.segmented)
+        } header: {
+            Text("Paid with")
+        } footer: {
+            if paymentMethod == "cash" {
+                Text("Comes off your cash.")
+            }
+        }
+
+        // Date (defaults to today)
+        Section {
+            HStack(spacing: 8) {
+                dayChip("Today", daysAgo: 0)
+                dayChip("Yesterday", daysAgo: 1)
+                Spacer(minLength: 4)
+                DatePicker("Date", selection: $date, displayedComponents: .date)
+                    .labelsHidden()
+            }
+        } header: {
+            Text("Date")
+        }
+
+        // Note
+        Section {
+            TextField("e.g. Supermarket", text: $note)
+                .submitLabel(.done)
+                .onSubmit { if canSave { save() } }
+        } header: {
+            Text("Note (optional)")
         }
     }
 

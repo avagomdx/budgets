@@ -14,7 +14,6 @@ struct CategoryEditView: View {
     @State private var icon: String
     @State private var colorName: String
     @State private var budgetText: String
-    @State private var carryOver: Bool
 
     init(category: BudgetCategory?) {
         self.category = category
@@ -23,7 +22,6 @@ struct CategoryEditView: View {
         _colorName = State(initialValue: category?.colorName ?? "blue")
         let budget = category?.budget ?? 0
         _budgetText = State(initialValue: budget > 0 ? budget.editableAmount : "")
-        _carryOver = State(initialValue: category?.carryOver ?? false)
     }
 
     private var trimmedName: String {
@@ -41,8 +39,6 @@ struct CategoryEditView: View {
         !trimmedName.isEmpty && budget != nil
     }
 
-    private let gridColumns = Array(repeating: GridItem(.flexible(), spacing: 10), count: 6)
-
     var body: some View {
         Form {
             Section {
@@ -59,59 +55,13 @@ struct CategoryEditView: View {
                     TextField("No budget", text: $budgetText)
                         .keyboardType(.decimalPad)
                 }
-                Toggle("Carry over what's left", isOn: $carryOver)
             } header: {
                 Text("Budget per period")
             } footer: {
-                Text("Leave empty if you don't want to track a budget for this category. Carry over: what's left (or overspent) moves to the next period.")
+                Text("Leave empty if you don't want to track a budget for this category.")
             }
 
-            Section {
-                LazyVGrid(columns: gridColumns, spacing: 12) {
-                    ForEach(CategoryPalette.colors) { item in
-                        Button {
-                            colorName = item.name
-                        } label: {
-                            Circle()
-                                .fill(item.color.gradient)
-                                .frame(width: 34, height: 34)
-                                .overlay {
-                                    if item.name == colorName {
-                                        Image(systemName: "checkmark")
-                                            .font(.caption.weight(.bold))
-                                            .foregroundStyle(.white)
-                                    }
-                                }
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.vertical, 4)
-            } header: {
-                Text("Color")
-            }
-
-            Section {
-                LazyVGrid(columns: gridColumns, spacing: 10) {
-                    ForEach(CategoryPalette.icons, id: \.self) { symbol in
-                        let isSelected = symbol == icon
-                        Button {
-                            icon = symbol
-                        } label: {
-                            Image(systemName: symbol)
-                                .font(.title3)
-                                .frame(width: 42, height: 42)
-                                .foregroundStyle(isSelected ? Color.white : Color.primary)
-                                .background(isSelected ? CategoryPalette.color(named: colorName) : Color(uiColor: .secondarySystemFill),
-                                            in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.vertical, 4)
-            } header: {
-                Text("Icon")
-            }
+            CategoryStylePicker(icon: $icon, colorName: $colorName)
         }
         .navigationTitle(category == nil ? "New category" : "Edit category")
         .navigationBarTitleDisplayMode(.inline)
@@ -131,13 +81,69 @@ struct CategoryEditView: View {
             category.icon = icon
             category.colorName = colorName
             category.budget = budget
-            category.carryOver = carryOver
         } else {
             let nextOrder = (categories.map(\.sortOrder).max() ?? -1) + 1
             context.insert(BudgetCategory(name: trimmedName, icon: icon, colorName: colorName,
-                                          budget: budget, carryOver: carryOver, sortOrder: nextOrder))
+                                          budget: budget, sortOrder: nextOrder))
         }
         try? context.save()
         dismiss()
+    }
+}
+
+/// Color and icon grids for a category. Used when editing a category and in the setup wizard.
+struct CategoryStylePicker: View {
+    @Binding var icon: String
+    @Binding var colorName: String
+
+    private let gridColumns = Array(repeating: GridItem(.flexible(), spacing: 10), count: 6)
+
+    var body: some View {
+        Section {
+            LazyVGrid(columns: gridColumns, spacing: 12) {
+                ForEach(CategoryPalette.colors) { item in
+                    Button {
+                        colorName = item.name
+                    } label: {
+                        Circle()
+                            .fill(item.color.gradient)
+                            .frame(width: 34, height: 34)
+                            .overlay {
+                                if item.name == colorName {
+                                    Image(systemName: "checkmark")
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(.white)
+                                }
+                            }
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.vertical, 4)
+        } header: {
+            Text("Color")
+        }
+
+        Section {
+            LazyVGrid(columns: gridColumns, spacing: 10) {
+                ForEach(CategoryPalette.icons, id: \.self) { symbol in
+                    let isSelected = symbol == icon
+                    Button {
+                        icon = symbol
+                    } label: {
+                        Image(systemName: symbol)
+                            .font(.title3)
+                            .frame(width: 42, height: 42)
+                            .foregroundStyle(isSelected ? Color.white : Color.primary)
+                            .background(isSelected ? CategoryPalette.color(named: colorName) : Color(uiColor: .secondarySystemFill),
+                                        in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.vertical, 4)
+        } header: {
+            Text("Icon")
+        }
     }
 }
