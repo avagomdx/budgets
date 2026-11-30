@@ -10,6 +10,15 @@
       "bundleIdentifier": "com.anthony.budget",
       "versions": [
         {
+          "version": "1.5.0",
+          "buildVersion": "13",
+          "date": "2026-11-30T09:25:50Z",
+          "localizedDescription": "New version",
+          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.5.0/Budget.ipa",
+          "size": 1699178,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.4.1",
           "buildVersion": "12",
           "date": "2026-11-29T20:04:37Z",
