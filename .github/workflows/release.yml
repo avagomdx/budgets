@@ -1,17 +1,25 @@
 name: Build & release
 
-# Run manually: Actions tab → "Build & release" → "Run workflow".
+# Runs by itself when app code is pushed to main, with the next version number
+# (latest release + 0.0.1). Can also be run by hand: Actions tab → "Build & release"
+# → "Run workflow", optionally with a version number of your choice.
 on:
+  push:
+    branches: [main]
+    paths:
+      - "Budget/**"
+      - "project.yml"
+      - ".github/workflows/release.yml"
   workflow_dispatch:
     inputs:
       version:
-        description: "Version number (e.g. 1.0.0), must be higher than the previous one"
-        required: true
-        default: "1.0.0"
+        description: "Version number (e.g. 2.0.0). Leave empty for the next one."
+        required: false
+        default: ""
       notes:
         description: "What's new?"
         required: false
-        default: "New version"
+        default: ""
 
 permissions:
   contents: write
@@ -24,8 +32,8 @@ jobs:
   build:
     runs-on: macos-latest
     env:
-      VERSION: ${{ inputs.version }}
-      NOTES: ${{ inputs.notes }}
+      REQUESTED_VERSION: ${{ inputs.version }}
+      RAW_NOTES: ${{ inputs.notes || github.event.head_commit.message || 'New version' }}
       BUILD_NUMBER: ${{ github.run_number }}
       REPO: ${{ github.repository }}
       BRANCH: ${{ github.ref_name }}
@@ -35,6 +43,32 @@ jobs:
     steps:
       - name: Check out code
         uses: actions/checkout@v5
+
+      - name: Choose version number and notes
+        run: |
+          VERSION="$REQUESTED_VERSION"
+          if [ -z "$VERSION" ]; then
+            VERSION=$(gh release list --limit 100 --json tagName -q '.[].tagName' | python3 -c '
+          import re, sys
+          versions = []
+          for tag in sys.stdin.read().split():
+              if re.fullmatch(r"v\d+(\.\d+){1,2}", tag):
+                  parts = [int(p) for p in tag[1:].split(".")]
+                  versions.append((parts + [0, 0])[:3])
+          if not versions:
+              print("1.0.0")
+          else:
+              major, minor, patch = max(versions)
+              print(f"{major}.{minor}.{patch + 1}")
+          ')
+          fi
+          # First line of the commit message (or the notes you typed) as release notes.
+          NOTES=$(printf '%s\n' "$RAW_NOTES" | head -n 1)
+          [ -z "$NOTES" ] && NOTES="New version"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "NOTES=$NOTES" >> "$GITHUB_ENV"
+          echo "Version: $VERSION"
+          echo "Notes: $NOTES"
 
       - name: Validate version number
         run: |

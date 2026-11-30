@@ -6,3 +6,4 @@ Payload/
 *.ipa
 xcuserdata/
 SupportingFiles/
+.commit-message.txt

@@ -228,6 +228,27 @@ enum PeriodManager {
         return carry
     }
 
+    /// Like `carriedOver`, but for periods that haven't ended yet it assumes you'll still use
+    /// your budgets: per category, the budget or what you spent, whichever is higher.
+    /// Only differs from `carriedOver` for a period planned ahead.
+    static func expectedCarryOver(into period: BudgetPeriod, expenses: [Expense]) -> Double {
+        guard let context = period.modelContext else { return 0 }
+        let periods = (try? context.fetch(FetchDescriptor<BudgetPeriod>(sortBy: [SortDescriptor(\.startDate)]))) ?? []
+        let categories = (try? context.fetch(FetchDescriptor<BudgetCategory>())) ?? []
+        var carry = 0.0
+        for earlier in periods where earlier.startDate < period.startDate {
+            var expectedSpent = spent(in: earlier, expenses: expenses)
+            if earlier.endDate > .now {
+                for category in categories where category.budget > 0 {
+                    let spentInCategory = spent(in: earlier, category: category, expenses: expenses)
+                    expectedSpent += max(0, category.budget - spentInCategory)
+                }
+            }
+            carry += earlier.availableToSpend - expectedSpent
+        }
+        return carry
+    }
+
     /// From last period + income − fixed costs − planned payments − spent.
     static func leftToSpend(in period: BudgetPeriod, expenses: [Expense]) -> Double {
         carriedOver(into: period, expenses: expenses) + period.availableToSpend - spent(in: period, expenses: expenses)

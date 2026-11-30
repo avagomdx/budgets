@@ -147,7 +147,10 @@ struct OverviewView: View {
     @ViewBuilder
     private func content(for period: BudgetPeriod) -> some View {
         let spent = PeriodManager.spent(in: period, expenses: expenses)
-        let carried = PeriodManager.carriedOver(into: period, expenses: expenses)
+        let carriedNow = PeriodManager.carriedOver(into: period, expenses: expenses)
+        let carried = period.isUpcoming
+            ? PeriodManager.expectedCarryOver(into: period, expenses: expenses)
+            : carriedNow
 
         if period.isUpcoming {
             Section {
@@ -166,7 +169,8 @@ struct OverviewView: View {
             Button {
                 showingBreakdown = true
             } label: {
-                LeftToSpendCard(period: period, spent: spent, planned: period.totalPlanned, carried: carried)
+                LeftToSpendCard(period: period, spent: spent, planned: period.totalPlanned, carried: carried,
+                                carriedIfNothingMore: period.isUpcoming ? carriedNow : nil)
             }
             .buttonStyle(.plain)
         }
@@ -266,11 +270,18 @@ private struct LeftToSpendCard: View {
     /// Passed in (instead of read from the period) so the card updates when planned payments change.
     let planned: Double
     let carried: Double
+    /// For a planned period: what carries over if you don't spend anything more before payday.
+    var carriedIfNothingMore: Double? = nil
 
     private var left: Double { carried + period.totalIncome - period.totalFixedCosts - planned - spent }
 
     private var title: String {
-        period.endDate <= .now ? "Left over" : "Left to spend"
+        if period.isUpcoming { return "Left to spend, if you use this period's budgets" }
+        return period.endDate <= .now ? "Left over" : "Left to spend"
+    }
+
+    private var bestCaseLeft: Double? {
+        carriedIfNothingMore.map { left - carried + $0 }
     }
 
     private func forecastText(_ left: Double) -> String {
@@ -296,6 +307,13 @@ private struct LeftToSpendCard: View {
                 .monospacedDigit()
                 .foregroundStyle(left < 0 ? Color.red : Color.primary)
                 .contentTransition(.numericText())
+
+            if let bestCaseLeft {
+                Label("If you don't spend anything more before payday: \(bestCaseLeft.asCurrency)",
+                      systemImage: "arrow.up.right")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
 
             if period.isCurrent {
                 let days = PeriodManager.daysLeft(in: period)
@@ -372,14 +390,20 @@ struct PeriodBreakdownView: View {
 
     var body: some View {
         let spent = PeriodManager.spent(in: period, expenses: expenses)
-        let carried = PeriodManager.carriedOver(into: period, expenses: expenses)
+        let carriedNow = PeriodManager.carriedOver(into: period, expenses: expenses)
+        let carried = period.isUpcoming
+            ? PeriodManager.expectedCarryOver(into: period, expenses: expenses)
+            : carriedNow
         let left = carried + period.availableToSpend - spent
 
         NavigationStack {
             List {
                 Section {
-                    if abs(carried) >= 0.01 {
-                        AmountRow(title: "From last period", subtitle: "What was left, moves on automatically",
+                    if abs(carried) >= 0.01 || period.isUpcoming {
+                        AmountRow(title: period.isUpcoming ? "From this period" : "From last period",
+                                  subtitle: period.isUpcoming
+                                      ? "If you use your budgets before payday"
+                                      : "What was left, moves on automatically",
                                   amount: carried)
                     }
                     NavigationLink {
@@ -401,6 +425,11 @@ struct PeriodBreakdownView: View {
                     AmountRow(title: "Left to spend", amount: left,
                               color: left < 0 ? Color.red : Color.primary)
                         .fontWeight(.semibold)
+                    if period.isUpcoming {
+                        AmountRow(title: "If you spend nothing more before payday",
+                                  amount: left - carried + carriedNow)
+                            .foregroundStyle(.secondary)
+                    }
                 } footer: {
                     Text("Tap a line to see or change it.")
                 }
