@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Install Budget</title>
+<style>
+  body { font-family: -apple-system, system-ui, sans-serif; margin: 0; padding: 48px 24px; text-align: center;
+         color: #1c1c1e; background: #f2f2f7; }
+  h1 { font-size: 24px; margin-bottom: 8px; }
+  p { color: #6c6c70; line-height: 1.4; max-width: 420px; margin-left: auto; margin-right: auto; }
+  a.button { display: inline-block; margin-top: 16px; padding: 14px 28px; border-radius: 12px;
+             background: #239E6B; color: #fff; text-decoration: none; font-weight: 600; font-size: 17px; }
+  code { font-size: 13px; word-break: break-all; user-select: all; }
+  @media (prefers-color-scheme: dark) { body { background: #000; color: #fff; } p { color: #a1a1a6; } }
+</style>
+</head>
+<body>
+  <h1>Install Budget</h1>
+  <p>Budget installs with AltStore Classic (sideloaded with AltServer). It doesn't work with AltStore PAL.</p>
+  <a class="button" id="open" href="#">Add to AltStore Classic</a>
+  <p>Opening AltStore Classic… If nothing happens, update AltStore Classic (2.2 or later), or add this source by hand under Sources → +:</p>
+  <p><code id="source"></code></p>
+  <script>
+    // altstore-classic:// opens only AltStore Classic, also when AltStore PAL is installed.
+    var source = "https://raw.githubusercontent.com/avagomdx/budgets/main/apps.json";
+    var target = "altstore-classic://source?url=" + encodeURIComponent(source);
+    document.getElementById("source").textContent = source;
+    document.getElementById("open").href = target;
+    window.location.href = target;
+  </script>
+</body>
+</html>

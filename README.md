@@ -28,9 +28,9 @@ Requires iOS 17 or later.
 
 ## Install with AltStore
 
-Open this on an iPhone with AltStore (Classic or PAL) to add the source and go straight to Budget:
+Budget needs AltStore Classic (sideloaded with AltServer); AltStore PAL only installs apps notarized by Apple. Open this on the iPhone to add the source to AltStore Classic:
 
-<a href="https://altstore.io/source/raw.githubusercontent.com/avagomdx/budgets/main/apps.json?app=com.anthony.budget">
+<a href="https://avagomdx.github.io/budgets/install.html">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/badges/DownloadBadge_dark.png">
     <img src="docs/badges/DownloadBadge_light.png" alt="Download on AltStore" width="245" height="82">
