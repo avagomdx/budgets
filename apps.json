@@ -10,6 +10,15 @@
       "bundleIdentifier": "com.anthony.budget",
       "versions": [
         {
+          "version": "1.7.0",
+          "buildVersion": "23",
+          "date": "2026-11-30T18:33:45Z",
+          "localizedDescription": "Reminders for fixed costs before they're charged",
+          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.7.0/Budget.ipa",
+          "size": 1941559,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.6.5",
           "buildVersion": "22",
           "date": "2026-11-30T15:49:12Z",
@@ -88,15 +97,6 @@
           "localizedDescription": "Planned payments and money check",
           "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.4.1/Budget.ipa",
           "size": 1635536,
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.4.0",
-          "buildVersion": "11",
-          "date": "2026-11-28T15:10:58Z",
-          "localizedDescription": "Sync, review, rules, notifications, insights, goals, Face ID, receipts, Siri",
-          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.4.0/Budget.ipa",
-          "size": 1453145,
           "minOSVersion": "17.0"
         }
       ],
