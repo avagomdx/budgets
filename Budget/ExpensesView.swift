@@ -106,7 +106,7 @@ struct ExpensesView: View {
                         .onDelete { offsets in
                             for index in offsets {
                                 let expense = group.items[index]
-                                BankSync.dismiss(externalID: expense.externalID)
+                                BankSync.dismiss(expense)
                                 context.delete(expense)
                             }
                             try? context.save()

@@ -298,6 +298,7 @@ struct ExpenseFormView: View {
 
     private func deleteExpense() {
         if let expense {
+            BankSync.dismiss(expense)
             context.delete(expense)
             try? context.save()
         }

@@ -934,6 +934,7 @@ struct TransactionImportView: View {
             let withdrawalIDs = CashWallet.recordWithdrawals(fetched.transactions, context: context)
             CashWallet.removeImportedWithdrawals(ids: withdrawalIDs, context: context)
             let alreadyImported = Set(expenses.map(\.externalID).filter { !$0.isEmpty })
+            let dismissed = BankSync.dismissedValues
 
             // Remember which category you used for a merchant before.
             var remembered: [String: BudgetCategory] = [:]
@@ -969,6 +970,8 @@ struct TransactionImportView: View {
                     continue
                 }
                 let isOwnTransfer = fetched.ownIBANs.contains(transaction.counterpartyIBAN)
+                let wasRemoved = dismissed.contains(transaction.id)
+                    || dismissed.contains(BankSync.fingerprint(of: transaction))
                 let isFixed = transaction.isDebit && fixedKeys.contains(transaction.merchantKey)
                     && !fetched.ownIBANs.contains(transaction.counterpartyIBAN)
                 if isFixed {
@@ -981,6 +984,8 @@ struct TransactionImportView: View {
                 var note: String?
                 if isOwnTransfer {
                     note = "Transfer between your own accounts"
+                } else if wasRemoved {
+                    note = "You removed this before"
                 } else if looksRecurring {
                     note = "Looks like a recurring payment"
                 } else if looksLikeIncome {
@@ -992,7 +997,7 @@ struct TransactionImportView: View {
                                                 in: categories, rules: rules))
                     : nil
                 newRows.append(Row(transaction: transaction,
-                                   include: !isOwnTransfer && !looksRecurring && !looksLikeIncome,
+                                   include: !isOwnTransfer && !wasRemoved && !looksRecurring && !looksLikeIncome,
                                    category: category,
                                    note: note))
             }

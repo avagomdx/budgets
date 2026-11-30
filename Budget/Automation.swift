@@ -20,12 +20,42 @@ enum BankSync {
         return value > 0 ? Date(timeIntervalSince1970: value) : nil
     }
 
-    /// Remembers a transaction you removed from the review list, so it isn't added again.
+    /// Remembers a transaction you removed, so it isn't added again.
     static func dismiss(externalID: String) {
         guard !externalID.isEmpty else { return }
+        remember([externalID])
+    }
+
+    /// Remembers a bank payment you removed, by its bank ID and by day, amount and payee
+    /// (in case the bank gives the same payment a different ID later), so it isn't imported again.
+    static func dismiss(_ expense: Expense) {
+        guard expense.source == "bank" else { return }
+        var values = [fingerprint(date: expense.date, amount: expense.amount, name: expense.note)]
+        if !expense.externalID.isEmpty {
+            values.append(expense.externalID)
+        }
+        remember(values)
+    }
+
+    static func fingerprint(date: Date, amount: Double, name: String) -> String {
+        let day = Calendar.current.dateComponents([.year, .month, .day], from: date)
+        let cents = Int((amount * 100).rounded())
+        return "fp|\(day.year ?? 0)-\(day.month ?? 0)-\(day.day ?? 0)|\(cents)|" + MerchantKey.make(name)
+    }
+
+    static func fingerprint(of transaction: FetchedTransaction) -> String {
+        fingerprint(date: transaction.date, amount: transaction.amount, name: transaction.counterparty)
+    }
+
+    /// IDs and fingerprints of bank payments you removed.
+    static var dismissedValues: Set<String> {
+        Set(UserDefaults.standard.stringArray(forKey: dismissedKey) ?? [])
+    }
+
+    private static func remember(_ values: [String]) {
         var ids = UserDefaults.standard.stringArray(forKey: dismissedKey) ?? []
-        ids.append(externalID)
-        UserDefaults.standard.set(Array(ids.suffix(3000)), forKey: dismissedKey)
+        ids.append(contentsOf: values)
+        UserDefaults.standard.set(Array(ids.suffix(4000)), forKey: dismissedKey)
     }
 
     /// Fetches new bank transactions and adds them as expenses to check.
@@ -91,6 +121,7 @@ enum BankSync {
         var added = 0
         for transaction in transactions where transaction.isDebit {
             guard !known.contains(transaction.id),
+                  !known.contains(fingerprint(of: transaction)),
                   !ownIBANs.contains(transaction.counterpartyIBAN),
                   !fixedKeys.contains(transaction.merchantKey) else { continue }
             let expense = Expense(amount: transaction.amount, date: transaction.date,

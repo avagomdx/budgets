@@ -37,7 +37,7 @@ struct ToCheckSection: View {
                 .onDelete { offsets in
                     for index in offsets {
                         let expense = items[index]
-                        BankSync.dismiss(externalID: expense.externalID)
+                        BankSync.dismiss(expense)
                         context.delete(expense)
                     }
                     try? context.save()
@@ -229,7 +229,7 @@ struct TransactionKindActions: ViewModifier {
                     CashWallet.convertToWithdrawal(item, context: context)
                 }
                 Button("Not an expense (e.g. a transfer)", role: .destructive) {
-                    BankSync.dismiss(externalID: item.externalID)
+                    BankSync.dismiss(item)
                     context.delete(item)
                     try? context.save()
                 }
