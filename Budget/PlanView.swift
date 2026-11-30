@@ -43,21 +43,11 @@ struct PlanView: View {
     // MARK: - Sections
 
     private func periodSection(for period: BudgetPeriod) -> some View {
-        let carriedNow = PeriodManager.carriedOver(into: period, expenses: expenses)
-        let carried = period.isUpcoming
-            ? PeriodManager.expectedCarryOver(into: period, expenses: expenses)
-            : carriedNow
-        let available = carried + period.availableToSpend
         let incomeCount = (period.incomes ?? []).count
         let plannedCount = plannedPayments.filter { period.contains($0.date) }.count
+        let net = period.availableToSpend
 
         return Section {
-            if period.isUpcoming {
-                AmountRow(title: "From this period", subtitle: "If you use your budgets before payday",
-                          amount: carried)
-            } else if abs(carried) >= 0.01 {
-                AmountRow(title: "From last period", amount: carried)
-            }
             NavigationLink {
                 PeriodIncomeView(period: period)
             } label: {
@@ -76,18 +66,13 @@ struct PlanView: View {
                 AmountRow(title: "Planned payments", subtitle: countText(plannedCount, "payment", "payments"),
                           amount: period.totalPlanned, sign: "− ")
             }
-            AmountRow(title: "Available to spend", amount: available,
-                      color: available < 0 ? Color.red : Color.primary)
+            AmountRow(title: "Income minus all of this", amount: net,
+                      color: net < 0 ? Color.red : Color.primary)
                 .fontWeight(.semibold)
-            if period.isUpcoming {
-                AmountRow(title: "If you spend nothing more before payday",
-                          amount: available - carried + carriedNow)
-                    .foregroundStyle(.secondary)
-            }
         } header: {
             Text(period.isUpcoming ? "Next period" : "This period")
         } footer: {
-            Text("When you change income or a fixed cost, you choose: only this period, or from now on.")
+            Text("When you change income or a fixed cost, you choose: only this period, or from now on. Whether you'll make it, with your real money, is on Home.")
         }
     }
 
@@ -122,12 +107,10 @@ struct PlanView: View {
                     AmountRow(title: "Cash", amount: CashWallet.balance(expenses: expenses, withdrawals: withdrawals))
                 }
             }
-            if period.isCurrent {
-                NavigationLink {
-                    CashCheckView(period: period)
-                } label: {
-                    Label("Check your money", systemImage: "checkmark.seal")
-                }
+            NavigationLink {
+                MoneyNowView()
+            } label: {
+                Label("Money now (bank and cash)", systemImage: "building.columns")
             }
             NavigationLink {
                 GoalsView()

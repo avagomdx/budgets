@@ -311,6 +311,25 @@ final class PeriodFixedCost {
     var detail: String = ""
     var period: BudgetPeriod?
     var category: BudgetCategory?
+    /// Paid so far in this period, from bank payments the app recognised.
+    var paidAmount: Double = 0
+    /// IDs of those bank payments, one per line.
+    var bankPaymentIDs: String = ""
+    /// Ticked off as paid by you.
+    var markedPaid: Bool = false
+    /// Set by you as not paid yet (when the app guessed it was paid).
+    var markedUnpaid: Bool = false
+
+    var bankPaymentIDList: [String] {
+        bankPaymentIDs.split(separator: "\n").map(String.init)
+    }
+
+    /// Records a recognised bank payment (once).
+    func recordPayment(id: String, amount: Double) {
+        guard !id.isEmpty, !bankPaymentIDList.contains(id) else { return }
+        bankPaymentIDs = (bankPaymentIDList + [id]).joined(separator: "\n")
+        paidAmount += amount
+    }
 
     init(name: String, amount: Double, isSavings: Bool, sortOrder: Int, templateKey: String, detail: String) {
         self.name = name

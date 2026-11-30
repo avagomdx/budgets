@@ -90,6 +90,7 @@ struct PeriodFixedCostSections: View {
     let onSelect: (FixedCostEditTarget) -> Void
 
     @Query private var templates: [FixedCostTemplate]
+    @Query private var connections: [BankConnection]
 
     var body: some View {
         let costs = period.sortedFixedCosts
@@ -127,6 +128,15 @@ struct PeriodFixedCostSections: View {
         }
     }
 
+    /// In the current period: whether it has gone out yet.
+    private func subtitle(for cost: PeriodFixedCost) -> String {
+        guard period.isCurrent else { return cost.detail }
+        let hasBank = connections.contains { $0.isValid }
+        let left = FixedCostStatus.stillToPay(cost, templates: templates, hasBank: hasBank)
+        let status = left < 0.01 ? "paid" : "not paid yet"
+        return cost.detail.isEmpty ? status.capitalizedFirst : cost.detail + " · " + status
+    }
+
     private func isLinkedToBank(_ cost: PeriodFixedCost) -> Bool {
         guard !cost.templateKey.isEmpty,
               let template = templates.first(where: { $0.key == cost.templateKey }) else { return false }
@@ -143,7 +153,7 @@ struct PeriodFixedCostSections: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                AmountRow(title: cost.name, subtitle: cost.detail, amount: cost.amount)
+                AmountRow(title: cost.name, subtitle: subtitle(for: cost), amount: cost.amount)
             }
             .contentShape(Rectangle())
         }

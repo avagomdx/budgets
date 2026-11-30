@@ -427,10 +427,13 @@ struct EnableBankingClient {
     }
 
     /// The most useful balance of an account: available first, then booked/closing.
-    func balance(accountUID: String) async throws -> BankTransaction.Money? {
+    /// The account balance. `booked`: money actually on the account (without an overdraft or credit limit).
+    func balance(accountUID: String, booked: Bool = false) async throws -> BankTransaction.Money? {
         let response = try await send("GET", path: "accounts/\(accountUID)/balances", as: BalancesResponse.self)
         let balances = response.balances ?? []
-        let preferred = ["ITAV", "CLAV", "XPCD", "ITBD", "CLBD", "OPBD", "PRCD"]
+        let preferred = booked
+            ? ["ITBD", "CLBD", "XPCD", "OPBD", "ITAV", "CLAV", "PRCD"]
+            : ["ITAV", "CLAV", "XPCD", "ITBD", "CLBD", "OPBD", "PRCD"]
         for type in preferred {
             if let match = balances.first(where: { $0.balanceType?.uppercased() == type }) {
                 return match.balanceAmount

@@ -84,6 +84,7 @@ enum BankSync {
                 FixedCostMatcher.learn(from: fetched, context: context)
             }
             let plannedIDs = PlannedMatcher.match(fetched.transactions, context: context)
+            FixedCostMatcher.recordPayments(fetched.transactions, context: context)
             let withdrawalIDs = CashWallet.recordWithdrawals(fetched.transactions, context: context)
             CashWallet.removeImportedWithdrawals(ids: withdrawalIDs, context: context)
             let startOfFrom = Calendar.current.startOfDay(for: from)
@@ -94,6 +95,7 @@ enum BankSync {
             FixedCostMatcher.removeUncheckedFixedCosts(context: context)
             PlannedMatcher.absorbImportedExpenses(context: context)
             UserDefaults.standard.set(Date.now.timeIntervalSince1970, forKey: lastSyncKey)
+            await Money.refreshBankBalance(context: context)
             Notifications.checkBudgets(context: context)
             await runWeeklyMonitorIfDue(context: context)
             return added
@@ -249,6 +251,42 @@ enum FixedCostMatcher {
         }
         try? context.save()
         return removed
+    }
+
+    /// Notes which fixed costs have been paid in their period, from the bank payments.
+    /// When several fixed costs share a payee (like your bank), the payment goes to the one
+    /// whose remaining amount is closest.
+    static func recordPayments(_ transactions: [FetchedTransaction], context: ModelContext) {
+        let templates = (try? context.fetch(FetchDescriptor<FixedCostTemplate>())) ?? []
+        guard !templates.isEmpty else { return }
+        let periods = (try? context.fetch(FetchDescriptor<BudgetPeriod>())) ?? []
+        var keysByTemplate: [String: Set<String>] = [:]
+        for template in templates {
+            var keys = Set(template.bankKeyList)
+            keys.insert(MerchantKey.make(template.name))
+            keys.remove("")
+            keysByTemplate[template.key] = keys
+        }
+
+        var changed = false
+        for transaction in transactions where transaction.isDebit {
+            let matchingKeys = templates.filter { keysByTemplate[$0.key]?.contains(transaction.merchantKey) ?? false }
+                .map(\.key)
+            guard !matchingKeys.isEmpty,
+                  let period = periods.first(where: { $0.contains(transaction.date) }) else { continue }
+            let costs = (period.fixedCosts ?? []).filter { matchingKeys.contains($0.templateKey) }
+            guard !costs.contains(where: { $0.bankPaymentIDList.contains(transaction.id) }) else { continue }
+            let best = costs.min { first, second in
+                abs(first.amount - first.paidAmount - transaction.amount)
+                    < abs(second.amount - second.paidAmount - transaction.amount)
+            }
+            guard let best else { continue }
+            best.recordPayment(id: transaction.id, amount: transaction.amount)
+            changed = true
+        }
+        if changed {
+            try? context.save()
+        }
     }
 
     /// Bank expenses (checked or not) that belong to a fixed cost.

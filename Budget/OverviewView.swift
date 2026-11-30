@@ -78,9 +78,7 @@ struct OverviewView: View {
                 BankSettingsView()
             }
             .navigationDestination(isPresented: $showingMoneyCheck) {
-                if let current = currentPeriod {
-                    CashCheckView(period: current)
-                }
+                MoneyNowView()
             }
             .sheet(isPresented: $showingBreakdown) {
                 if let period {
@@ -106,9 +104,8 @@ struct OverviewView: View {
             Button {
                 showingMoneyCheck = true
             } label: {
-                Label("Check your money", systemImage: "checkmark.seal")
+                Label("Money now (bank and cash)", systemImage: "banknote")
             }
-            .disabled(currentPeriod == nil)
             Button {
                 showingBankSetup = true
             } label: {
@@ -147,16 +144,13 @@ struct OverviewView: View {
     @ViewBuilder
     private func content(for period: BudgetPeriod) -> some View {
         let spent = PeriodManager.spent(in: period, expenses: expenses)
-        let carriedNow = PeriodManager.carriedOver(into: period, expenses: expenses)
-        let carried = period.isUpcoming
-            ? PeriodManager.expectedCarryOver(into: period, expenses: expenses)
-            : carriedNow
+        let carried = PeriodManager.carriedOver(into: period, expenses: expenses)
 
         if period.isUpcoming {
             Section {
                 Label("Planned period", systemImage: "calendar.badge.clock")
                     .font(.headline)
-                Text("Starts on \(period.startDate.formatted(.dateTime.day().month(.wide))). Change its income and fixed costs in the Plan tab.")
+                Text("Starts on \(period.startDate.formatted(.dateTime.day().month(.wide))). Tap its income, fixed costs or planned payments below to change them for this period.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 Button("Remove this planned period", role: .destructive) {
@@ -165,14 +159,18 @@ struct OverviewView: View {
             }
         }
 
-        Section {
-            Button {
-                showingBreakdown = true
-            } label: {
-                LeftToSpendCard(period: period, spent: spent, planned: period.totalPlanned, carried: carried,
-                                carriedIfNothingMore: period.isUpcoming ? carriedNow : nil)
+        if period.isCurrent || period.isUpcoming {
+            SurvivalSections()
+        } else {
+            Section {
+                Button {
+                    showingBreakdown = true
+                } label: {
+                    LeftToSpendCard(period: period, spent: spent, planned: period.totalPlanned, carried: carried,
+                                    carriedIfNothingMore: nil)
+                }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
         }
 
         if !toReview.isEmpty && !period.isUpcoming {
@@ -200,7 +198,7 @@ struct OverviewView: View {
         } header: {
             Text("Budgets")
         } footer: {
-            if let text = budgetFooter(for: period, carried: carried) {
+            if let text = budgetFooter {
                 Text(text)
             }
         }
@@ -226,16 +224,10 @@ struct OverviewView: View {
         }
     }
 
-    /// How your budgets compare with what's left after fixed costs and planned payments.
-    private func budgetFooter(for period: BudgetPeriod, carried: Double) -> String? {
+    private var budgetFooter: String? {
         let budgeted = categories.reduce(0) { $0 + $1.budget }
         guard budgeted > 0 else { return nil }
-        let free = carried + period.availableToSpend - budgeted
-        let intro = "Your budgets add up to " + budgeted.asCurrency + ". "
-        if free >= 0 {
-            return intro + free.asCurrency + " isn't assigned to a budget."
-        }
-        return intro + "That's " + (-free).asCurrency + " more than you have after fixed costs and planned payments."
+        return "Your budgets add up to " + budgeted.asCurrency + " per period."
     }
 
     // MARK: - Periods
@@ -434,17 +426,6 @@ struct PeriodBreakdownView: View {
                     Text("Tap a line to see or change it.")
                 }
 
-                if period.isCurrent {
-                    Section {
-                        NavigationLink {
-                            CashCheckView(period: period)
-                        } label: {
-                            Label("Compare with your real money", systemImage: "checkmark.seal")
-                        }
-                    } footer: {
-                        Text("Enter what's in your bank accounts and wallet, and see if Budget matches.")
-                    }
-                }
             }
             .navigationTitle(AppFormat.periodTitle(start: period.startDate, lastDay: period.lastDay))
             .navigationBarTitleDisplayMode(.inline)

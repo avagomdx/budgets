@@ -107,6 +107,9 @@ struct PeriodFixedCostBackup: Codable {
     var templateKey: String
     var detail: String
     var categoryID: String?
+    var paidAmount: Double?
+    var bankPaymentIDs: String?
+    var markedPaid: Bool?
 }
 
 struct ExpenseBackup: Codable {
@@ -204,7 +207,10 @@ enum BackupManager {
                 fixedItems.append(PeriodFixedCostBackup(name: cost.name, amount: cost.amount,
                                                         isSavings: cost.isSavings, sortOrder: cost.sortOrder,
                                                         templateKey: cost.templateKey, detail: cost.detail,
-                                                        categoryID: categoryID(of: cost.category)))
+                                                        categoryID: categoryID(of: cost.category),
+                                                        paidAmount: cost.paidAmount,
+                                                        bankPaymentIDs: cost.bankPaymentIDs,
+                                                        markedPaid: cost.markedPaid))
             }
             periodItems.append(PeriodBackup(startDate: period.startDate, endDate: period.endDate,
                                             isCheckedIn: period.isCheckedIn,
@@ -331,6 +337,9 @@ enum BackupManager {
                 let cost = PeriodFixedCost(name: fixed.name, amount: fixed.amount, isSavings: fixed.isSavings,
                                            sortOrder: fixed.sortOrder, templateKey: fixed.templateKey,
                                            detail: fixed.detail)
+                cost.paidAmount = fixed.paidAmount ?? 0
+                cost.bankPaymentIDs = fixed.bankPaymentIDs ?? ""
+                cost.markedPaid = fixed.markedPaid ?? false
                 context.insert(cost)
                 cost.period = period
                 cost.category = categoryFor(fixed.categoryID)
