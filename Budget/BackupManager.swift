@@ -408,7 +408,7 @@ enum BackupManager {
             }
         }
 
-        try? context.save()
+        context.saveOrReport()
         PeriodManager.ensureCurrentPeriod(context: context)
     }
 

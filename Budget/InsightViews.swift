@@ -245,7 +245,7 @@ struct FixedCostCheckView: View {
                 cost.amount = change.newAmount
             }
         }
-        try? context.save()
+        context.saveOrReport()
         changes.removeAll { $0.id == change.id }
     }
 
@@ -257,7 +257,7 @@ struct FixedCostCheckView: View {
         template.addBankKey(suggestion.merchantKey)
         context.insert(template)
         template.category = AutoCategory.suggest(for: suggestion.name, in: categories)
-        try? context.save()
+        context.saveOrReport()
         if let current = periods.last(where: { $0.isCurrent }) {
             PeriodManager.addMissingDefaultFixedCosts(to: current, context: context)
         }

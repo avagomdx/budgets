@@ -82,7 +82,7 @@ struct BankSetupSections: View {
                 for index in offsets {
                     context.delete(connections[index])
                 }
-                try? context.save()
+                context.saveOrReport()
             }
 
             NavigationLink {
@@ -608,7 +608,7 @@ struct FixedCostImportView: View {
             template.category = row.category
             order += 1
         }
-        try? context.save()
+        context.saveOrReport()
 
         var periodNote = ""
         if addToCurrentPeriod, let current = periods.last(where: { $0.isCurrent }) {
@@ -1033,7 +1033,7 @@ struct TransactionImportView: View {
                 incomeCount += 1
             }
         }
-        try? context.save()
+        context.saveOrReport()
 
         var text = "Imported \(expenseCount) \(expenseCount == 1 ? "expense" : "expenses")"
         if incomeCount > 0 {
@@ -1240,7 +1240,7 @@ struct IncomeImportView: View {
                 periodNote = " They were also added to the current period."
             }
         }
-        try? context.save()
+        context.saveOrReport()
         resultMessage = "Added \(added.count) \(added.count == 1 ? "income" : "incomes") to your defaults." + periodNote
     }
 }
@@ -1302,7 +1302,7 @@ struct FixedCostBankSection: View {
                     for index in offsets {
                         template.removeBankKey(keys[index])
                     }
-                    try? context.save()
+                    context.saveOrReport()
                 }
                 if hasBank {
                     Button {
@@ -1320,7 +1320,7 @@ struct FixedCostBankSection: View {
                 NavigationStack {
                     BankPayeePicker { merchant in
                         template.addBankKey(MerchantKey.make(merchant.name))
-                        try? context.save()
+                        context.saveOrReport()
                         FixedCostMatcher.removeUncheckedFixedCosts(context: context)
                     }
                 }

@@ -109,7 +109,7 @@ struct ExpensesView: View {
                                 BankSync.dismiss(expense)
                                 context.delete(expense)
                             }
-                            try? context.save()
+                            context.saveOrReport()
                         }
                     } header: {
                         HStack {

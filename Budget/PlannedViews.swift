@@ -123,7 +123,7 @@ struct PlannedPaymentsView: View {
         if !paid {
             payment.externalID = ""
         }
-        try? context.save()
+        context.saveOrReport()
         Notifications.reschedulePlanned(context: context)
     }
 
@@ -132,7 +132,7 @@ struct PlannedPaymentsView: View {
             Notifications.cancelPlanned(key: payment.key)
             context.delete(payment)
         }
-        try? context.save()
+        context.saveOrReport()
     }
 }
 
@@ -292,7 +292,7 @@ struct PlannedPaymentEditView: View {
                 target.externalID = ""
             }
         }
-        try? context.save()
+        context.saveOrReport()
 
         // It may already have been imported as an expense.
         PlannedMatcher.absorbImportedExpenses(context: context)
@@ -304,7 +304,7 @@ struct PlannedPaymentEditView: View {
         if let payment {
             Notifications.cancelPlanned(key: payment.key)
             context.delete(payment)
-            try? context.save()
+            context.saveOrReport()
         }
         dismiss()
     }
@@ -721,6 +721,6 @@ struct CashCheckView: View {
             context.insert(expense)
             bookedMessage = "Added \((-difference).asCurrency) as an expense without a category. You can give it a category in Transactions."
         }
-        try? context.save()
+        context.saveOrReport()
     }
 }

@@ -1,3 +1,4 @@
+import Foundation
 import AppIntents
 import SwiftData
 
@@ -17,6 +18,9 @@ struct AddExpenseIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
+        if let storeError = StoreSafety.openError {
+            throw StoreUnavailable(reason: storeError)
+        }
         let context = ModelContext(BudgetApp.container)
         let categories = (try? context.fetch(FetchDescriptor<BudgetCategory>(sortBy: [SortDescriptor(\.sortOrder)]))) ?? []
         let rules = (try? context.fetch(FetchDescriptor<CategoryRule>())) ?? []
@@ -55,6 +59,9 @@ struct LeftToSpendIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
+        if let storeError = StoreSafety.openError {
+            throw StoreUnavailable(reason: storeError)
+        }
         let context = ModelContext(BudgetApp.container)
         let periods = (try? context.fetch(FetchDescriptor<BudgetPeriod>(sortBy: [SortDescriptor(\.startDate)]))) ?? []
         let expenses = (try? context.fetch(FetchDescriptor<Expense>())) ?? []
@@ -87,4 +94,10 @@ struct BudgetShortcuts: AppShortcutsProvider {
                     shortTitle: "Left to spend",
                     systemImageName: "eurosign.circle")
     }
+}
+
+/// Siri can't use Budget while its data can't be opened (changes would be lost).
+struct StoreUnavailable: LocalizedError {
+    let reason: String
+    var errorDescription: String? { "Open Budget first: it couldn't open your data." }
 }

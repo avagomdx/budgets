@@ -406,7 +406,7 @@ struct CategoriesSettingsView: View {
                presenting: pendingDelete) { category in
             Button("Delete", role: .destructive) {
                 context.delete(category)
-                try? context.save()
+                context.saveOrReport()
                 pendingDelete = nil
             }
             Button("Cancel", role: .cancel) {
@@ -427,7 +427,7 @@ struct CategoriesSettingsView: View {
                 count += 1
             }
         }
-        try? context.save()
+        context.saveOrReport()
         autoMessage = count == 0
             ? "No known shops found among \(total) expenses without a category."
             : "\(count) of \(total) expenses got a category. The rest weren't recognized."
@@ -439,7 +439,7 @@ struct CategoriesSettingsView: View {
         for (index, category) in reordered.enumerated() {
             category.sortOrder = index
         }
-        try? context.save()
+        context.saveOrReport()
     }
 }
 
@@ -467,7 +467,7 @@ struct IncomeSourcesView: View {
                     for index in offsets {
                         context.delete(sources[index])
                     }
-                    try? context.save()
+                    context.saveOrReport()
                 }
 
                 Button {
@@ -546,7 +546,7 @@ struct IncomeSourceEditView: View {
             let order = (sources.map(\.sortOrder).max() ?? -1) + 1
             context.insert(IncomeSource(name: trimmed, amount: amount, sortOrder: order))
         }
-        try? context.save()
+        context.saveOrReport()
         dismiss()
     }
 }
@@ -608,7 +608,7 @@ struct FixedCostTemplatesView: View {
                     for index in offsets {
                         context.delete(regular[index])
                     }
-                    try? context.save()
+                    context.saveOrReport()
                 }
 
                 Button {
@@ -631,7 +631,7 @@ struct FixedCostTemplatesView: View {
                         for index in offsets {
                             context.delete(savings[index])
                         }
-                        try? context.save()
+                        context.saveOrReport()
                     }
                 } header: {
                     Text("Savings")
@@ -757,7 +757,7 @@ struct FixedCostTemplateEditView: View {
             context.insert(newTemplate)
             newTemplate.category = category
         }
-        try? context.save()
+        context.saveOrReport()
         dismiss()
     }
 }

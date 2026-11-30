@@ -600,11 +600,11 @@ struct SetupWizardView: View {
                                           sortOrder: order))
             order += 1
         }
-        try? context.save()
+        context.saveOrReport()
 
         let start = rule.periodStart(containing: .now)
         PeriodManager.createPeriod(start: start, end: rule.nextPayday(after: start), checkedIn: true, context: context)
-        try? context.save()
+        context.saveOrReport()
 
         didCompleteSetup = true
     }

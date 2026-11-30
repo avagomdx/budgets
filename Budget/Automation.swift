@@ -137,7 +137,7 @@ enum BankSync {
                                         in: categories, rules: rules)
             added += 1
         }
-        try? context.save()
+        context.saveOrReport()
         return added
     }
 
@@ -223,7 +223,7 @@ enum FixedCostMatcher {
                 takenKeys.insert(match.merchantKey)
             }
         }
-        try? context.save()
+        context.saveOrReport()
         UserDefaults.standard.set(Date.now.timeIntervalSince1970, forKey: lastLearnKey)
     }
 
@@ -249,7 +249,7 @@ enum FixedCostMatcher {
             context.delete(expense)
             removed += 1
         }
-        try? context.save()
+        context.saveOrReport()
         return removed
     }
 
@@ -285,7 +285,7 @@ enum FixedCostMatcher {
             changed = true
         }
         if changed {
-            try? context.save()
+            context.saveOrReport()
         }
     }
 
@@ -304,7 +304,7 @@ enum FixedCostMatcher {
             BankSync.dismiss(externalID: expense.externalID)
             context.delete(expense)
         }
-        try? context.save()
+        context.saveOrReport()
     }
 
     /// Removes the given imported fixed-cost expenses.
@@ -313,7 +313,7 @@ enum FixedCostMatcher {
             BankSync.dismiss(externalID: expense.externalID)
             context.delete(expense)
         }
-        try? context.save()
+        context.saveOrReport()
     }
 }
 
@@ -347,7 +347,7 @@ enum PlannedMatcher {
         markPaid(payment, amount: expense.amount, date: expense.date, externalID: expense.externalID)
         BankSync.dismiss(externalID: expense.externalID)
         context.delete(expense)
-        try? context.save()
+        context.saveOrReport()
     }
 
     /// Matches bank transactions with planned payments. Returns the IDs of all transactions
@@ -371,7 +371,7 @@ enum PlannedMatcher {
             changed = true
         }
         if changed {
-            try? context.save()
+            context.saveOrReport()
         }
         return used
     }
@@ -402,7 +402,7 @@ enum PlannedMatcher {
             }
         }
         if changed {
-            try? context.save()
+            context.saveOrReport()
         }
     }
 

@@ -29,7 +29,7 @@ struct GoalsView: View {
                 for index in offsets {
                     context.delete(goals[index])
                 }
-                try? context.save()
+                context.saveOrReport()
             }
 
             Section {
@@ -243,7 +243,7 @@ struct GoalEditView: View {
             newGoal.icon = icon
             context.insert(newGoal)
         }
-        try? context.save()
+        context.saveOrReport()
         dismiss()
     }
 }

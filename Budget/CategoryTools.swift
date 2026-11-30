@@ -91,7 +91,7 @@ enum CategoryFactory {
         let category = BudgetCategory(name: name, icon: icon(for: name), colorName: color,
                                       budget: 0, carryOver: false, sortOrder: order)
         context.insert(category)
-        try? context.save()
+        context.saveOrReport()
         return category
     }
 

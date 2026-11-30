@@ -60,6 +60,29 @@ final class PeriodManagerTests: XCTestCase {
         XCTAssertEqual(PeriodManager.leftToSpend(in: november, expenses: allExpenses), 550)
     }
 
+    func testPlannedPaymentsOfEarlierPeriodsAreCarriedOver() throws {
+        period(day(2026, 9, 20), day(2026, 10, 20), income: 1000, fixed: 900)
+        period(day(2026, 10, 20), day(2026, 11, 20), income: 1000, fixed: 600)
+        let november = period(day(2026, 11, 20), day(2026, 12, 21), income: 1000)
+        context.insert(PlannedPayment(name: "Pay back", amount: 75, date: day(2026, 10, 20)))
+        context.insert(PlannedPayment(name: "Later", amount: 500, date: day(2026, 12, 1)))
+        expense(20, on: day(2026, 9, 20))
+        expense(5, on: day(2026, 11, 19))
+        try context.save()
+
+        // September: 1000 − 900 − 20 = 80. October: 1000 − 600 − 75 − 5 = 320.
+        XCTAssertEqual(PeriodManager.carriedOver(into: november, expenses: allExpenses), 400)
+    }
+
+    func testExpensesOutsideEveryPeriodAreIgnored() throws {
+        period(day(2026, 10, 20), day(2026, 11, 20), income: 100)
+        let november = period(day(2026, 11, 20), day(2026, 12, 21), income: 0)
+        expense(40, on: day(2026, 1, 1))
+        try context.save()
+
+        XCTAssertEqual(PeriodManager.carriedOver(into: november, expenses: allExpenses), 100)
+    }
+
     func testOverspendingIsCarriedOverAsANegativeAmount() throws {
         period(day(2026, 10, 20), day(2026, 11, 20), income: 500, fixed: 400)
         let november = period(day(2026, 11, 20), day(2026, 12, 21), income: 500, fixed: 400)

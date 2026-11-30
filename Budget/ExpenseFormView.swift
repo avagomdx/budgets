@@ -289,7 +289,7 @@ struct ExpenseFormView: View {
             newExpense.paymentMethod = paymentMethod
             lastPaymentMethod = paymentMethod
         }
-        try? context.save()
+        context.saveOrReport()
         Notifications.checkBudgets(context: context)
         lastCategoryName = selectedCategory.name
         UINotificationFeedbackGenerator().notificationOccurred(.success)
@@ -300,7 +300,7 @@ struct ExpenseFormView: View {
         if let expense {
             BankSync.dismiss(expense)
             context.delete(expense)
-            try? context.save()
+            context.saveOrReport()
         }
         dismiss()
     }

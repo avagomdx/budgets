@@ -20,7 +20,7 @@ enum PeriodManager {
         guard var latest = periods.last else {
             let start = rule.periodStart(containing: now)
             _ = createPeriod(start: start, end: rule.nextPayday(after: start), checkedIn: false, context: context)
-            try? context.save()
+            context.saveOrReport()
             return
         }
 
@@ -32,7 +32,7 @@ enum PeriodManager {
             created += 1
         }
         if created > 0 {
-            try? context.save()
+            context.saveOrReport()
         }
     }
 
@@ -46,7 +46,7 @@ enum PeriodManager {
         for entry in (try? context.fetch(descriptor)) ?? [] {
             context.delete(entry)
         }
-        try? context.save()
+        context.saveOrReport()
         UserDefaults.standard.set(true, forKey: doneKey)
     }
 
@@ -65,7 +65,7 @@ enum PeriodManager {
                 item.category = category
             }
         }
-        try? context.save()
+        context.saveOrReport()
     }
 
     /// Sets a category's budget in one period.
@@ -80,7 +80,7 @@ enum PeriodManager {
             item.period = period
             item.category = category
         }
-        try? context.save()
+        context.saveOrReport()
     }
 
     /// Gives `period` the budgets of `source`; without a source, the categories' starting budgets.
@@ -152,7 +152,7 @@ enum PeriodManager {
             order += 1
             added += 1
         }
-        try? context.save()
+        context.saveOrReport()
         return added
     }
 
@@ -167,7 +167,7 @@ enum PeriodManager {
         }
         let next = createPeriod(start: period.endDate, end: rule.nextPayday(after: period.endDate),
                                 checkedIn: false, context: context)
-        try? context.save()
+        context.saveOrReport()
         return next
     }
 
@@ -175,7 +175,7 @@ enum PeriodManager {
     static func removePlannedPeriod(_ period: BudgetPeriod, context: ModelContext) {
         guard period.startDate > .now else { return }
         context.delete(period)
-        try? context.save()
+        context.saveOrReport()
     }
 
     /// Salary came early: end the current period today and start the next one.
@@ -197,7 +197,7 @@ enum PeriodManager {
             let end = rule.nextPayday(after: max(scheduledPayday, today))
             createPeriod(start: today, end: end, checkedIn: false, context: context)
         }
-        try? context.save()
+        context.saveOrReport()
     }
 
     /// After the payday rule changes: move the end of the current period to the new next payday,
@@ -217,7 +217,7 @@ enum PeriodManager {
             }
             previousEnd = planned.endDate
         }
-        try? context.save()
+        context.saveOrReport()
         ensureCurrentPeriod(context: context, rule: rule)
     }
 
@@ -235,7 +235,7 @@ enum PeriodManager {
         for item in (try? context.fetch(FetchDescriptor<BudgetCategory>())) ?? [] { context.delete(item) }
         for item in (try? context.fetch(FetchDescriptor<IncomeSource>())) ?? [] { context.delete(item) }
         for item in (try? context.fetch(FetchDescriptor<FixedCostTemplate>())) ?? [] { context.delete(item) }
-        try? context.save()
+        context.saveOrReport()
     }
 
     // MARK: - Looking up periods
@@ -277,9 +277,12 @@ enum PeriodManager {
     static func carriedOver(into period: BudgetPeriod, expenses: [Expense]) -> Double {
         guard let context = period.modelContext else { return 0 }
         let periods = (try? context.fetch(FetchDescriptor<BudgetPeriod>(sortBy: [SortDescriptor(\.startDate)]))) ?? []
+        let earlier = periods.filter { $0.startDate < period.startDate }
+        guard !earlier.isEmpty else { return 0 }
+        let totals = PeriodTotals(periods: earlier, expenses: expenses, context: context)
         var carry = 0.0
-        for earlier in periods where earlier.startDate < period.startDate {
-            carry += earlier.availableToSpend - spent(in: earlier, expenses: expenses)
+        for (index, item) in earlier.enumerated() {
+            carry += item.totalIncome - item.totalFixedCosts - totals.planned[index] - totals.spent[index]
         }
         return carry
     }
@@ -291,9 +294,12 @@ enum PeriodManager {
         guard let context = period.modelContext else { return 0 }
         let periods = (try? context.fetch(FetchDescriptor<BudgetPeriod>(sortBy: [SortDescriptor(\.startDate)]))) ?? []
         let categories = (try? context.fetch(FetchDescriptor<BudgetCategory>())) ?? []
+        let earlierPeriods = periods.filter { $0.startDate < period.startDate }
+        guard !earlierPeriods.isEmpty else { return 0 }
+        let totals = PeriodTotals(periods: earlierPeriods, expenses: expenses, context: context)
         var carry = 0.0
-        for earlier in periods where earlier.startDate < period.startDate {
-            var expectedSpent = spent(in: earlier, expenses: expenses)
+        for (index, earlier) in earlierPeriods.enumerated() {
+            var expectedSpent = totals.spent[index]
             if earlier.endDate > .now {
                 for category in categories {
                     let budget = earlier.budget(for: category)
@@ -302,9 +308,50 @@ enum PeriodManager {
                     expectedSpent += max(0, budget - spentInCategory)
                 }
             }
-            carry += earlier.availableToSpend - expectedSpent
+            carry += earlier.totalIncome - earlier.totalFixedCosts - totals.planned[index] - expectedSpent
         }
         return carry
+    }
+
+    /// Spent and planned per period, in one pass over the expenses and one fetch of the planned
+    /// payments (instead of once per period). `periods` must be sorted by start date.
+    struct PeriodTotals {
+        var spent: [Double]
+        var planned: [Double]
+
+        init(periods: [BudgetPeriod], expenses: [Expense], context: ModelContext) {
+            spent = Array(repeating: 0, count: periods.count)
+            planned = Array(repeating: 0, count: periods.count)
+            for expense in expenses {
+                if let index = Self.index(of: expense.date, in: periods) {
+                    spent[index] += expense.amount
+                }
+            }
+            let payments = (try? context.fetch(FetchDescriptor<PlannedPayment>())) ?? []
+            for payment in payments {
+                if let index = Self.index(of: payment.date, in: periods) {
+                    planned[index] += payment.amount
+                }
+            }
+        }
+
+        /// The period containing `date` (binary search on the start dates).
+        static func index(of date: Date, in periods: [BudgetPeriod]) -> Int? {
+            var low = 0
+            var high = periods.count - 1
+            var found: Int?
+            while low <= high {
+                let mid = (low + high) / 2
+                if periods[mid].startDate <= date {
+                    found = mid
+                    low = mid + 1
+                } else {
+                    high = mid - 1
+                }
+            }
+            guard let found, periods[found].contains(date) else { return nil }
+            return found
+        }
     }
 
     /// From last period + income − fixed costs − planned payments − spent.
@@ -333,7 +380,7 @@ enum PeriodManager {
         for cost in (try? context.fetch(descriptor)) ?? [] {
             cost.category = template.category
         }
-        try? context.save()
+        context.saveOrReport()
     }
 
     /// Number of days left in the period, including today.

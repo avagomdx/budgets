@@ -50,7 +50,7 @@ enum CashWallet {
             changed = true
         }
         if changed {
-            try? context.save()
+            context.saveOrReport()
         }
     }
 
@@ -89,7 +89,7 @@ enum CashWallet {
             changed = true
         }
         if changed {
-            try? context.save()
+            context.saveOrReport()
         }
         return ids
     }
@@ -100,7 +100,7 @@ enum CashWallet {
                                       date: expense.date, accountName: ""))
         BankSync.dismiss(externalID: expense.externalID)
         context.delete(expense)
-        try? context.save()
+        context.saveOrReport()
     }
 }
 
@@ -254,7 +254,7 @@ struct AddWithdrawalView: View {
                     Button("Add") {
                         if let amount = amountText.parsedAmount {
                             context.insert(CashWithdrawal(externalID: "", amount: amount, date: date, accountName: ""))
-                            try? context.save()
+                            context.saveOrReport()
                         }
                         dismiss()
                     }

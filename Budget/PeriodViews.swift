@@ -345,7 +345,7 @@ struct IncomeEntryEditView: View {
                         Button("Delete from this period", role: .destructive) {
                             if let entry {
                                 context.delete(entry)
-                                try? context.save()
+                                context.saveOrReport()
                             }
                             dismiss()
                         }
@@ -405,7 +405,7 @@ struct IncomeEntryEditView: View {
             context.insert(newEntry)
             newEntry.period = period
         }
-        try? context.save()
+        context.saveOrReport()
         dismiss()
     }
 }
@@ -501,7 +501,7 @@ struct PeriodFixedCostEditView: View {
                         Button("Remove from this period", role: .destructive) {
                             if let cost {
                                 context.delete(cost)
-                                try? context.save()
+                                context.saveOrReport()
                             }
                             dismiss()
                         }
@@ -568,13 +568,13 @@ struct PeriodFixedCostEditView: View {
             newCost.period = period
             newCost.category = category
             if fromNowOn {
-                try? context.save()
+                context.saveOrReport()
                 for later in laterPeriods {
                     PeriodManager.addMissingDefaultFixedCosts(to: later, context: context)
                 }
             }
         }
-        try? context.save()
+        context.saveOrReport()
         dismiss()
     }
 }
@@ -654,7 +654,7 @@ struct CheckInView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Start period") {
                         period.isCheckedIn = true
-                        try? context.save()
+                        context.saveOrReport()
                     }
                     .fontWeight(.semibold)
                 }
@@ -683,7 +683,7 @@ struct CheckInView: View {
         context.insert(cost)
         cost.period = period
         goal.savedAmount += amount
-        try? context.save()
+        context.saveOrReport()
         movedToGoalName = goal.name
     }
 }

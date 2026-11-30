@@ -376,7 +376,7 @@ enum BankLink {
             link.connection = connection
             count += 1
         }
-        try? context.save()
+        context.saveOrReport()
 
         defaults.removeObject(forKey: stateKey)
         defaults.removeObject(forKey: nameKey)
@@ -410,7 +410,7 @@ enum BankLink {
             }
             connection.lastSyncedAt = .now
         }
-        try? context.save()
+        context.saveOrReport()
 
         // The same transaction can show up twice (e.g. on both sides of an own transfer); keep one per ID.
         var seen: Set<String> = []

@@ -69,7 +69,7 @@ struct CategoryEditView: View {
             context.insert(BudgetCategory(name: trimmedName, icon: icon, colorName: colorName,
                                           budget: 0, sortOrder: nextOrder))
         }
-        try? context.save()
+        context.saveOrReport()
         dismiss()
     }
 }

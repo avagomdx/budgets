@@ -209,7 +209,7 @@ struct PeriodBudgetsView: View {
                     Button {
                         if let previous {
                             PeriodManager.copyBudgets(into: period, from: previous, context: context)
-                            try? context.save()
+                            context.saveOrReport()
                             refresh += 1
                             message = "This period now has the same budgets as the period before it."
                         }
@@ -222,7 +222,7 @@ struct PeriodBudgetsView: View {
                         for item in later {
                             PeriodManager.copyBudgets(into: item, from: period, context: context)
                         }
-                        try? context.save()
+                        context.saveOrReport()
                         message = later.count == 1
                             ? "The next period now has these budgets too."
                             : "The \(later.count) later periods now have these budgets too."
