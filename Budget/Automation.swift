@@ -481,6 +481,19 @@ enum Notifications {
         case weekly = "notifyWeekly"
         case fixedCostChanges = "notifyFixedCostChanges"
         case planned = "notifyPlanned"
+        case fixedCosts = "notifyFixedCosts"
+    }
+
+    /// How many days before a fixed cost is charged its reminder comes (0 = on the day).
+    static let fixedCostDaysKey = "notifyFixedCostsDays"
+    static let fixedCostDaysRange = 0...14
+    private static let fixedCostPrefix = "fixed-"
+
+    static var fixedCostDays: Int {
+        let defaults = UserDefaults.standard
+        guard defaults.object(forKey: fixedCostDaysKey) != nil else { return 1 }
+        return min(max(defaults.integer(forKey: fixedCostDaysKey), fixedCostDaysRange.lowerBound),
+                   fixedCostDaysRange.upperBound)
     }
 
     private static let sentBudgetAlertsKey = "sentBudgetAlerts"
@@ -507,6 +520,7 @@ enum Notifications {
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: ["payday", "weekly-summary"])
         reschedulePlanned(context: context)
+        rescheduleFixedCosts(context: context)
 
         let periods = (try? context.fetch(FetchDescriptor<BudgetPeriod>(sortBy: [SortDescriptor(\.startDate)]))) ?? []
         guard let current = periods.last(where: { $0.isCurrent }) else { return }
@@ -564,6 +578,75 @@ enum Notifications {
             let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
             center.add(UNNotificationRequest(identifier: "planned-" + payment.key, content: content, trigger: trigger))
         }
+    }
+
+    /// A reminder at 9:00, a set number of days before each fixed cost is charged (next 6 weeks).
+    /// Costs you already paid this period (seen at the bank or ticked off) are skipped.
+    static func rescheduleFixedCosts(context: ModelContext) {
+        let center = UNUserNotificationCenter.current()
+        let enabled = isEnabled(.fixedCosts)
+        let reminders = enabled ? fixedCostReminders(context: context) : []
+        Task {
+            let pending = await center.pendingNotificationRequests()
+            let old = pending.map(\.identifier).filter { $0.hasPrefix(fixedCostPrefix) }
+            center.removePendingNotificationRequests(withIdentifiers: old)
+            for reminder in reminders {
+                try? await center.add(reminder)
+            }
+        }
+    }
+
+    private static func fixedCostReminders(context: ModelContext, now: Date = .now) -> [UNNotificationRequest] {
+        let calendar = Calendar.current
+        let daysBefore = fixedCostDays
+        let today = calendar.startOfDay(for: now)
+        guard let windowEnd = calendar.date(byAdding: .day, value: 42 + daysBefore, to: today) else { return [] }
+
+        let templates = (try? context.fetch(FetchDescriptor<FixedCostTemplate>(sortBy: [SortDescriptor(\.sortOrder)]))) ?? []
+        let periods = (try? context.fetch(FetchDescriptor<BudgetPeriod>(sortBy: [SortDescriptor(\.startDate)]))) ?? []
+        let current = periods.last { $0.isCurrent }
+        let stamp = Date.ISO8601FormatStyle(timeZone: .current).year().month().day()
+
+        var requests: [UNNotificationRequest] = []
+        for template in templates where template.money > 0 {
+            for date in template.spec.chargeDates(from: today, to: windowEnd, calendar: calendar) {
+                if let current, current.contains(date), isPaid(template, in: current) { continue }
+                guard let reminderDay = calendar.date(byAdding: .day, value: -daysBefore, to: date) else { continue }
+                var components = calendar.dateComponents([.year, .month, .day], from: reminderDay)
+                components.hour = 9
+                guard let fireDate = calendar.date(from: components), fireDate > now else { continue }
+
+                let content = UNMutableNotificationContent()
+                let when: String
+                switch daysBefore {
+                case 0: when = "Today"
+                case 1: when = "Tomorrow"
+                default: when = "In \(daysBefore) days"
+                }
+                content.title = "\(when): \(template.name)"
+                let verb = template.isSavings ? "goes to savings" : "will be charged"
+                content.body = "\(template.money.asCurrency) \(verb) on \(date.shortDayTitle)."
+                content.sound = .default
+                let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
+                let id = fixedCostPrefix + template.key + "-" + date.formatted(stamp)
+                requests.append(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+            }
+        }
+        // iOS keeps at most 64 pending notifications per app; leave room for the others.
+        return Array(requests.sorted { fireDate(of: $0) < fireDate(of: $1) }.prefix(40))
+    }
+
+    /// Already paid in this period: ticked off, or the full amount seen at the bank.
+    private static func isPaid(_ template: FixedCostTemplate, in period: BudgetPeriod) -> Bool {
+        let copies = (period.fixedCosts ?? []).filter { $0.templateKey == template.key }
+        guard !copies.isEmpty else { return false }
+        return copies.allSatisfy { cost in
+            cost.markedPaid || (!cost.markedUnpaid && cost.paidMoney > 0 && cost.paidMoney >= cost.money)
+        }
+    }
+
+    private static func fireDate(of request: UNNotificationRequest) -> Date {
+        (request.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate() ?? .distantFuture
     }
 
     /// Sends one alert per category per period when 80% and when 100% of the budget is used.

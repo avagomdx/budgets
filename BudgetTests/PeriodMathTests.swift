@@ -131,3 +131,47 @@ final class DecimalMoneyTests: XCTestCase {
         XCTAssertEqual("12,3456".amountValue, d("12.35"))
     }
 }
+
+final class ChargeDateTests: XCTestCase {
+    private let calendar = TestDates.calendar
+    private func day(_ y: Int, _ m: Int, _ d: Int) -> Date { TestDates.day(y, m, d) }
+
+    func testMonthlyOnTheSameDayEveryMonth() {
+        let spec = FixedCostSpec(amount: 850, frequency: .monthly, mode: .whenDue, anchorDate: day(2025, 3, 1))
+        XCTAssertEqual(spec.chargeDates(from: day(2026, 11, 20), to: day(2027, 1, 15), calendar: calendar),
+                       [day(2026, 12, 1), day(2027, 1, 1)])
+    }
+
+    func testMonthlyOnThe31stUsesTheLastDayOfShortMonths() {
+        let spec = FixedCostSpec(amount: 10, frequency: .monthly, mode: .whenDue, anchorDate: day(2026, 1, 31))
+        XCTAssertEqual(spec.chargeDates(from: day(2026, 2, 1), to: day(2026, 4, 1), calendar: calendar),
+                       [day(2026, 2, 28), day(2026, 3, 31)])
+    }
+
+    func testWeekly() {
+        let spec = FixedCostSpec(amount: 10, frequency: .weekly, mode: .whenDue, anchorDate: day(2020, 1, 6))
+        XCTAssertEqual(spec.chargeDates(from: day(2026, 11, 20), to: day(2026, 12, 8), calendar: calendar),
+                       [day(2026, 11, 23), day(2026, 11, 30), day(2026, 12, 7)])
+    }
+
+    func testTodayCountsAndTheEndDoesNot() {
+        let spec = FixedCostSpec(amount: 10, frequency: .monthly, mode: .whenDue, anchorDate: day(2026, 1, 20))
+        XCTAssertEqual(spec.chargeDates(from: day(2026, 11, 20), to: day(2026, 12, 20), calendar: calendar),
+                       [day(2026, 11, 20)])
+    }
+
+    func testYearlyAndQuarterlyEvenWhenSpread() {
+        let yearly = FixedCostSpec(amount: 600, frequency: .yearly, mode: .spread, anchorDate: day(2024, 12, 5))
+        XCTAssertEqual(yearly.chargeDates(from: day(2026, 11, 20), to: day(2027, 1, 1), calendar: calendar),
+                       [day(2026, 12, 5)])
+        let quarterly = FixedCostSpec(amount: 90, frequency: .quarterly, mode: .whenDue, anchorDate: day(2026, 1, 25))
+        XCTAssertEqual(quarterly.chargeDates(from: day(2026, 11, 20), to: day(2027, 5, 1), calendar: calendar),
+                       [day(2027, 1, 25), day(2027, 4, 25)])
+    }
+
+    func testAnchorInTheFuture() {
+        let spec = FixedCostSpec(amount: 10, frequency: .monthly, mode: .whenDue, anchorDate: day(2027, 3, 10))
+        XCTAssertEqual(spec.chargeDates(from: day(2026, 11, 20), to: day(2027, 1, 1), calendar: calendar),
+                       [day(2026, 12, 10)])
+    }
+}

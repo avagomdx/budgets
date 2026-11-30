@@ -606,6 +606,7 @@ struct StillToPayView: View {
                     cost.markedUnpaid = false
                 }
                 context.saveOrReport()
+                Notifications.rescheduleFixedCosts(context: context)
             } label: {
                 Image(systemName: paid ? "checkmark.circle.fill" : "circle")
                     .font(.title3)

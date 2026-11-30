@@ -18,7 +18,7 @@ A simple personal iOS app for budgeting from payday to payday.
 - Home Screen quick action: long-press the app icon → **New expense**
 - Bank import via Enable Banking (e.g. ABN AMRO, Revolut): detect recurring payments as fixed costs, or import all transactions after review
 - Automatic bank sync with a "To check" list, learned category rules and built-in shop categories
-- Notifications: payday, budget at 80%/100%, weekly summary, fixed cost changes
+- Notifications: payday, budget at 80%/100%, weekly summary, fixed cost changes, planned payments, and fixed costs a set number of days before they're charged
 - End-of-period forecast, trends per category, fixed cost check with yearly overview, bank balance check
 - Savings goals, Face ID lock, receipt photos, Siri & Shortcuts ("Add an expense in Budget")
 - Backup & restore, CSV export
@@ -50,7 +50,7 @@ open Budget.xcodeproj
 
 ## Releases
 
-The **Build & release** GitHub Actions workflow builds an unsigned `.ipa`, publishes it as a GitHub release and updates `apps.json`. AltStore signs the app when it's installed. The release notes are the first line of the commit message (for a merge commit or a run by hand without notes: the latest real commit).
+The **Build & release** GitHub Actions workflow builds an unsigned `.ipa`, publishes it as a GitHub release and updates `apps.json`. AltStore signs the app when it's installed. Put `[minor]` or `[major]` in the commit message for 1.7.0 or 2.0.0 instead of the next patch version. The release notes are the first line of the commit message (for a merge commit or a run by hand without notes: the latest real commit).
 
 ## Your data
 
