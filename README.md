@@ -44,9 +44,20 @@ xcodegen generate
 open Budget.xcodeproj
 ```
 
+## Tests
+
+`BudgetTests/` holds unit tests for the money and date logic: paydays and the weekend rule, fixed costs per period, parsing typed amounts, Decimal rounding, carry-over and left to spend. The **Build & test** workflow builds the app and runs them on every push to a branch other than `main` and on pull requests, without releasing anything. Locally: open the project and press ⌘U.
+
 ## Releases
 
-The **Build & release** GitHub Actions workflow builds an unsigned `.ipa`, publishes it as a GitHub release and updates `apps.json`. AltStore signs the app when it's installed.
+The **Build & release** GitHub Actions workflow builds an unsigned `.ipa`, publishes it as a GitHub release and updates `apps.json`. AltStore signs the app when it's installed. The release notes are the first line of the commit message (for a merge commit or a run by hand without notes: the latest real commit).
+
+## Your data
+
+- Amounts are calculated as `Decimal`, rounded to cents. SwiftData stores them as `Double`, unchanged since the first version, so updates never need a data migration.
+- Before a new version opens the data store for the first time, the store is copied to Application Support/StoreCopies (the last 3 are kept).
+- If the store can't be opened, the app shows what went wrong and lets you save the data files, instead of crashing. Nothing is deleted. Install the previous version in AltStore to get back in.
+- If saving a change fails, the app says so.
 
 ## Project structure
 
@@ -54,6 +65,8 @@ The **Build & release** GitHub Actions workflow builds an unsigned `.ipa`, publi
 |---|---|
 | `Budget/` | Swift source and assets |
 | `project.yml` | XcodeGen configuration |
+| `BudgetTests/` | Unit tests |
+| `.github/workflows/build.yml` | Build and test workflow (branches and pull requests) |
 | `.github/workflows/release.yml` | Build and release workflow |
 | `scripts/update_source.py` | Generates the AltStore source (`apps.json`) |
 | `icon.png` | Icon for the AltStore source |

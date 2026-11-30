@@ -8,7 +8,7 @@ struct FetchedTransaction: Identifiable, Hashable {
     let id: String
     let date: Date
     /// Always positive.
-    let amount: Double
+    let amount: Decimal
     let isDebit: Bool
     let counterparty: String
     let details: String
@@ -48,7 +48,7 @@ struct FetchedTransaction: Identifiable, Hashable {
         } else if let reference = transaction.entryReference, !reference.isEmpty {
             self.id = reference
         } else {
-            self.id = "\(account.uid)|\(dateText)|\(money.amount)|\(cleanedParty)|\(remittance.prefix(40))"
+            self.id = "\(account.uid)|\(dateText)|\(money.legacyAmount)|\(cleanedParty)|\(remittance.prefix(40))"
         }
     }
 }
@@ -95,7 +95,7 @@ struct RecurringSuggestion: Identifiable {
     /// Merchant key (shared by payments with the same name).
     let merchantKey: String
     var name: String
-    let amount: Double
+    let amount: Decimal
     let frequency: CostFrequency
     let count: Int
     let lastDate: Date
@@ -106,7 +106,7 @@ struct RecurringSuggestion: Identifiable {
 struct MerchantSummary: Identifiable {
     let id: String
     let name: String
-    let lastAmount: Double
+    let lastAmount: Decimal
     let count: Int
     let lastDate: Date
 }
@@ -164,8 +164,8 @@ enum RecurringDetector {
         var clusters: [[FetchedTransaction]] = []
         for item in items.sorted(by: { $0.amount < $1.amount }) {
             if let last = clusters.last, let previous = last.last {
-                let mean = last.reduce(0) { $0 + $1.amount } / Double(last.count)
-                if item.amount - previous.amount <= max(5, mean * 0.25) {
+                let mean = last.reduce(0) { $0 + $1.amount } / Decimal(last.count)
+                if item.amount - previous.amount <= max(5, mean / 4) {
                     clusters[clusters.count - 1].append(item)
                     continue
                 }
@@ -190,7 +190,7 @@ enum RecurringDetector {
 
     private struct Classification {
         let frequency: CostFrequency
-        let amount: Double
+        let amount: Decimal
         let spread: Double
     }
 
@@ -204,7 +204,7 @@ enum RecurringDetector {
         guard !intervals.isEmpty else { return nil }
         let interval = median(intervals)
 
-        let amounts = sorted.map(\.amount)
+        let amounts = sorted.map(\.amount.double)
         let typical = median(amounts)
         guard typical > 0 else { return nil }
         let spread = ((amounts.max() ?? typical) - (amounts.min() ?? typical)) / typical
@@ -221,7 +221,7 @@ enum RecurringDetector {
             let paymentsBeforeLast = sorted.count - (byDay[lastDay]?.count ?? 0)
             let weeks = Double(span) / 7
             if span >= 14 && abs(Double(paymentsBeforeLast) - weeks) <= max(1, weeks * 0.2) && daysSinceLast <= 28 {
-                return Classification(frequency: .weekly, amount: (typical * 100).rounded() / 100, spread: spread)
+                return Classification(frequency: .weekly, amount: Decimal(money: typical), spread: spread)
             }
         }
 
@@ -245,7 +245,7 @@ enum RecurringDetector {
         // Still active: the last payment isn't much longer ago than the usual interval.
         guard Double(daysSinceLast) <= interval * 1.5 + 10 else { return nil }
 
-        return Classification(frequency: frequency, amount: (typical * 100).rounded() / 100, spread: spread)
+        return Classification(frequency: frequency, amount: Decimal(money: typical), spread: spread)
     }
 
     private static func suggestion(id: String, key: String, items: [FetchedTransaction],
@@ -282,7 +282,7 @@ enum RecurringDetector {
                 let name = mostCommonName(in: part) + (splitNames && isRepeated ? nameHint(for: part) : "")
                 result.append(MerchantSummary(id: "\(key)~\(index)",
                                               name: name,
-                                              lastAmount: isRepeated ? median(part.map(\.amount)) : last.amount,
+                                              lastAmount: isRepeated ? Decimal(money: median(part.map(\.amount.double))) : last.amount,
                                               count: part.count,
                                               lastDate: last.date))
             }
@@ -376,7 +376,7 @@ enum BankLink {
             link.connection = connection
             count += 1
         }
-        try? context.save()
+        context.saveOrReport()
 
         defaults.removeObject(forKey: stateKey)
         defaults.removeObject(forKey: nameKey)
@@ -410,7 +410,7 @@ enum BankLink {
             }
             connection.lastSyncedAt = .now
         }
-        try? context.save()
+        context.saveOrReport()
 
         // The same transaction can show up twice (e.g. on both sides of an own transfer); keep one per ID.
         var seen: Set<String> = []

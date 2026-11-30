@@ -9,7 +9,7 @@ enum AppFormat {
 
     /// Short symbol for the currency, e.g. "€" or "$".
     static var currencySymbol: String {
-        let symbol = Double(0).asCurrency
+        let symbol = Decimal(0).asCurrency
             .filter { !$0.isNumber && $0 != "." && $0 != "," && !$0.isWhitespace }
         return symbol.isEmpty ? currencyCode : symbol
     }
@@ -26,7 +26,29 @@ enum AppFormat {
     }
 }
 
-extension Double {
+extension Decimal {
+    /// Reads a stored amount (Double) as an exact amount, rounded to cents.
+    init(money value: Double) {
+        guard value.isFinite else {
+            self = 0
+            return
+        }
+        self = Decimal(value).roundedToCents
+    }
+
+    /// For storage and for APIs that need a Double (charts, progress bars, Siri).
+    var double: Double { NSDecimalNumber(decimal: self).doubleValue }
+
+    /// Rounded to whole cents; halves go away from zero.
+    var roundedToCents: Decimal { rounded(scale: 2) }
+
+    func rounded(scale: Int, mode: NSDecimalNumber.RoundingMode = .plain) -> Decimal {
+        var value = self
+        var result = Decimal()
+        NSDecimalRound(&result, &value, scale, mode)
+        return result
+    }
+
     /// Formatted as currency, e.g. "€12.50"
     var asCurrency: String {
         formatted(.currency(code: AppFormat.currencyCode).locale(AppFormat.locale))
@@ -41,13 +63,18 @@ extension Double {
     var editableAmountOrEmpty: String {
         self == 0 ? "" : editableAmount
     }
+
+    /// Share of `total` (0 when total is 0), e.g. for progress bars.
+    func fraction(of total: Decimal) -> Double {
+        total == 0 ? 0 : (self / total).double
+    }
 }
 
 extension String {
     /// Reads "12,50", "12.5", "€ 12", "1.500" or "1.234,56" as an amount.
     /// A separator followed by exactly three digits is treated as a thousands separator.
     /// Returns nil for empty or invalid input.
-    var amountValue: Double? {
+    var amountValue: Decimal? {
         let kept = filter { $0.isNumber || $0 == "," || $0 == "." }
         guard !kept.isEmpty else { return nil }
 
@@ -63,18 +90,19 @@ extension String {
                 normalized = wholePart + "." + fraction
             }
         }
-        guard let value = Double(normalized), value.isFinite, value >= 0 else { return nil }
-        return (value * 100).rounded() / 100
+        guard let value = Decimal(string: normalized, locale: Locale(identifier: "en_US_POSIX")),
+              !value.isNaN, value >= 0 else { return nil }
+        return value.roundedToCents
     }
 
     /// Amount greater than zero, or nil.
-    var parsedAmount: Double? {
+    var parsedAmount: Decimal? {
         guard let value = amountValue, value > 0 else { return nil }
         return value
     }
 
     /// Empty means 0; invalid input gives nil.
-    var parsedNonNegativeAmount: Double? {
+    var parsedNonNegativeAmount: Decimal? {
         if trimmingCharacters(in: .whitespaces).isEmpty { return 0 }
         return amountValue
     }

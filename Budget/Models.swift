@@ -2,6 +2,10 @@ import Foundation
 import SwiftData
 import SwiftUI
 
+// Amounts: SwiftData stores them as Double, exactly as in earlier versions, so no data
+// migration is needed. The app itself only works with Decimal: every stored amount is read
+// through a computed property (`money`, `startingBudget`, ...) that rounds it to cents.
+
 // MARK: - Categories and expenses
 
 @Model
@@ -11,7 +15,11 @@ final class BudgetCategory {
     var colorName: String = "blue"
     /// Budget used for the very first period (set in the setup). After that, every period
     /// has its own budgets (`PeriodBudget`), copied from the period before.
-    var budget: Double = 0
+    private var budget: Double = 0
+    var startingBudget: Decimal {
+        get { Decimal(money: budget) }
+        set { budget = newValue.double }
+    }
     /// Move unspent (or overspent) budget to the next period.
     var carryOver: Bool = false
     var sortOrder: Int = 0
@@ -31,11 +39,11 @@ final class BudgetCategory {
     @Relationship(deleteRule: .cascade, inverse: \PeriodBudget.category)
     var periodBudgets: [PeriodBudget]? = []
 
-    init(name: String, icon: String, colorName: String, budget: Double, carryOver: Bool = false, sortOrder: Int) {
+    init(name: String, icon: String, colorName: String, budget: Decimal, carryOver: Bool = false, sortOrder: Int) {
         self.name = name
         self.icon = icon
         self.colorName = colorName
-        self.budget = budget
+        self.budget = budget.double
         self.carryOver = carryOver
         self.sortOrder = sortOrder
     }
@@ -45,7 +53,12 @@ final class BudgetCategory {
 
 @Model
 final class Expense {
-    var amount: Double = 0
+    /// Stored as Double (unchanged since the first version); use `money`.
+    private var amount: Double = 0
+    var money: Decimal {
+        get { Decimal(money: amount) }
+        set { amount = newValue.double }
+    }
     var date: Date = Date.now
     var note: String = ""
     var createdAt: Date = Date.now
@@ -63,8 +76,8 @@ final class Expense {
     /// "cash" when paid with cash; empty or "bank" when paid from a bank account.
     var paymentMethod: String = ""
 
-    init(amount: Double, date: Date, note: String, category: BudgetCategory?) {
-        self.amount = amount
+    init(amount: Decimal, date: Date, note: String, category: BudgetCategory?) {
+        self.amount = amount.double
         self.date = date
         self.note = note
         self.category = category
@@ -79,13 +92,17 @@ final class Expense {
 final class CashWithdrawal {
     /// Bank transaction ID, or empty when added by hand.
     var externalID: String = ""
-    var amount: Double = 0
+    private var amount: Double = 0
+    var money: Decimal {
+        get { Decimal(money: amount) }
+        set { amount = newValue.double }
+    }
     var date: Date = Date.now
     var accountName: String = ""
 
-    init(externalID: String, amount: Double, date: Date, accountName: String) {
+    init(externalID: String, amount: Decimal, date: Date, accountName: String) {
         self.externalID = externalID
-        self.amount = amount
+        self.amount = amount.double
         self.date = date
         self.accountName = accountName
     }
@@ -97,13 +114,17 @@ final class CashWithdrawal {
 final class IncomeSource {
     var key: String = UUID().uuidString
     var name: String = ""
-    var amount: Double = 0
+    private var amount: Double = 0
+    var money: Decimal {
+        get { Decimal(money: amount) }
+        set { amount = newValue.double }
+    }
     var sortOrder: Int = 0
 
-    init(name: String, amount: Double, sortOrder: Int) {
+    init(name: String, amount: Decimal, sortOrder: Int) {
         self.key = UUID().uuidString
         self.name = name
-        self.amount = amount
+        self.amount = amount.double
         self.sortOrder = sortOrder
     }
 }
@@ -113,7 +134,11 @@ final class FixedCostTemplate {
     var key: String = UUID().uuidString
     var name: String = ""
     /// Amount per occurrence (per week, month, quarter or year).
-    var amount: Double = 0
+    private var amount: Double = 0
+    var money: Decimal {
+        get { Decimal(money: amount) }
+        set { amount = newValue.double }
+    }
     var frequencyRaw: String = CostFrequency.monthly.rawValue
     var modeRaw: String = ChargeMode.whenDue.rawValue
     /// A date on which this cost is (or was) charged. Used for weekly, quarterly and yearly costs.
@@ -125,11 +150,11 @@ final class FixedCostTemplate {
     /// Used so these payments aren't imported as expenses as well.
     var bankKeys: String = ""
 
-    init(name: String, amount: Double, frequency: CostFrequency, mode: ChargeMode,
+    init(name: String, amount: Decimal, frequency: CostFrequency, mode: ChargeMode,
          anchorDate: Date, isSavings: Bool, sortOrder: Int) {
         self.key = UUID().uuidString
         self.name = name
-        self.amount = amount
+        self.amount = amount.double
         self.frequencyRaw = frequency.rawValue
         self.modeRaw = mode.rawValue
         self.anchorDate = anchorDate
@@ -148,7 +173,7 @@ final class FixedCostTemplate {
     }
 
     var spec: FixedCostSpec {
-        FixedCostSpec(amount: amount, frequency: frequency, mode: mode, anchorDate: anchorDate)
+        FixedCostSpec(amount: money, frequency: frequency, mode: mode, anchorDate: anchorDate)
     }
 
     var bankKeyList: [String] {
@@ -228,21 +253,21 @@ final class BudgetPeriod {
         }
     }
 
-    var totalIncome: Double { (incomes ?? []).reduce(0) { $0 + $1.amount } }
-    var totalFixedCosts: Double { (fixedCosts ?? []).reduce(0) { $0 + $1.amount } }
-    var totalSavings: Double { (fixedCosts ?? []).filter(\.isSavings).reduce(0) { $0 + $1.amount } }
+    var totalIncome: Decimal { (incomes ?? []).reduce(0) { $0 + $1.money } }
+    var totalFixedCosts: Decimal { (fixedCosts ?? []).reduce(0) { $0 + $1.money } }
+    var totalSavings: Decimal { (fixedCosts ?? []).filter(\.isSavings).reduce(0) { $0 + $1.money } }
 }
 
 extension BudgetPeriod {
     /// This period's budget for a category (0 = no budget).
-    func budget(for category: BudgetCategory) -> Double {
+    func budget(for category: BudgetCategory) -> Decimal {
         let id = category.persistentModelID
-        return (budgets ?? []).first { $0.category?.persistentModelID == id }?.amount ?? 0
+        return (budgets ?? []).first { $0.category?.persistentModelID == id }?.money ?? 0
     }
 
     /// All budgets of this period added up.
-    var totalBudgets: Double {
-        (budgets ?? []).filter { $0.category != nil }.reduce(0) { $0 + $1.amount }
+    var totalBudgets: Decimal {
+        (budgets ?? []).filter { $0.category != nil }.reduce(0) { $0 + $1.money }
     }
 
     /// One-off payments planned in this period (matched by date).
@@ -252,10 +277,10 @@ extension BudgetPeriod {
         return all.filter { self.contains($0.date) }
     }
 
-    var totalPlanned: Double { plannedPayments.reduce(0) { $0 + $1.amount } }
+    var totalPlanned: Decimal { plannedPayments.reduce(0) { $0 + $1.money } }
 
     /// Income minus everything that's already spoken for: fixed costs and planned payments.
-    var availableToSpend: Double { totalIncome - totalFixedCosts - totalPlanned }
+    var availableToSpend: Decimal { totalIncome - totalFixedCosts - totalPlanned }
 }
 
 // MARK: - Budgets per period
@@ -263,12 +288,16 @@ extension BudgetPeriod {
 /// The budget of one category in one period.
 @Model
 final class PeriodBudget {
-    var amount: Double = 0
+    private var amount: Double = 0
+    var money: Decimal {
+        get { Decimal(money: amount) }
+        set { amount = newValue.double }
+    }
     var period: BudgetPeriod?
     var category: BudgetCategory?
 
-    init(amount: Double) {
-        self.amount = amount
+    init(amount: Decimal) {
+        self.amount = amount.double
     }
 }
 
@@ -280,7 +309,11 @@ final class PeriodBudget {
 final class PlannedPayment {
     var key: String = UUID().uuidString
     var name: String = ""
-    var amount: Double = 0
+    private var amount: Double = 0
+    var money: Decimal {
+        get { Decimal(money: amount) }
+        set { amount = newValue.double }
+    }
     var date: Date = Date.now
     var note: String = ""
     var isPaid: Bool = false
@@ -293,10 +326,10 @@ final class PlannedPayment {
     var externalID: String = ""
     var createdAt: Date = Date.now
 
-    init(name: String, amount: Double, date: Date, note: String = "") {
+    init(name: String, amount: Decimal, date: Date, note: String = "") {
         self.key = UUID().uuidString
         self.name = name
-        self.amount = amount
+        self.amount = amount.double
         self.date = date
         self.note = note
         self.createdAt = .now
@@ -311,7 +344,11 @@ final class PlannedPayment {
 @Model
 final class IncomeEntry {
     var name: String = ""
-    var amount: Double = 0
+    private var amount: Double = 0
+    var money: Decimal {
+        get { Decimal(money: amount) }
+        set { amount = newValue.double }
+    }
     /// Extra income during the period (refund, Tikkie, ...), as opposed to regular income.
     var isExtra: Bool = false
     var date: Date = Date.now
@@ -320,9 +357,9 @@ final class IncomeEntry {
     var sourceKey: String = ""
     var period: BudgetPeriod?
 
-    init(name: String, amount: Double, isExtra: Bool, date: Date, sortOrder: Int, sourceKey: String) {
+    init(name: String, amount: Decimal, isExtra: Bool, date: Date, sortOrder: Int, sourceKey: String) {
         self.name = name
-        self.amount = amount
+        self.amount = amount.double
         self.isExtra = isExtra
         self.date = date
         self.sortOrder = sortOrder
@@ -334,7 +371,11 @@ final class IncomeEntry {
 final class PeriodFixedCost {
     var name: String = ""
     /// Amount for this period.
-    var amount: Double = 0
+    private var amount: Double = 0
+    var money: Decimal {
+        get { Decimal(money: amount) }
+        set { amount = newValue.double }
+    }
     var isSavings: Bool = false
     var sortOrder: Int = 0
     /// Key of the FixedCostTemplate this was copied from, if any.
@@ -344,7 +385,11 @@ final class PeriodFixedCost {
     var period: BudgetPeriod?
     var category: BudgetCategory?
     /// Paid so far in this period, from bank payments the app recognised.
-    var paidAmount: Double = 0
+    private var paidAmount: Double = 0
+    var paidMoney: Decimal {
+        get { Decimal(money: paidAmount) }
+        set { paidAmount = newValue.double }
+    }
     /// IDs of those bank payments, one per line.
     var bankPaymentIDs: String = ""
     /// Ticked off as paid by you.
@@ -357,15 +402,15 @@ final class PeriodFixedCost {
     }
 
     /// Records a recognised bank payment (once).
-    func recordPayment(id: String, amount: Double) {
+    func recordPayment(id: String, amount: Decimal) {
         guard !id.isEmpty, !bankPaymentIDList.contains(id) else { return }
         bankPaymentIDs = (bankPaymentIDList + [id]).joined(separator: "\n")
-        paidAmount += amount
+        paidMoney += amount
     }
 
-    init(name: String, amount: Double, isSavings: Bool, sortOrder: Int, templateKey: String, detail: String) {
+    init(name: String, amount: Decimal, isSavings: Bool, sortOrder: Int, templateKey: String, detail: String) {
         self.name = name
-        self.amount = amount
+        self.amount = amount.double
         self.isSavings = isSavings
         self.sortOrder = sortOrder
         self.templateKey = templateKey
@@ -440,20 +485,28 @@ final class CategoryRule {
 @Model
 final class SavingsGoal {
     var name: String = ""
-    var targetAmount: Double = 0
+    private var targetAmount: Double = 0
+    var target: Decimal {
+        get { Decimal(money: targetAmount) }
+        set { targetAmount = newValue.double }
+    }
     var deadline: Date?
     /// Money put towards the goal by hand (or moved from a period's leftover).
-    var savedAmount: Double = 0
+    private var savedAmount: Double = 0
+    var saved: Decimal {
+        get { Decimal(money: savedAmount) }
+        set { savedAmount = newValue.double }
+    }
     /// Key of a savings fixed cost whose amounts count towards this goal (empty = none).
     var linkedSavingsKey: String = ""
     var createdAt: Date = Date.now
     var icon: String = "star"
 
-    init(name: String, targetAmount: Double, deadline: Date?, savedAmount: Double, linkedSavingsKey: String) {
+    init(name: String, targetAmount: Decimal, deadline: Date?, savedAmount: Decimal, linkedSavingsKey: String) {
         self.name = name
-        self.targetAmount = targetAmount
+        self.targetAmount = targetAmount.double
         self.deadline = deadline
-        self.savedAmount = savedAmount
+        self.savedAmount = savedAmount.double
         self.linkedSavingsKey = linkedSavingsKey
         self.createdAt = .now
     }
@@ -502,7 +555,7 @@ struct CategorySuggestion {
     let name: String
     let icon: String
     let color: String
-    let budget: Double
+    let budget: Decimal
 }
 
 enum Suggestions {

@@ -40,7 +40,7 @@ struct ToCheckSection: View {
                         BankSync.dismiss(expense)
                         context.delete(expense)
                     }
-                    try? context.save()
+                    context.saveOrReport()
                 }
             } header: {
                 HStack {
@@ -50,7 +50,7 @@ struct ToCheckSection: View {
                         for expense in items {
                             expense.needsReview = false
                         }
-                        try? context.save()
+                        context.saveOrReport()
                     }
                     .font(.caption.weight(.semibold))
                     .textCase(nil)
@@ -83,7 +83,7 @@ struct ToCheckSection: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(expense.note.isEmpty ? "Bank payment" : expense.note)
                     .lineLimit(1)
-                Text("\(expense.date.dayTitle) · \(expense.amount.asCurrency)")
+                Text("\(expense.date.dayTitle) · \(expense.money.asCurrency)")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 categoryMenu(for: expense)
@@ -114,7 +114,7 @@ struct ToCheckSection: View {
         Menu {
             Button("None") {
                 expense.category = nil
-                try? context.save()
+                context.saveOrReport()
             }
             ForEach(categories) { category in
                 Button {
@@ -147,7 +147,7 @@ struct ToCheckSection: View {
     private func change(_ expense: Expense, to category: BudgetCategory) {
         let previous = expense.category?.persistentModelID
         expense.category = category
-        try? context.save()
+        context.saveOrReport()
         let pattern = MerchantKey.make(expense.note)
         let alreadyRule = rules.contains { $0.pattern == pattern && $0.category?.persistentModelID == category.persistentModelID }
         if previous != category.persistentModelID, !pattern.isEmpty, !alreadyRule {
@@ -157,7 +157,7 @@ struct ToCheckSection: View {
 
     private func confirm(_ expense: Expense) {
         expense.needsReview = false
-        try? context.save()
+        context.saveOrReport()
     }
 
     private func addRule(_ offer: RuleOffer) {
@@ -172,7 +172,7 @@ struct ToCheckSection: View {
         for expense in items where MerchantKey.make(expense.note) == offer.pattern {
             expense.category = offer.category
         }
-        try? context.save()
+        context.saveOrReport()
         ruleOffer = nil
     }
 }
@@ -231,11 +231,11 @@ struct TransactionKindActions: ViewModifier {
                 Button("Not an expense (e.g. a transfer)", role: .destructive) {
                     BankSync.dismiss(item)
                     context.delete(item)
-                    try? context.save()
+                    context.saveOrReport()
                 }
                 Button("Cancel", role: .cancel) {}
             } message: { item in
-                Text(item.note + " · " + item.amount.asCurrency + ". It won't be counted as an expense.")
+                Text(item.note + " · " + item.money.asCurrency + ". It won't be counted as an expense.")
             }
             .sheet(item: $markingFixed) { item in
                 MarkFixedCostView(expense: item)
@@ -303,7 +303,7 @@ struct RulesView: View {
                     for index in offsets {
                         context.delete(rules[index])
                     }
-                    try? context.save()
+                    context.saveOrReport()
                 }
 
                 Button {
@@ -359,7 +359,7 @@ struct RuleEditView: View {
                         let rule = CategoryRule(pattern: pattern)
                         context.insert(rule)
                         rule.category = category
-                        try? context.save()
+                        context.saveOrReport()
                         dismiss()
                     }
                     .disabled(!canSave)
@@ -376,7 +376,7 @@ struct RuleEditView: View {
 struct MarkFixedCostView: View {
     let merchantName: String
     let merchantKey: String
-    let amount: Double
+    let amount: Decimal
     let date: Date
     let category: BudgetCategory?
 
@@ -388,7 +388,7 @@ struct MarkFixedCostView: View {
     init(expense: Expense) {
         merchantName = expense.note.isEmpty ? "this merchant" : expense.note
         merchantKey = MerchantKey.make(expense.note)
-        amount = expense.amount
+        amount = expense.money
         date = expense.date
         category = expense.category
     }
@@ -416,7 +416,7 @@ struct MarkFixedCostView: View {
                                     Text(template.name)
                                         .foregroundStyle(Color.primary)
                                     Spacer()
-                                    Text(template.amount.asCurrency)
+                                    Text(template.money.asCurrency)
                                         .monospacedDigit()
                                         .foregroundStyle(.secondary)
                                 }
@@ -458,7 +458,7 @@ struct MarkFixedCostView: View {
         template.addBankKey(merchantKey)
         context.insert(template)
         template.category = category
-        try? context.save()
+        context.saveOrReport()
         FixedCostMatcher.markAsFixedCost(merchantKey: merchantKey, template: template, context: context)
         if let current = periods.last(where: { $0.isCurrent }) {
             PeriodManager.addMissingDefaultFixedCosts(to: current, context: context)

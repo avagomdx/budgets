@@ -5,23 +5,27 @@ import SwiftData
 struct BudgetApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
+    /// Every model the app stores.
+    static let schema = Schema([
+        BudgetCategory.self, Expense.self,
+        IncomeSource.self, FixedCostTemplate.self,
+        BudgetPeriod.self, IncomeEntry.self, PeriodFixedCost.self,
+        BankConnection.self, BankAccountLink.self,
+        CategoryRule.self, SavingsGoal.self,
+        PlannedPayment.self, CashWithdrawal.self, PeriodBudget.self,
+    ])
+
     /// A new store name, so data from the first version is not carried over.
-    static let container: ModelContainer = {
-        let schema = Schema([
-            BudgetCategory.self, Expense.self,
-            IncomeSource.self, FixedCostTemplate.self,
-            BudgetPeriod.self, IncomeEntry.self, PeriodFixedCost.self,
-            BankConnection.self, BankAccountLink.self,
-            CategoryRule.self, SavingsGoal.self,
-            PlannedPayment.self, CashWithdrawal.self, PeriodBudget.self,
-        ])
-        let configuration = ModelConfiguration("BudgetV2", schema: schema)
-        do {
-            return try ModelContainer(for: schema, configurations: [configuration])
-        } catch {
-            fatalError("Could not create the data store: \(error)")
-        }
-    }()
+    static let configuration = ModelConfiguration("BudgetV2", schema: schema)
+
+    /// Copies the store before a new version first opens it; never crashes when it can't be opened
+    /// (see `StoreSafety`).
+    static let container: ModelContainer = StoreSafety.openContainer(schema: schema, configuration: configuration)
+
+    init() {
+        // Open the store right away, so StoreSafety.openError is known before any screen is shown.
+        _ = Self.container
+    }
 
     var body: some Scene {
         WindowGroup {
@@ -40,10 +44,13 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var bankMessage: String?
     @State private var isLocked = AppLock.isEnabled
+    @State private var saveProblem = SaveProblem.shared
 
     var body: some View {
         Group {
-            if didCompleteSetup {
+            if let storeError = StoreSafety.openError {
+                StoreProblemView(error: storeError, storeURL: BudgetApp.configuration.url)
+            } else if didCompleteSetup {
                 MainView()
             } else {
                 SetupWizardView()
@@ -76,6 +83,16 @@ struct RootView: View {
             Button("OK", role: .cancel) { bankMessage = nil }
         } message: {
             Text(bankMessage ?? "")
+        }
+        .background {
+            // Separate view, so the alert doesn't clash with the bank alert above.
+            Color.clear.alert("Not saved",
+                              isPresented: Binding(get: { saveProblem.message != nil },
+                                                   set: { if !$0 { saveProblem.message = nil } })) {
+                Button("OK", role: .cancel) { saveProblem.message = nil }
+            } message: {
+                Text(saveProblem.message ?? "")
+            }
         }
     }
 }

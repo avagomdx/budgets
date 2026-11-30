@@ -1,3 +1,4 @@
+import Foundation
 import AppIntents
 import SwiftData
 
@@ -17,7 +18,11 @@ struct AddExpenseIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let context = ModelContext(BudgetApp.container)
+        let container = BudgetApp.container  // opens the store (once), which sets openError on failure
+        if let storeError = StoreSafety.openError {
+            throw StoreUnavailable(reason: storeError)
+        }
+        let context = ModelContext(container)
         let categories = (try? context.fetch(FetchDescriptor<BudgetCategory>(sortBy: [SortDescriptor(\.sortOrder)]))) ?? []
         let rules = (try? context.fetch(FetchDescriptor<CategoryRule>())) ?? []
 
@@ -31,7 +36,7 @@ struct AddExpenseIntent: AppIntent {
             category = AutoCategory.suggest(for: text, in: categories, rules: rules)
         }
 
-        let rounded = (abs(amount) * 100).rounded() / 100
+        let rounded = Decimal(money: abs(amount))
         let expense = Expense(amount: rounded, date: .now, note: text, category: nil)
         context.insert(expense)
         expense.category = category
@@ -55,7 +60,11 @@ struct LeftToSpendIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let context = ModelContext(BudgetApp.container)
+        let container = BudgetApp.container  // opens the store (once), which sets openError on failure
+        if let storeError = StoreSafety.openError {
+            throw StoreUnavailable(reason: storeError)
+        }
+        let context = ModelContext(container)
         let periods = (try? context.fetch(FetchDescriptor<BudgetPeriod>(sortBy: [SortDescriptor(\.startDate)]))) ?? []
         let expenses = (try? context.fetch(FetchDescriptor<Expense>())) ?? []
 
@@ -64,7 +73,7 @@ struct LeftToSpendIntent: AppIntent {
             let left = PeriodManager.leftToSpend(in: current, expenses: expenses)
             let days = PeriodManager.daysLeft(in: current)
             message = left > 0
-                ? "You have \(left.asCurrency) left for \(days) days, about \((left / Double(days)).asCurrency) a day."
+                ? "You have \(left.asCurrency) left for \(days) days, about \((left / Decimal(days)).asCurrency) a day."
                 : "You're \((-left).asCurrency) over budget this period."
         } else {
             message = "Open Budget to set up your first period."
@@ -87,4 +96,10 @@ struct BudgetShortcuts: AppShortcutsProvider {
                     shortTitle: "Left to spend",
                     systemImageName: "eurosign.circle")
     }
+}
+
+/// Siri can't use Budget while its data can't be opened (changes would be lost).
+struct StoreUnavailable: LocalizedError {
+    let reason: String
+    var errorDescription: String? { "Open Budget first: it couldn't open your data." }
 }

@@ -18,7 +18,9 @@ targets:
     platform: iOS
     sources:
       - path: Budget
-    scheme: {}
+    scheme:
+      testTargets:
+        - BudgetTests
     info:
       path: SupportingFiles/Info.plist
       properties:
@@ -46,3 +48,16 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         ENABLE_PREVIEWS: YES
+
+  # Unit tests for the money and date logic. Run by .github/workflows/build.yml.
+  BudgetTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: BudgetTests
+    dependencies:
+      - target: Budget
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.anthony.budget.tests

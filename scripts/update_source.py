@@ -11,13 +11,16 @@ import os
 
 APP_NAME = "Budget"
 BUNDLE_ID = "com.anthony.budget"  # must match PRODUCT_BUNDLE_IDENTIFIER in project.yml
-SUBTITLE = "Personal budgets and expenses"
+SUBTITLE = "Budget from payday to payday"
 DESCRIPTION = (
-    "Track your spending and stay within budget.\n\n"
-    "• Budgets per category with progress bars\n"
-    "• Quick expense entry, date defaults to today\n"
-    "• Monthly and daily overviews\n"
-    "• CSV export\n\n"
+    "Budget from payday to payday and see what you can still spend.\n\n"
+    "• Pay periods with income, fixed costs and budgets per category\n"
+    "• Can I make it: your real money against what still goes out before payday\n"
+    "• Bank sync via Enable Banking, with a list of payments to check\n"
+    "• Planned payments, cash and ATM withdrawals\n"
+    "• Savings goals, trends and a fixed cost check\n"
+    "• Quick expense entry, Siri & Shortcuts, Face ID, receipt photos\n"
+    "• Backup, restore and CSV export\n\n"
     "All data stays on your iPhone."
 )
 TINT = "#239E6B"

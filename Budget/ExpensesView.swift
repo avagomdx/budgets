@@ -25,7 +25,7 @@ struct ExpensesView: View {
         let day: Date
         let items: [Expense]
         var id: Date { day }
-        var total: Double { items.reduce(0) { $0 + $1.amount } }
+        var total: Decimal { items.reduce(0) { $0 + $1.money } }
     }
 
     /// Checked transactions only; the ones to check are in their own section.
@@ -109,7 +109,7 @@ struct ExpensesView: View {
                                 BankSync.dismiss(expense)
                                 context.delete(expense)
                             }
-                            try? context.save()
+                            context.saveOrReport()
                         }
                     } header: {
                         HStack {

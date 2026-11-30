@@ -15,9 +15,9 @@ struct CategoryDetailView: View {
         let items = expenses.filter {
             $0.category?.persistentModelID == id && period.contains($0.date)
         }
-        let spent = items.reduce(0) { $0 + $1.amount }
+        let spent = items.reduce(Decimal(0)) { $0 + $1.money }
         let fixedItems = period.sortedFixedCosts.filter { $0.category?.persistentModelID == id }
-        let fixedTotal = fixedItems.reduce(0) { $0 + $1.amount }
+        let fixedTotal = fixedItems.reduce(Decimal(0)) { $0 + $1.money }
         let budget = PeriodManager.effectiveBudget(category: category, period: period,
                                                    periods: periods, expenses: expenses)
 
@@ -40,7 +40,7 @@ struct CategoryDetailView: View {
             if !fixedItems.isEmpty {
                 Section {
                     ForEach(fixedItems) { cost in
-                        AmountRow(title: cost.name, subtitle: cost.detail, amount: cost.amount)
+                        AmountRow(title: cost.name, subtitle: cost.detail, amount: cost.money)
                     }
                 } header: {
                     Text("Fixed costs")

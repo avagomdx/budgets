@@ -33,7 +33,7 @@ jobs:
     runs-on: macos-latest
     env:
       REQUESTED_VERSION: ${{ inputs.version }}
-      RAW_NOTES: ${{ inputs.notes || github.event.head_commit.message || 'New version' }}
+      RAW_NOTES: ${{ inputs.notes || github.event.head_commit.message || '' }}
       BUILD_NUMBER: ${{ github.run_number }}
       REPO: ${{ github.repository }}
       BRANCH: ${{ github.ref_name }}
@@ -43,6 +43,8 @@ jobs:
     steps:
       - name: Check out code
         uses: actions/checkout@v5
+        with:
+          fetch-depth: 50
 
       - name: Choose version number and notes
         run: |
@@ -64,6 +66,10 @@ jobs:
           fi
           # First line of the commit message (or the notes you typed) as release notes.
           NOTES=$(printf '%s\n' "$RAW_NOTES" | head -n 1)
+          # Run by hand without notes, or a merge commit: use the latest real commit instead.
+          if [ -z "$NOTES" ] || [[ "$NOTES" == Merge* ]]; then
+            NOTES=$(git log --format=%s -n 50 | grep -v -e '^AltStore source' -e '^Merge ' | head -n 1)
+          fi
           [ -z "$NOTES" ] && NOTES="New version"
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "NOTES=$NOTES" >> "$GITHUB_ENV"
@@ -167,7 +173,15 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add apps.json
           git commit -m "AltStore source: version $VERSION"
-          git push
+          # Someone may have pushed to main while this was building: get their commits first,
+          # otherwise the release exists but AltStore never hears about it.
+          for attempt in 1 2 3 4; do
+            git pull --rebase origin "$BRANCH" && git push origin "HEAD:$BRANCH" && exit 0
+            echo "Push failed (attempt $attempt), trying again..."
+            sleep $((attempt * 5))
+          done
+          echo "::error::Could not push apps.json. The release v$VERSION exists, but AltStore won't see it until apps.json is updated."
+          exit 1
 
       - name: Summary
         run: |

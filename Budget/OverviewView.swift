@@ -256,25 +256,25 @@ struct OverviewView: View {
 
 private struct LeftToSpendCard: View {
     let period: BudgetPeriod
-    let spent: Double
+    let spent: Decimal
     /// Passed in (instead of read from the period) so the card updates when planned payments change.
-    let planned: Double
-    let carried: Double
+    let planned: Decimal
+    let carried: Decimal
     /// For a planned period: what carries over if you don't spend anything more before payday.
-    var carriedIfNothingMore: Double? = nil
+    var carriedIfNothingMore: Decimal? = nil
 
-    private var left: Double { carried + period.totalIncome - period.totalFixedCosts - planned - spent }
+    private var left: Decimal { carried + period.totalIncome - period.totalFixedCosts - planned - spent }
 
     private var title: String {
         if period.isUpcoming { return "Left to spend, if you use this period's budgets" }
         return period.endDate <= .now ? "Left over" : "Left to spend"
     }
 
-    private var bestCaseLeft: Double? {
+    private var bestCaseLeft: Decimal? {
         carriedIfNothingMore.map { left - carried + $0 }
     }
 
-    private func forecastText(_ left: Double) -> String {
+    private func forecastText(_ left: Decimal) -> String {
         left >= 0
             ? "At this pace you'll have about \(left.asCurrency) left at payday"
             : "At this pace you'll be about \((-left).asCurrency) short at payday"
@@ -309,7 +309,7 @@ private struct LeftToSpendCard: View {
                 let days = PeriodManager.daysLeft(in: period)
                 let dayWord = days == 1 ? "day" : "days"
                 if left > 0 {
-                    Label("About \((left / Double(days)).asCurrency) a day for \(days) \(dayWord)",
+                    Label("About \((left / Decimal(days)).asCurrency) a day for \(days) \(dayWord)",
                           systemImage: "calendar")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
@@ -333,9 +333,9 @@ private struct LeftToSpendCard: View {
 private struct BudgetRow: View {
     let category: BudgetCategory
     /// This period's budget for the category.
-    let budget: Double
-    let spent: Double
-    let fixed: Double
+    let budget: Decimal
+    let spent: Decimal
+    let fixed: Decimal
 
     private var fixedNote: String {
         "Fixed \(fixed.asCurrency) · Total \((spent + fixed).asCurrency)"
@@ -391,7 +391,7 @@ struct PeriodBreakdownView: View {
         NavigationStack {
             List {
                 Section {
-                    if abs(carried) >= 0.01 || period.isUpcoming {
+                    if carried != 0 || period.isUpcoming {
                         AmountRow(title: period.isUpcoming ? "From this period" : "From last period",
                                   subtitle: period.isUpcoming
                                       ? "If you use your budgets before payday"

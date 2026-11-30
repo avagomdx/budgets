@@ -8,7 +8,7 @@ struct DraftIncome: Identifiable {
     var name: String
     var amountText: String = ""
 
-    var amount: Double { amountText.parsedNonNegativeAmount ?? 0 }
+    var amount: Decimal { amountText.parsedNonNegativeAmount ?? 0 }
 }
 
 struct DraftFixedCost: Identifiable {
@@ -22,7 +22,7 @@ struct DraftFixedCost: Identifiable {
     /// Merchant key of the bank payments, when imported from the bank.
     var bankKey: String = ""
 
-    var amount: Double { amountText.parsedNonNegativeAmount ?? 0 }
+    var amount: Decimal { amountText.parsedNonNegativeAmount ?? 0 }
 
     var spec: FixedCostSpec {
         FixedCostSpec(amount: amount, frequency: frequency, mode: mode, anchorDate: anchorDate)
@@ -36,7 +36,7 @@ struct DraftCategory: Identifiable {
     var colorName: String
     var budgetText: String
 
-    var budget: Double { budgetText.parsedNonNegativeAmount ?? 0 }
+    var budget: Decimal { budgetText.parsedNonNegativeAmount ?? 0 }
 }
 
 // MARK: - Wizard
@@ -87,22 +87,22 @@ struct SetupWizardView: View {
         Calendar.current.date(byAdding: .day, value: -1, to: firstPeriodEnd) ?? firstPeriodEnd
     }
 
-    private var totalIncome: Double { incomes.reduce(0) { $0 + $1.amount } }
+    private var totalIncome: Decimal { incomes.reduce(0) { $0 + $1.amount } }
 
-    private var totalFixed: Double {
+    private var totalFixed: Decimal {
         let start = firstPeriodStart
         let end = firstPeriodEnd
         return fixedCosts.reduce(0) { $0 + $1.spec.charge(start: start, end: end).amount }
     }
 
-    private var totalSavings: Double {
+    private var totalSavings: Decimal {
         let start = firstPeriodStart
         let end = firstPeriodEnd
         return fixedCosts.filter(\.isSavings).reduce(0) { $0 + $1.spec.charge(start: start, end: end).amount }
     }
 
-    private var totalBudgets: Double { categories.reduce(0) { $0 + $1.budget } }
-    private var buffer: Double { totalIncome - totalFixed - totalBudgets }
+    private var totalBudgets: Decimal { categories.reduce(0) { $0 + $1.budget } }
+    private var buffer: Decimal { totalIncome - totalFixed - totalBudgets }
 
     // MARK: Body
 
@@ -600,11 +600,11 @@ struct SetupWizardView: View {
                                           sortOrder: order))
             order += 1
         }
-        try? context.save()
+        context.saveOrReport()
 
         let start = rule.periodStart(containing: .now)
         PeriodManager.createPeriod(start: start, end: rule.nextPayday(after: start), checkedIn: true, context: context)
-        try? context.save()
+        context.saveOrReport()
 
         didCompleteSetup = true
     }

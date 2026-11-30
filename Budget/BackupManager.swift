@@ -21,7 +21,7 @@ struct BackupFile: Codable {
 struct PlannedPaymentBackup: Codable {
     var key: String
     var name: String
-    var amount: Double
+    var amount: Decimal
     var date: Date
     var note: String
     var isPaid: Bool
@@ -38,9 +38,9 @@ struct RuleBackup: Codable {
 
 struct GoalBackup: Codable {
     var name: String
-    var targetAmount: Double
+    var targetAmount: Decimal
     var deadline: Date?
-    var savedAmount: Double
+    var savedAmount: Decimal
     var linkedSavingsKey: String?
     var createdAt: Date
     var icon: String
@@ -57,7 +57,7 @@ struct CategoryBackup: Codable {
     var name: String
     var icon: String
     var colorName: String
-    var budget: Double
+    var budget: Decimal
     var carryOver: Bool
     var sortOrder: Int
 }
@@ -65,14 +65,14 @@ struct CategoryBackup: Codable {
 struct IncomeSourceBackup: Codable {
     var key: String
     var name: String
-    var amount: Double
+    var amount: Decimal
     var sortOrder: Int
 }
 
 struct FixedCostTemplateBackup: Codable {
     var key: String
     var name: String
-    var amount: Double
+    var amount: Decimal
     var frequency: String
     var mode: String
     var anchorDate: Date
@@ -93,12 +93,12 @@ struct PeriodBackup: Codable {
 
 struct PeriodBudgetBackup: Codable {
     var categoryID: String?
-    var amount: Double
+    var amount: Decimal
 }
 
 struct IncomeEntryBackup: Codable {
     var name: String
-    var amount: Double
+    var amount: Decimal
     var isExtra: Bool
     var date: Date
     var sortOrder: Int
@@ -107,19 +107,19 @@ struct IncomeEntryBackup: Codable {
 
 struct PeriodFixedCostBackup: Codable {
     var name: String
-    var amount: Double
+    var amount: Decimal
     var isSavings: Bool
     var sortOrder: Int
     var templateKey: String
     var detail: String
     var categoryID: String?
-    var paidAmount: Double?
+    var paidAmount: Decimal?
     var bankPaymentIDs: String?
     var markedPaid: Bool?
 }
 
 struct ExpenseBackup: Codable {
-    var amount: Double
+    var amount: Decimal
     var date: Date
     var note: String
     var createdAt: Date
@@ -131,14 +131,14 @@ struct ExpenseBackup: Codable {
 }
 
 struct CashBackup: Codable {
-    var counted: Double
+    var counted: Decimal
     var countedAt: Date?
     var withdrawals: [CashWithdrawalBackup]
 }
 
 struct CashWithdrawalBackup: Codable {
     var externalID: String
-    var amount: Double
+    var amount: Decimal
     var date: Date
     var accountName: String
 }
@@ -178,20 +178,20 @@ enum BackupManager {
         for category in categories {
             categoryItems.append(CategoryBackup(id: ids[category.persistentModelID] ?? UUID().uuidString,
                                                 name: category.name, icon: category.icon,
-                                                colorName: category.colorName, budget: category.budget,
+                                                colorName: category.colorName, budget: category.startingBudget,
                                                 carryOver: category.carryOver, sortOrder: category.sortOrder))
         }
 
         var sourceItems: [IncomeSourceBackup] = []
         for source in sources {
             sourceItems.append(IncomeSourceBackup(key: source.key, name: source.name,
-                                                  amount: source.amount, sortOrder: source.sortOrder))
+                                                  amount: source.money, sortOrder: source.sortOrder))
         }
 
         var templateItems: [FixedCostTemplateBackup] = []
         for template in templates {
             templateItems.append(FixedCostTemplateBackup(key: template.key, name: template.name,
-                                                         amount: template.amount,
+                                                         amount: template.money,
                                                          frequency: template.frequencyRaw, mode: template.modeRaw,
                                                          anchorDate: template.anchorDate,
                                                          isSavings: template.isSavings,
@@ -204,22 +204,22 @@ enum BackupManager {
         for period in periods {
             var incomeItems: [IncomeEntryBackup] = []
             for income in period.incomes ?? [] {
-                incomeItems.append(IncomeEntryBackup(name: income.name, amount: income.amount,
+                incomeItems.append(IncomeEntryBackup(name: income.name, amount: income.money,
                                                      isExtra: income.isExtra, date: income.date,
                                                      sortOrder: income.sortOrder, sourceKey: income.sourceKey))
             }
             var fixedItems: [PeriodFixedCostBackup] = []
             for cost in period.fixedCosts ?? [] {
-                fixedItems.append(PeriodFixedCostBackup(name: cost.name, amount: cost.amount,
+                fixedItems.append(PeriodFixedCostBackup(name: cost.name, amount: cost.money,
                                                         isSavings: cost.isSavings, sortOrder: cost.sortOrder,
                                                         templateKey: cost.templateKey, detail: cost.detail,
                                                         categoryID: categoryID(of: cost.category),
-                                                        paidAmount: cost.paidAmount,
+                                                        paidAmount: cost.paidMoney,
                                                         bankPaymentIDs: cost.bankPaymentIDs,
                                                         markedPaid: cost.markedPaid))
             }
             let budgetItems = (period.budgets ?? []).map { item in
-                PeriodBudgetBackup(categoryID: categoryID(of: item.category), amount: item.amount)
+                PeriodBudgetBackup(categoryID: categoryID(of: item.category), amount: item.money)
             }
             periodItems.append(PeriodBackup(startDate: period.startDate, endDate: period.endDate,
                                             isCheckedIn: period.isCheckedIn,
@@ -229,7 +229,7 @@ enum BackupManager {
 
         var expenseItems: [ExpenseBackup] = []
         for expense in expenses {
-            expenseItems.append(ExpenseBackup(amount: expense.amount, date: expense.date, note: expense.note,
+            expenseItems.append(ExpenseBackup(amount: expense.money, date: expense.date, note: expense.note,
                                               createdAt: expense.createdAt,
                                               categoryID: categoryID(of: expense.category),
                                               externalID: expense.externalID, source: expense.source,
@@ -246,21 +246,21 @@ enum BackupManager {
         let goalModels = (try? context.fetch(FetchDescriptor<SavingsGoal>())) ?? []
         var goalItems: [GoalBackup] = []
         for goal in goalModels {
-            goalItems.append(GoalBackup(name: goal.name, targetAmount: goal.targetAmount, deadline: goal.deadline,
-                                        savedAmount: goal.savedAmount, linkedSavingsKey: goal.linkedSavingsKey,
+            goalItems.append(GoalBackup(name: goal.name, targetAmount: goal.target, deadline: goal.deadline,
+                                        savedAmount: goal.saved, linkedSavingsKey: goal.linkedSavingsKey,
                                         createdAt: goal.createdAt, icon: goal.icon))
         }
 
         let plannedModels = (try? context.fetch(FetchDescriptor<PlannedPayment>(sortBy: [SortDescriptor(\.date)]))) ?? []
         let plannedItems = plannedModels.map { item in
-            PlannedPaymentBackup(key: item.key, name: item.name, amount: item.amount, date: item.date,
+            PlannedPaymentBackup(key: item.key, name: item.name, amount: item.money, date: item.date,
                                  note: item.note, isPaid: item.isPaid, paidDate: item.paidDate,
                                  payeeKey: item.payeeKey, payeeName: item.payeeName, externalID: item.externalID)
         }
 
         let withdrawalModels = (try? context.fetch(FetchDescriptor<CashWithdrawal>())) ?? []
         let withdrawalItems = withdrawalModels.map { item in
-            CashWithdrawalBackup(externalID: item.externalID, amount: item.amount, date: item.date,
+            CashWithdrawalBackup(externalID: item.externalID, amount: item.money, date: item.date,
                                  accountName: item.accountName)
         }
 
@@ -354,7 +354,7 @@ enum BackupManager {
                 let cost = PeriodFixedCost(name: fixed.name, amount: fixed.amount, isSavings: fixed.isSavings,
                                            sortOrder: fixed.sortOrder, templateKey: fixed.templateKey,
                                            detail: fixed.detail)
-                cost.paidAmount = fixed.paidAmount ?? 0
+                cost.paidMoney = fixed.paidAmount ?? 0
                 cost.bankPaymentIDs = fixed.bankPaymentIDs ?? ""
                 cost.markedPaid = fixed.markedPaid ?? false
                 context.insert(cost)
@@ -408,7 +408,7 @@ enum BackupManager {
             }
         }
 
-        try? context.save()
+        context.saveOrReport()
         PeriodManager.ensureCurrentPeriod(context: context)
     }
 
@@ -434,7 +434,7 @@ enum BackupManager {
             let line = [
                 expense.date.formatted(dateStyle),
                 "Variable",
-                expense.amount.editableAmount,
+                expense.money.editableAmount,
                 field(expense.category?.name ?? ""),
                 field(expense.note),
                 field(periodTitle(for: expense.date)),
@@ -447,7 +447,7 @@ enum BackupManager {
                 let line = [
                     period.startDate.formatted(dateStyle),
                     cost.isSavings ? "Savings" : "Fixed",
-                    cost.amount.editableAmount,
+                    cost.money.editableAmount,
                     field(cost.category?.name ?? ""),
                     field(cost.name),
                     field(title),

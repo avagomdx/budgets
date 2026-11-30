@@ -15,7 +15,7 @@ struct TrendsView: View {
     private struct Point: Identifiable {
         let id: Date
         let label: String
-        let amount: Double
+        let amount: Decimal
         let isCurrent: Bool
     }
 
@@ -25,7 +25,7 @@ struct TrendsView: View {
 
     private var points: [Point] {
         periods.filter { !$0.isUpcoming }.suffix(8).map { period in
-            let amount: Double
+            let amount: Decimal
             if let category = selectedCategory {
                 amount = PeriodManager.spent(in: period, category: category, expenses: expenses)
             } else {
@@ -41,7 +41,7 @@ struct TrendsView: View {
     var body: some View {
         let points = self.points
         let finished = points.filter { !$0.isCurrent }
-        let average = finished.isEmpty ? 0 : finished.reduce(0) { $0 + $1.amount } / Double(finished.count)
+        let average: Decimal = finished.isEmpty ? 0 : (finished.reduce(0) { $0 + $1.amount } / Decimal(finished.count)).roundedToCents
         let insights: [String] = {
             guard let current = periods.last(where: { $0.isCurrent }) ?? periods.last else { return [] }
             return Insights.categoryInsights(current: current, periods: periods, expenses: expenses,
@@ -74,13 +74,13 @@ struct TrendsView: View {
                     Chart {
                         ForEach(points) { point in
                             BarMark(x: .value("Period", point.label),
-                                    y: .value("Spent", point.amount),
+                                    y: .value("Spent", point.amount.double),
                                     width: .ratio(0.6))
                                 .foregroundStyle(Color("ChartVariable").opacity(point.isCurrent ? 0.5 : 1))
                                 .cornerRadius(4)
                         }
                         if average > 0 {
-                            RuleMark(y: .value("Average", average))
+                            RuleMark(y: .value("Average", average.double))
                                 .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
                                 .foregroundStyle(Color.secondary)
                                 .annotation(position: .top, alignment: .leading) {
@@ -134,7 +134,7 @@ struct FixedCostCheckView: View {
 
     var body: some View {
         let sorted = templates.sorted { FixedCostMonitor.yearlyAmount($0) > FixedCostMonitor.yearlyAmount($1) }
-        let yearlyTotal = templates.reduce(0) { $0 + FixedCostMonitor.yearlyAmount($1) }
+        let yearlyTotal = templates.reduce(Decimal(0)) { $0 + FixedCostMonitor.yearlyAmount($1) }
 
         List {
             if hasBank {
@@ -164,9 +164,9 @@ struct FixedCostCheckView: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(change.template.name)
-                                Text("\(change.template.amount.asCurrency) → \(change.newAmount.asCurrency)")
+                                Text("\(change.template.money.asCurrency) → \(change.newAmount.asCurrency)")
                                     .font(.caption)
-                                    .foregroundStyle(change.newAmount > change.template.amount ? Color.orange : Color.green)
+                                    .foregroundStyle(change.newAmount > change.template.money ? Color.orange : Color.green)
                             }
                             Spacer()
                             Button("Update") {
@@ -203,7 +203,7 @@ struct FixedCostCheckView: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(template.name)
-                            Text("\(template.amount.asCurrency) \(template.frequency.perLabel)")
+                            Text("\(template.money.asCurrency) \(template.frequency.perLabel)")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -239,13 +239,13 @@ struct FixedCostCheckView: View {
     }
 
     private func update(_ change: FixedCostChange) {
-        change.template.amount = change.newAmount
+        change.template.money = change.newAmount
         if let current = periods.last(where: { $0.isCurrent }), change.template.frequency == .monthly {
             for cost in current.fixedCosts ?? [] where cost.templateKey == change.template.key {
-                cost.amount = change.newAmount
+                cost.money = change.newAmount
             }
         }
-        try? context.save()
+        context.saveOrReport()
         changes.removeAll { $0.id == change.id }
     }
 
@@ -257,7 +257,7 @@ struct FixedCostCheckView: View {
         template.addBankKey(suggestion.merchantKey)
         context.insert(template)
         template.category = AutoCategory.suggest(for: suggestion.name, in: categories)
-        try? context.save()
+        context.saveOrReport()
         if let current = periods.last(where: { $0.isCurrent }) {
             PeriodManager.addMissingDefaultFixedCosts(to: current, context: context)
         }
@@ -276,7 +276,7 @@ struct BalanceView: View {
     private struct AccountBalance: Identifiable {
         let id: String
         let name: String
-        let amount: Double?
+        let amount: Decimal?
         let currency: String
     }
 

@@ -25,7 +25,7 @@ struct ExpenseFormView: View {
 
     init(expense: Expense? = nil) {
         self.expense = expense
-        _amountText = State(initialValue: expense?.amount.editableAmount ?? "")
+        _amountText = State(initialValue: expense?.money.editableAmount ?? "")
         _date = State(initialValue: expense?.date ?? .now)
         _note = State(initialValue: expense?.note ?? "")
         _selectedCategory = State(initialValue: expense?.category)
@@ -37,7 +37,7 @@ struct ExpenseFormView: View {
     private var isFromBank: Bool { expense?.source == "bank" }
 
     private var isEditing: Bool { expense != nil }
-    private var amount: Double? { amountText.parsedAmount }
+    private var amount: Decimal? { amountText.parsedAmount }
     private var canSave: Bool { amount != nil && selectedCategory != nil }
 
     var body: some View {
@@ -143,7 +143,7 @@ struct ExpenseFormView: View {
                 Text(AppFormat.currencySymbol)
                     .font(.system(size: 34, weight: .semibold, design: .rounded))
                     .foregroundStyle(.secondary)
-                TextField(0.0.editableAmount, text: $amountText)
+                TextField(Decimal(0).editableAmount, text: $amountText)
                     .keyboardType(.decimalPad)
                     .font(.system(size: 44, weight: .bold, design: .rounded))
                     .focused($amountFocused)
@@ -270,7 +270,7 @@ struct ExpenseFormView: View {
         let trimmedNote = note.trimmingCharacters(in: .whitespacesAndNewlines)
 
         if let expense {
-            expense.amount = amount
+            expense.money = amount
             expense.date = date
             expense.note = trimmedNote
             expense.category = selectedCategory
@@ -289,7 +289,7 @@ struct ExpenseFormView: View {
             newExpense.paymentMethod = paymentMethod
             lastPaymentMethod = paymentMethod
         }
-        try? context.save()
+        context.saveOrReport()
         Notifications.checkBudgets(context: context)
         lastCategoryName = selectedCategory.name
         UINotificationFeedbackGenerator().notificationOccurred(.success)
@@ -300,7 +300,7 @@ struct ExpenseFormView: View {
         if let expense {
             BankSync.dismiss(expense)
             context.delete(expense)
-            try? context.save()
+            context.saveOrReport()
         }
         dismiss()
     }

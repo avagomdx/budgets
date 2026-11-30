@@ -91,7 +91,7 @@ enum CategoryFactory {
         let category = BudgetCategory(name: name, icon: icon(for: name), colorName: color,
                                       budget: 0, carryOver: false, sortOrder: order)
         context.insert(category)
-        try? context.save()
+        context.saveOrReport()
         return category
     }
 
@@ -139,7 +139,7 @@ struct AssignCategoriesView: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(template.name)
-                            Text("\(template.amount.asCurrency) · \(template.frequency.title.lowercased())")
+                            Text("\(template.money.asCurrency) · \(template.frequency.title.lowercased())")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -223,10 +223,10 @@ struct BreakdownRow: Identifiable {
     let name: String
     let icon: String
     let color: Color
-    let variable: Double
-    let fixed: Double
+    let variable: Decimal
+    let fixed: Decimal
 
-    var total: Double { variable + fixed }
+    var total: Decimal { variable + fixed }
 }
 
 struct CategoryBreakdownView: View {
@@ -246,8 +246,8 @@ struct CategoryBreakdownView: View {
         }
 
         let unassigned = (period.fixedCosts ?? []).filter { $0.category == nil }
-        let unassignedFixed = unassigned.filter { !$0.isSavings }.reduce(0) { $0 + $1.amount }
-        let unassignedSavings = unassigned.filter(\.isSavings).reduce(0) { $0 + $1.amount }
+        let unassignedFixed = unassigned.filter { !$0.isSavings }.reduce(Decimal(0)) { $0 + $1.money }
+        let unassignedSavings = unassigned.filter(\.isSavings).reduce(Decimal(0)) { $0 + $1.money }
         if unassignedFixed > 0 {
             result.append(BreakdownRow(id: "no-category", name: "No category", icon: "questionmark",
                                        color: .gray, variable: 0, fixed: unassignedFixed))
@@ -340,12 +340,12 @@ private struct BreakdownChart: View {
     var body: some View {
         Chart {
             ForEach(rows) { row in
-                BarMark(x: .value("Amount", row.variable),
+                BarMark(x: .value("Amount", row.variable.double),
                         y: .value("Category", row.name),
                         height: .fixed(16))
                     .foregroundStyle(by: .value("Type", "Variable"))
                     .cornerRadius(4)
-                BarMark(x: .value("Amount", row.fixed),
+                BarMark(x: .value("Amount", row.fixed.double),
                         y: .value("Category", row.name),
                         height: .fixed(16))
                     .foregroundStyle(by: .value("Type", "Fixed"))
