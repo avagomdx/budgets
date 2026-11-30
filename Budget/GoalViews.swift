@@ -53,10 +53,10 @@ struct GoalsView: View {
 
 struct GoalRow: View {
     let goal: SavingsGoal
-    let progress: Double
+    let progress: Decimal
 
     private var fraction: Double {
-        goal.targetAmount > 0 ? min(max(progress / goal.targetAmount, 0), 1) : 0
+        min(max(progress.fraction(of: goal.target), 0), 1)
     }
 
     var body: some View {
@@ -73,7 +73,7 @@ struct GoalRow: View {
             ProgressView(value: fraction)
                 .tint(fraction >= 1 ? .green : .accentColor)
             HStack {
-                Text("\(progress.asCurrency) of \(goal.targetAmount.asCurrency)")
+                Text("\(progress.asCurrency) of \(goal.target.asCurrency)")
                 Spacer()
                 if let needed = GoalMath.neededPerPeriod(for: goal, progress: progress), needed > 0 {
                     Text("\(needed.asCurrency) per month needed")
@@ -110,8 +110,8 @@ struct GoalEditView: View {
     init(goal: SavingsGoal?) {
         self.goal = goal
         _name = State(initialValue: goal?.name ?? "")
-        _targetText = State(initialValue: goal?.targetAmount.editableAmountOrEmpty ?? "")
-        _savedText = State(initialValue: goal?.savedAmount.editableAmountOrEmpty ?? "")
+        _targetText = State(initialValue: goal?.target.editableAmountOrEmpty ?? "")
+        _savedText = State(initialValue: goal?.saved.editableAmountOrEmpty ?? "")
         _hasDeadline = State(initialValue: goal?.deadline != nil)
         _deadline = State(initialValue: goal?.deadline
             ?? Calendar.current.date(byAdding: .month, value: 6, to: .now) ?? .now)
@@ -182,7 +182,7 @@ struct GoalEditView: View {
                     Picker("Savings fixed cost", selection: $linkedKey) {
                         Text("None").tag("")
                         ForEach(savingsTemplates) { template in
-                            Text("\(template.name) (\(template.amount.asCurrency))").tag(template.key)
+                            Text("\(template.name) (\(template.money.asCurrency))").tag(template.key)
                         }
                     }
                 } footer: {
@@ -232,8 +232,8 @@ struct GoalEditView: View {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         if let goal {
             goal.name = trimmed
-            goal.targetAmount = target
-            goal.savedAmount = saved
+            goal.target = target
+            goal.saved = saved
             goal.deadline = hasDeadline ? deadline : nil
             goal.linkedSavingsKey = linkedKey
             goal.icon = icon

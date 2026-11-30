@@ -13,7 +13,7 @@ final class PeriodManagerTests: XCTestCase {
     private func day(_ y: Int, _ m: Int, _ d: Int) -> Date { TestDates.day(y, m, d) }
 
     @discardableResult
-    private func period(_ start: Date, _ end: Date, income: Double, fixed: Double = 0) -> BudgetPeriod {
+    private func period(_ start: Date, _ end: Date, income: Decimal, fixed: Decimal = 0) -> BudgetPeriod {
         let period = PeriodManager.createPeriod(start: start, end: end, checkedIn: true, context: context)
         let entry = IncomeEntry(name: "Salary", amount: income, isExtra: false, date: start, sortOrder: 0, sourceKey: "")
         context.insert(entry)
@@ -27,7 +27,7 @@ final class PeriodManagerTests: XCTestCase {
     }
 
     @discardableResult
-    private func expense(_ amount: Double, on date: Date, category: BudgetCategory? = nil) -> Expense {
+    private func expense(_ amount: Decimal, on date: Date, category: BudgetCategory? = nil) -> Expense {
         let expense = Expense(amount: amount, date: date, note: "", category: category)
         context.insert(expense)
         return expense
@@ -95,12 +95,23 @@ final class PeriodManagerTests: XCTestCase {
     func testManySmallAmountsAddUpExactly() throws {
         let november = period(day(2026, 11, 20), day(2026, 12, 21), income: 0)
         for _ in 0..<10 {
-            expense(0.1, on: day(2026, 11, 25))
+            expense(d("0.1"), on: day(2026, 11, 25))
         }
-        expense(0.2, on: day(2026, 11, 25))
+        expense(d("0.2"), on: day(2026, 11, 25))
         try context.save()
 
-        XCTAssertEqual(PeriodManager.spent(in: november, expenses: allExpenses), 1.2, accuracy: 0.000001)
+        XCTAssertEqual(PeriodManager.spent(in: november, expenses: allExpenses), d("1.2"))
+    }
+
+    func testAmountsSurviveSavingAndReading() throws {
+        let november = period(day(2026, 11, 20), day(2026, 12, 21), income: d("2345.67"))
+        let lunch = expense(d("12.34"), on: day(2026, 11, 21))
+        lunch.money += d("0.01")
+        try context.save()
+
+        let fetched = try XCTUnwrap(try context.fetch(FetchDescriptor<Expense>()).first)
+        XCTAssertEqual(fetched.money, d("12.35"))
+        XCTAssertEqual(november.totalIncome, d("2345.67"))
     }
 
     func testNewPeriodCopiesTheBudgetsOfThePeriodBefore() throws {

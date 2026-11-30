@@ -83,7 +83,7 @@ struct ToCheckSection: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(expense.note.isEmpty ? "Bank payment" : expense.note)
                     .lineLimit(1)
-                Text("\(expense.date.dayTitle) · \(expense.amount.asCurrency)")
+                Text("\(expense.date.dayTitle) · \(expense.money.asCurrency)")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 categoryMenu(for: expense)
@@ -235,7 +235,7 @@ struct TransactionKindActions: ViewModifier {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: { item in
-                Text(item.note + " · " + item.amount.asCurrency + ". It won't be counted as an expense.")
+                Text(item.note + " · " + item.money.asCurrency + ". It won't be counted as an expense.")
             }
             .sheet(item: $markingFixed) { item in
                 MarkFixedCostView(expense: item)
@@ -376,7 +376,7 @@ struct RuleEditView: View {
 struct MarkFixedCostView: View {
     let merchantName: String
     let merchantKey: String
-    let amount: Double
+    let amount: Decimal
     let date: Date
     let category: BudgetCategory?
 
@@ -388,7 +388,7 @@ struct MarkFixedCostView: View {
     init(expense: Expense) {
         merchantName = expense.note.isEmpty ? "this merchant" : expense.note
         merchantKey = MerchantKey.make(expense.note)
-        amount = expense.amount
+        amount = expense.money
         date = expense.date
         category = expense.category
     }
@@ -416,7 +416,7 @@ struct MarkFixedCostView: View {
                                     Text(template.name)
                                         .foregroundStyle(Color.primary)
                                     Spacer()
-                                    Text(template.amount.asCurrency)
+                                    Text(template.money.asCurrency)
                                         .monospacedDigit()
                                         .foregroundStyle(.secondary)
                                 }

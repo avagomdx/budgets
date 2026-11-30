@@ -10,11 +10,11 @@ struct HistoryView: View {
 
     private struct Block: Identifiable {
         let period: BudgetPeriod
-        let carried: Double
-        let spent: Double
+        let carried: Decimal
+        let spent: Decimal
         var id: PersistentIdentifier { period.persistentModelID }
-        var result: Double { period.availableToSpend - spent }
-        var left: Double { carried + result }
+        var result: Decimal { period.availableToSpend - spent }
+        var left: Decimal { carried + result }
     }
 
     /// Newest first, with what each period carried over from the ones before it.

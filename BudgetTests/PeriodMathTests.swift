@@ -63,7 +63,7 @@ final class FixedCostSpecTests: XCTestCase {
 
     func testWeeklySpreadIsAveragedPerMonth() {
         let spec = FixedCostSpec(amount: 10, frequency: .weekly, mode: .spread, anchorDate: day(2026, 1, 5))
-        XCTAssertEqual(spec.charge(start: day(2026, 11, 20), end: day(2026, 12, 21), calendar: calendar).amount, 43.33)
+        XCTAssertEqual(spec.charge(start: day(2026, 11, 20), end: day(2026, 12, 21), calendar: calendar).amount, d("43.33"))
     }
 
     func testYearlyWhenDueOnlyInItsPeriod() {
@@ -74,7 +74,7 @@ final class FixedCostSpecTests: XCTestCase {
 
     func testYearlySpread() {
         let spec = FixedCostSpec(amount: 1000, frequency: .yearly, mode: .spread, anchorDate: day(2026, 3, 15))
-        XCTAssertEqual(spec.charge(start: day(2026, 11, 20), end: day(2026, 12, 21), calendar: calendar).amount, 83.33)
+        XCTAssertEqual(spec.charge(start: day(2026, 11, 20), end: day(2026, 12, 21), calendar: calendar).amount, d("83.33"))
     }
 
     func testQuarterlyWhenDue() {
@@ -87,13 +87,13 @@ final class FixedCostSpecTests: XCTestCase {
 
 final class AmountParsingTests: XCTestCase {
     func testReadsCommonWaysOfTypingAnAmount() {
-        XCTAssertEqual("12,50".amountValue, 12.5)
-        XCTAssertEqual("12.5".amountValue, 12.5)
+        XCTAssertEqual("12,50".amountValue, d("12.5"))
+        XCTAssertEqual("12.5".amountValue, d("12.5"))
         XCTAssertEqual("€ 12".amountValue, 12)
         XCTAssertEqual("1.500".amountValue, 1500)
-        XCTAssertEqual("1.234,56".amountValue, 1234.56)
-        XCTAssertEqual("1,234.56".amountValue, 1234.56)
-        XCTAssertEqual("0,1".amountValue, 0.1)
+        XCTAssertEqual("1.234,56".amountValue, d("1234.56"))
+        XCTAssertEqual("1,234.56".amountValue, d("1234.56"))
+        XCTAssertEqual("0,1".amountValue, d("0.1"))
     }
 
     func testRejectsEmptyOrInvalidInput() {
@@ -101,5 +101,33 @@ final class AmountParsingTests: XCTestCase {
         XCTAssertNil("abc".amountValue)
         XCTAssertNil("0".parsedAmount)
         XCTAssertEqual("  ".parsedNonNegativeAmount, 0)
+    }
+}
+
+final class DecimalMoneyTests: XCTestCase {
+    func testStoredDoublesAreReadAsExactCents() {
+        XCTAssertEqual(Decimal(money: 0.1), d("0.1"))
+        XCTAssertEqual(Decimal(money: 0.1 + 0.2), d("0.3"))
+        XCTAssertEqual(Decimal(money: 1234.5649), d("1234.56"))
+        XCTAssertEqual(Decimal(money: 0.125), d("0.13"))  // exactly half: away from zero
+        XCTAssertEqual(Decimal(money: -0.125), d("-0.13"))
+        XCTAssertEqual(Decimal(money: .nan), 0)
+    }
+
+    func testRoundTripThroughStorageKeepsTheAmount() {
+        for text in ["0.01", "0.1", "19.99", "1234.56", "99999.99", "-42.42"] {
+            let amount = d(text)
+            XCTAssertEqual(Decimal(money: amount.double), amount, text)
+        }
+    }
+
+    func testFractionForProgressBars() {
+        XCTAssertEqual(d("50").fraction(of: 200), 0.25, accuracy: 0.0000001)
+        XCTAssertEqual(d("50").fraction(of: 0), 0)
+    }
+
+    func testTrailingDecimalsAreRoundedWhenTyped() {
+        XCTAssertEqual("12,345".amountValue, d("12345"))  // three digits: thousands separator
+        XCTAssertEqual("12,3456".amountValue, d("12.35"))
     }
 }

@@ -50,7 +50,7 @@ struct PlannedPaymentsView: View {
                     delete(offsets.map { inPeriod[$0] })
                 }
                 if !inPeriod.isEmpty {
-                    AmountRow(title: "Total", amount: inPeriod.reduce(0) { $0 + $1.amount })
+                    AmountRow(title: "Total", amount: inPeriod.reduce(Decimal(0)) { $0 + $1.money })
                         .fontWeight(.semibold)
                 }
             } header: {
@@ -178,7 +178,7 @@ struct PlannedPaymentRow: View {
                     .lineLimit(2)
             }
             Spacer()
-            Text(payment.amount.asCurrency)
+            Text(payment.money.asCurrency)
                 .monospacedDigit()
                 .fontWeight(.medium)
         }
@@ -203,7 +203,7 @@ struct PlannedPaymentEditView: View {
     init(payment: PlannedPayment?, defaultDate: Date) {
         self.payment = payment
         _name = State(initialValue: payment?.name ?? "")
-        _amountText = State(initialValue: payment?.amount.editableAmount ?? "")
+        _amountText = State(initialValue: payment?.money.editableAmount ?? "")
         _date = State(initialValue: payment?.date ?? defaultDate)
         _note = State(initialValue: payment?.note ?? "")
         _payeeName = State(initialValue: payment?.payeeName ?? "")
@@ -276,7 +276,7 @@ struct PlannedPaymentEditView: View {
         if let payment {
             target = payment
             target.name = trimmedName
-            target.amount = amount
+            target.money = amount
             target.date = date
         } else {
             target = PlannedPayment(name: trimmedName, amount: amount, date: date)
@@ -328,7 +328,7 @@ struct LinkPlannedPaymentView: View {
         NavigationStack {
             List {
                 Section {
-                    Text("\(expenseName) (\(expense.amount.asCurrency)) is then counted as that planned payment instead of as an expense, so it isn't counted twice.")
+                    Text("\(expenseName) (\(expense.money.asCurrency)) is then counted as that planned payment instead of as an expense, so it isn't counted twice.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
@@ -415,31 +415,31 @@ struct CashCheckView: View {
         }
     }
 
-    private var unpaidFixedTotal: Double {
-        fixedCosts.filter { !paidFixed.contains($0.persistentModelID) }.reduce(0) { $0 + $1.amount }
+    private var unpaidFixedTotal: Decimal {
+        fixedCosts.filter { !paidFixed.contains($0.persistentModelID) }.reduce(0) { $0 + $1.money }
     }
 
-    private var stillToPay: Double {
-        unpaidFixedTotal + plannedStillToPay.reduce(0) { $0 + $1.amount }
+    private var stillToPay: Decimal {
+        unpaidFixedTotal + plannedStillToPay.reduce(0) { $0 + $1.money }
     }
 
     /// What Budget says you can still spend on the check date.
-    private var budgetLeft: Double {
+    private var budgetLeft: Decimal {
         let spentSoFar = expenses
             .filter { period.contains($0.date) && $0.date < endOfCheckDay }
-            .reduce(0) { $0 + $1.amount }
+            .reduce(Decimal(0)) { $0 + $1.money }
         let incomeLater = (period.incomes ?? [])
             .filter { $0.date >= endOfCheckDay }
-            .reduce(0) { $0 + $1.amount }
+            .reduce(Decimal(0)) { $0 + $1.money }
         let carried = PeriodManager.carriedOver(into: period, expenses: expenses)
         return carried + period.availableToSpend - incomeLater - spentSoFar
     }
 
-    private var bankAmount: Double? { bankText.amountValue }
-    private var cashAmount: Double? { cashText.amountValue }
+    private var bankAmount: Decimal? { bankText.amountValue }
+    private var cashAmount: Decimal? { cashText.amountValue }
 
     /// Bank accounts plus cash. Nil until at least one of them is filled in.
-    private var cash: Double? {
+    private var cash: Decimal? {
         if bankAmount == nil && cashAmount == nil { return nil }
         return (bankAmount ?? 0) + (cashAmount ?? 0)
     }
@@ -454,12 +454,12 @@ struct CashCheckView: View {
         return "Filled in from your last count, minus cash expenses and plus ATM withdrawals since. Change it if it's different; it's saved as your new count."
     }
 
-    private var difference: Double? {
+    private var difference: Decimal? {
         cash.map { $0 - stillToPay - budgetLeft }
     }
 
-    private func differenceText(_ value: Double) -> String {
-        if abs(value) < 0.01 {
+    private func differenceText(_ value: Decimal) -> String {
+        if value == 0 {
             return "Budget matches your money."
         }
         return value > 0
@@ -467,12 +467,12 @@ struct CashCheckView: View {
             : "You have \((-value).asCurrency) less than Budget expects, for example payments that aren't in Budget yet."
     }
 
-    private func differenceColor(_ value: Double) -> Color {
-        if abs(value) < 0.01 { return Color.primary }
+    private func differenceColor(_ value: Decimal) -> Color {
+        if value == 0 { return Color.primary }
         return value > 0 ? Color.green : Color.red
     }
 
-    private func bookingTitle(_ value: Double) -> String {
+    private func bookingTitle(_ value: Decimal) -> String {
         value > 0
             ? "Add \(value.asCurrency) as extra income"
             : "Add \((-value).asCurrency) as an expense"
@@ -535,7 +535,7 @@ struct CashCheckView: View {
                         Toggle(isOn: paidBinding(for: cost)) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(cost.name)
-                                Text(cost.amount.asCurrency)
+                                Text(cost.money.asCurrency)
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -577,7 +577,7 @@ struct CashCheckView: View {
                     Text(differenceText(difference))
                 }
 
-                if abs(difference) >= 0.01 {
+                if difference != 0 {
                     Section {
                         Button(bookingTitle(difference)) {
                             confirmBooking = true
@@ -687,7 +687,7 @@ struct CashCheckView: View {
         defer { isLoadingBank = false }
         do {
             let client = try EnableBankingClient.fromSettings()
-            var total = 0.0
+            var total: Decimal = 0
             var found = false
             for connection in connections where connection.isValid {
                 for account in connection.accounts ?? [] where account.isEnabled {
@@ -707,7 +707,7 @@ struct CashCheckView: View {
         }
     }
 
-    private func book(_ difference: Double) {
+    private func book(_ difference: Decimal) {
         let bookingDate = Calendar.current.isDateInToday(date) ? Date.now : date
         if difference > 0 {
             let entry = IncomeEntry(name: "Money check", amount: difference, isExtra: true,

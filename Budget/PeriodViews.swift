@@ -44,7 +44,7 @@ struct PeriodIncomeSections: View {
                 Button {
                     onSelect(.edit(entry))
                 } label: {
-                    AmountRow(title: entry.name, amount: entry.amount)
+                    AmountRow(title: entry.name, amount: entry.money)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -66,7 +66,7 @@ struct PeriodIncomeSections: View {
                     Button {
                         onSelect(.edit(entry))
                     } label: {
-                        AmountRow(title: entry.name, subtitle: entry.date.dayTitle, amount: entry.amount, sign: "+ ")
+                        AmountRow(title: entry.name, subtitle: entry.date.dayTitle, amount: entry.money, sign: "+ ")
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -133,7 +133,7 @@ struct PeriodFixedCostSections: View {
         guard period.isCurrent else { return cost.detail }
         let hasBank = connections.contains { $0.isValid }
         let left = FixedCostStatus.stillToPay(cost, templates: templates, hasBank: hasBank)
-        let status = left < 0.01 ? "paid" : "not paid yet"
+        let status = left <= 0 ? "paid" : "not paid yet"
         return cost.detail.isEmpty ? status.capitalizedFirst : cost.detail + " · " + status
     }
 
@@ -153,7 +153,7 @@ struct PeriodFixedCostSections: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                AmountRow(title: cost.name, subtitle: subtitle(for: cost), amount: cost.amount)
+                AmountRow(title: cost.name, subtitle: subtitle(for: cost), amount: cost.money)
             }
             .contentShape(Rectangle())
         }
@@ -294,7 +294,7 @@ struct IncomeEntryEditView: View {
             self.entry = entry
             self.isExtra = entry.isExtra
             _name = State(initialValue: entry.name)
-            _amountText = State(initialValue: entry.amount.editableAmountOrEmpty)
+            _amountText = State(initialValue: entry.money.editableAmountOrEmpty)
             _date = State(initialValue: entry.date)
         case .add(let extra):
             self.entry = nil
@@ -319,7 +319,7 @@ struct IncomeEntryEditView: View {
         periods.filter { $0.startDate > period.startDate }
     }
 
-    private var amount: Double? { amountText.parsedNonNegativeAmount }
+    private var amount: Decimal? { amountText.parsedNonNegativeAmount }
 
     private var canSave: Bool {
         !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && amount != nil
@@ -372,15 +372,15 @@ struct IncomeEntryEditView: View {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         if let entry {
             entry.name = trimmed
-            entry.amount = amount
+            entry.money = amount
             if isExtra { entry.date = date }
             if fromNowOn, let source = linkedSource {
                 source.name = trimmed
-                source.amount = amount
+                source.money = amount
                 for later in laterPeriods {
                     for copy in later.incomes ?? [] where copy.sourceKey == source.key {
                         copy.name = trimmed
-                        copy.amount = amount
+                        copy.money = amount
                     }
                 }
             }
@@ -431,7 +431,7 @@ struct PeriodFixedCostEditView: View {
         case .edit(let cost):
             self.cost = cost
             _name = State(initialValue: cost.name)
-            _amountText = State(initialValue: cost.amount.editableAmountOrEmpty)
+            _amountText = State(initialValue: cost.money.editableAmountOrEmpty)
             _isSavings = State(initialValue: cost.isSavings)
             _category = State(initialValue: cost.category)
         case .add:
@@ -463,7 +463,7 @@ struct PeriodFixedCostEditView: View {
         periods.filter { $0.startDate > period.startDate }
     }
 
-    private var amount: Double? { amountText.parsedAmount }
+    private var amount: Decimal? { amountText.parsedAmount }
 
     private var canSave: Bool {
         !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && amount != nil
@@ -528,7 +528,7 @@ struct PeriodFixedCostEditView: View {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         if let cost {
             cost.name = trimmed
-            cost.amount = amount
+            cost.money = amount
             cost.isSavings = isSavings
             cost.category = category
             if fromNowOn, let template = linkedTemplate {
@@ -536,7 +536,7 @@ struct PeriodFixedCostEditView: View {
                 template.isSavings = isSavings
                 template.category = category
                 if amountCarriesOn {
-                    template.amount = amount
+                    template.money = amount
                 }
                 for later in laterPeriods {
                     for copy in later.fixedCosts ?? [] where copy.templateKey == template.key {
@@ -544,7 +544,7 @@ struct PeriodFixedCostEditView: View {
                         copy.isSavings = isSavings
                         copy.category = category
                         if amountCarriesOn {
-                            copy.amount = amount
+                            copy.money = amount
                         }
                     }
                 }
@@ -593,7 +593,7 @@ struct CheckInView: View {
     @State private var costTarget: FixedCostEditTarget?
 
     /// Left over from earlier periods; added to this period automatically.
-    private var previousLeftover: Double {
+    private var previousLeftover: Decimal {
         PeriodManager.carriedOver(into: period, expenses: expenses)
     }
 
@@ -616,7 +616,7 @@ struct CheckInView: View {
 
                 PeriodIncomeSections(period: period, showsExtra: false) { incomeTarget = $0 }
 
-                if abs(previousLeftover) >= 0.01 {
+                if previousLeftover != 0 {
                     Section {
                         AmountRow(title: "From last period", amount: previousLeftover,
                                   color: previousLeftover < 0 ? Color.red : Color.primary)
@@ -682,7 +682,7 @@ struct CheckInView: View {
                                    sortOrder: order, templateKey: "", detail: "Left over from last period")
         context.insert(cost)
         cost.period = period
-        goal.savedAmount += amount
+        goal.saved += amount
         context.saveOrReport()
         movedToGoalName = goal.name
     }

@@ -30,16 +30,16 @@ enum BankSync {
     /// (in case the bank gives the same payment a different ID later), so it isn't imported again.
     static func dismiss(_ expense: Expense) {
         guard expense.source == "bank" else { return }
-        var values = [fingerprint(date: expense.date, amount: expense.amount, name: expense.note)]
+        var values = [fingerprint(date: expense.date, amount: expense.money, name: expense.note)]
         if !expense.externalID.isEmpty {
             values.append(expense.externalID)
         }
         remember(values)
     }
 
-    static func fingerprint(date: Date, amount: Double, name: String) -> String {
+    static func fingerprint(date: Date, amount: Decimal, name: String) -> String {
         let day = Calendar.current.dateComponents([.year, .month, .day], from: date)
-        let cents = Int((amount * 100).rounded())
+        let cents = NSDecimalNumber(decimal: (amount * 100).rounded(scale: 0)).intValue
         return "fp|\(day.year ?? 0)-\(day.month ?? 0)-\(day.day ?? 0)|\(cents)|" + MerchantKey.make(name)
     }
 
@@ -213,10 +213,10 @@ enum FixedCostMatcher {
         for template in templates {
             let ownKeys = Set(template.bankKeyList + [MerchantKey.make(template.name)])
             guard ownKeys.isDisjoint(with: suggestionKeys) else { continue }
-            let tolerance = max(0.5, template.amount * 0.02)
+            let tolerance = max(Decimal(string: "0.5")!, template.money * 2 / 100)
             let candidates = suggestions.filter {
                 !takenKeys.contains($0.merchantKey)
-                    && $0.frequency == template.frequency && abs($0.amount - template.amount) <= tolerance
+                    && $0.frequency == template.frequency && abs($0.amount - template.money) <= tolerance
             }
             if candidates.count == 1, let match = candidates.first {
                 template.addBankKey(match.merchantKey)
@@ -277,8 +277,8 @@ enum FixedCostMatcher {
             let costs = (period.fixedCosts ?? []).filter { matchingKeys.contains($0.templateKey) }
             guard !costs.contains(where: { $0.bankPaymentIDList.contains(transaction.id) }) else { continue }
             let best = costs.min { first, second in
-                abs(first.amount - first.paidAmount - transaction.amount)
-                    < abs(second.amount - second.paidAmount - transaction.amount)
+                abs(first.money - first.paidMoney - transaction.amount)
+                    < abs(second.money - second.paidMoney - transaction.amount)
             }
             guard let best else { continue }
             best.recordPayment(id: transaction.id, amount: transaction.amount)
@@ -325,16 +325,16 @@ enum FixedCostMatcher {
 enum PlannedMatcher {
     private static let day: TimeInterval = 86_400
 
-    static func matches(_ planned: PlannedPayment, merchantKey: String, amount: Double, date: Date) -> Bool {
+    static func matches(_ planned: PlannedPayment, merchantKey: String, amount: Decimal, date: Date) -> Bool {
         let days = abs(date.timeIntervalSince(planned.date)) / day
         let keys = [planned.payeeKey, MerchantKey.make(planned.name)].filter { !$0.isEmpty }
         // Same payee, roughly the same amount, around the planned date.
-        if keys.contains(merchantKey), days <= 10, abs(amount - planned.amount) <= max(1, planned.amount * 0.25) {
+        if keys.contains(merchantKey), days <= 10, abs(amount - planned.money) <= max(1, planned.money / 4) {
             return true
         }
         // Any payee, but exactly the planned amount within a few days.
         // Only for larger amounts: small round amounts (like € 20) are too common.
-        return planned.amount >= 100 && days <= 4 && abs(amount - planned.amount) < 0.01
+        return planned.money >= 100 && days <= 4 && amount == planned.money
     }
 
     /// Links an imported bank expense to a planned payment by hand: the payment counts as paid,
@@ -344,7 +344,7 @@ enum PlannedMatcher {
             payment.payeeKey = MerchantKey.make(expense.note)
             payment.payeeName = expense.note
         }
-        markPaid(payment, amount: expense.amount, date: expense.date, externalID: expense.externalID)
+        markPaid(payment, amount: expense.money, date: expense.date, externalID: expense.externalID)
         BankSync.dismiss(externalID: expense.externalID)
         context.delete(expense)
         context.saveOrReport()
@@ -393,9 +393,9 @@ enum PlannedMatcher {
             let key = MerchantKey.make(expense.note)
             if let payment = planned.first(where: {
                 $0.externalID.isEmpty
-                    && matches($0, merchantKey: key, amount: expense.amount, date: expense.date)
+                    && matches($0, merchantKey: key, amount: expense.money, date: expense.date)
             }) {
-                markPaid(payment, amount: expense.amount, date: expense.date, externalID: expense.externalID)
+                markPaid(payment, amount: expense.money, date: expense.date, externalID: expense.externalID)
                 BankSync.dismiss(externalID: expense.externalID)
                 context.delete(expense)
                 changed = true
@@ -406,11 +406,11 @@ enum PlannedMatcher {
         }
     }
 
-    private static func markPaid(_ payment: PlannedPayment, amount: Double, date: Date, externalID: String) {
+    private static func markPaid(_ payment: PlannedPayment, amount: Decimal, date: Date, externalID: String) {
         payment.isPaid = true
         payment.paidDate = date
         payment.externalID = externalID
-        payment.amount = amount
+        payment.money = amount
     }
 }
 
@@ -419,7 +419,7 @@ enum PlannedMatcher {
 struct FixedCostChange: Identifiable {
     let id: String
     let template: FixedCostTemplate
-    let newAmount: Double
+    let newAmount: Decimal
 }
 
 @MainActor
@@ -441,11 +441,11 @@ enum FixedCostMonitor {
                 $0.merchantKey == key || linked.contains($0.merchantKey)
                     || $0.name.localizedCaseInsensitiveCompare(template.name) == .orderedSame
             }
-            guard let closest = candidates.min(by: { abs($0.amount - template.amount) < abs($1.amount - template.amount) })
+            guard let closest = candidates.min(by: { abs($0.amount - template.money) < abs($1.amount - template.money) })
             else { continue }
             matchedSuggestions.insert(closest.id)
-            let difference = abs(closest.amount - template.amount)
-            if difference > max(2, template.amount * 0.05) && difference < template.amount * 0.6 {
+            let difference = abs(closest.amount - template.money)
+            if difference > max(2, template.money * 5 / 100) && difference < template.money * 6 / 10 {
                 changes.append(FixedCostChange(id: template.key, template: template, newAmount: closest.amount))
             }
         }
@@ -461,12 +461,12 @@ enum FixedCostMonitor {
     }
 
     /// Cost per year of a default fixed cost.
-    static func yearlyAmount(_ template: FixedCostTemplate) -> Double {
+    static func yearlyAmount(_ template: FixedCostTemplate) -> Decimal {
         switch template.frequency {
-        case .weekly: return template.amount * 52
-        case .monthly: return template.amount * 12
-        case .quarterly: return template.amount * 4
-        case .yearly: return template.amount
+        case .weekly: return template.money * 52
+        case .monthly: return template.money * 12
+        case .quarterly: return template.money * 4
+        case .yearly: return template.money
         }
     }
 }
@@ -533,7 +533,7 @@ enum Notifications {
             let content = UNMutableNotificationContent()
             content.title = "Your week in Budget"
             content.body = left > 0
-                ? "\(left.asCurrency) left for \(days) days, about \((left / Double(max(days, 1))).asCurrency) a day."
+                ? "\(left.asCurrency) left for \(days) days, about \((left / Decimal(max(days, 1))).asCurrency) a day."
                 : "You're \((-left).asCurrency) over for this period."
             content.sound = .default
             let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
@@ -559,7 +559,7 @@ enum Notifications {
             guard let fireDate = calendar.date(from: components), fireDate > .now else { continue }
             let content = UNMutableNotificationContent()
             content.title = "Tomorrow: " + payment.name
-            content.body = "You planned to pay " + payment.amount.asCurrency + ". It's already deducted from what you have left."
+            content.body = "You planned to pay " + payment.money.asCurrency + ". It's already deducted from what you have left."
             content.sound = .default
             let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
             center.add(UNNotificationRequest(identifier: "planned-" + payment.key, content: content, trigger: trigger))
@@ -583,7 +583,7 @@ enum Notifications {
                                                        periods: periods, expenses: expenses)
             guard budget > 0 else { continue }
             let spent = PeriodManager.spent(in: current, category: category, expenses: expenses)
-            let ratio = spent / budget
+            let ratio = spent.fraction(of: budget)
             let level = ratio >= 1 ? 100 : (ratio >= 0.8 ? 80 : 0)
             guard level > 0 else { continue }
             let key = "\(periodKey)|\(category.name)|\(level)"
@@ -606,14 +606,14 @@ enum Notifications {
 @MainActor
 enum Insights {
     /// Where you'll end up if you keep spending at the current pace. Nil early in the period.
-    static func forecast(period: BudgetPeriod, spent: Double, carried: Double = 0) -> (spent: Double, left: Double)? {
+    static func forecast(period: BudgetPeriod, spent: Decimal, carried: Decimal = 0) -> (spent: Decimal, left: Decimal)? {
         guard period.isCurrent else { return nil }
         let calendar = Calendar.current
         let totalDays = calendar.dateComponents([.day], from: period.startDate, to: period.endDate).day ?? 0
         let elapsed = (calendar.dateComponents([.day], from: period.startDate,
                                                 to: calendar.startOfDay(for: .now)).day ?? 0) + 1
         guard elapsed >= 3, totalDays > elapsed else { return nil }
-        let projected = spent / Double(elapsed) * Double(totalDays)
+        let projected = (spent / Decimal(elapsed) * Decimal(totalDays)).roundedToCents
         return (projected, carried + period.availableToSpend - projected)
     }
 
@@ -633,14 +633,14 @@ enum Insights {
         let previous = Array(periods.filter { $0.startDate < current.startDate }.suffix(6))
         guard previous.count >= 2 else { return [] }
 
-        var results: [(difference: Double, text: String)] = []
+        var results: [(difference: Decimal, text: String)] = []
         for category in categories {
             let history = previous.map { PeriodManager.spent(in: $0, category: category, expenses: expenses) }
-            let average = history.reduce(0, +) / Double(history.count)
+            let average = (history.reduce(0, +) / Decimal(history.count)).roundedToCents
             guard average >= 20 else { continue }
             let spentNow = PeriodManager.spent(in: current, category: category, expenses: expenses)
-            let expected = current.isCurrent ? spentNow / max(fraction, 0.01) : spentNow
-            let change = (expected - average) / average
+            let expected = current.isCurrent ? (spentNow / Decimal(max(fraction, 0.01))).roundedToCents : spentNow
+            let change = (expected - average).fraction(of: average)
             guard abs(change) >= 0.3, abs(expected - average) >= 20 else { continue }
             let percent = Int((abs(change) * 100).rounded())
             let prefix = current.isCurrent ? "on track for" : "spent"
@@ -657,24 +657,24 @@ enum Insights {
 
 enum GoalMath {
     /// Saved so far: money added by hand plus the linked savings fixed cost in every period since the goal started.
-    static func progress(of goal: SavingsGoal, periods: [BudgetPeriod]) -> Double {
-        guard !goal.linkedSavingsKey.isEmpty else { return goal.savedAmount }
+    static func progress(of goal: SavingsGoal, periods: [BudgetPeriod]) -> Decimal {
+        guard !goal.linkedSavingsKey.isEmpty else { return goal.saved }
         let goalStart = periods.last(where: { $0.startDate <= goal.createdAt })?.startDate ?? goal.createdAt
-        var linked = 0.0
+        var linked: Decimal = 0
         for period in periods where period.startDate >= goalStart && period.startDate <= .now {
             for cost in period.fixedCosts ?? [] where cost.templateKey == goal.linkedSavingsKey {
-                linked += cost.amount
+                linked += cost.money
             }
         }
-        return goal.savedAmount + linked
+        return goal.saved + linked
     }
 
     /// How much to put aside per period to reach the goal by its deadline.
-    static func neededPerPeriod(for goal: SavingsGoal, progress: Double) -> Double? {
+    static func neededPerPeriod(for goal: SavingsGoal, progress: Decimal) -> Decimal? {
         guard let deadline = goal.deadline, deadline > .now else { return nil }
-        let remaining = goal.targetAmount - progress
+        let remaining = goal.target - progress
         guard remaining > 0 else { return 0 }
         let months = Calendar.current.dateComponents([.month], from: .now, to: deadline).month ?? 0
-        return remaining / Double(max(months, 1))
+        return (remaining / Decimal(max(months, 1))).roundedToCents
     }
 }

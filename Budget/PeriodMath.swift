@@ -140,47 +140,47 @@ struct PaydayRule: Equatable {
 
 /// A fixed cost definition, independent of storage.
 struct FixedCostSpec {
-    var amount: Double
+    var amount: Decimal
     var frequency: CostFrequency
     var mode: ChargeMode
     var anchorDate: Date
 
     /// Amount charged in the period [start, end), plus a short explanation.
-    func charge(start: Date, end: Date, calendar: Calendar = .current) -> (amount: Double, detail: String) {
+    func charge(start: Date, end: Date, calendar: Calendar = .current) -> (amount: Decimal, detail: String) {
         switch frequency {
         case .monthly:
             return (amount, "Monthly")
 
         case .weekly:
             if mode == .spread {
-                return (Self.round(amount * 52 / 12), "Weekly, averaged per month")
+                return ((amount * 52 / 12).roundedToCents, "Weekly, averaged per month")
             }
             let count = weeklyOccurrences(start: start, end: end, calendar: calendar)
-            return (Self.round(amount * Double(count)), "\(count) × \(amount.asCurrency) weekly")
+            return ((amount * Decimal(count)).roundedToCents, "\(count) × \(amount.asCurrency) weekly")
 
         case .quarterly:
             if mode == .spread {
-                return (Self.round(amount / 3), "Quarterly, spread")
+                return ((amount / 3).roundedToCents, "Quarterly, spread")
             }
             let count = monthlyOccurrences(every: 3, start: start, end: end, calendar: calendar)
-            return (Self.round(amount * Double(count)), "Quarterly, due this period")
+            return ((amount * Decimal(count)).roundedToCents, "Quarterly, due this period")
 
         case .yearly:
             if mode == .spread {
-                return (Self.round(amount / 12), "Yearly, spread")
+                return ((amount / 12).roundedToCents, "Yearly, spread")
             }
             let count = monthlyOccurrences(every: 12, start: start, end: end, calendar: calendar)
-            return (Self.round(amount * Double(count)), "Yearly, due this period")
+            return ((amount * Decimal(count)).roundedToCents, "Yearly, due this period")
         }
     }
 
     /// Rough per-period amount, used for estimates in the setup wizard.
-    var averagePerPeriod: Double {
+    var averagePerPeriod: Decimal {
         switch frequency {
-        case .weekly: return Self.round(amount * 52 / 12)
+        case .weekly: return (amount * 52 / 12).roundedToCents
         case .monthly: return amount
-        case .quarterly: return Self.round(amount / 3)
-        case .yearly: return Self.round(amount / 12)
+        case .quarterly: return (amount / 3).roundedToCents
+        case .yearly: return (amount / 12).roundedToCents
         }
     }
 
@@ -208,9 +208,5 @@ struct FixedCostSpec {
             }
         }
         return count
-    }
-
-    static func round(_ value: Double) -> Double {
-        (value * 100).rounded() / 100
     }
 }

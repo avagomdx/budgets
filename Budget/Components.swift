@@ -116,8 +116,8 @@ struct PeriodSwitcher: View {
 
 /// Progress bar for spent vs. budget.
 struct BudgetBar: View {
-    let spent: Double
-    let budget: Double
+    let spent: Decimal
+    let budget: Decimal
     let color: Color
 
     private var isOver: Bool { spent > budget }
@@ -125,7 +125,7 @@ struct BudgetBar: View {
     var body: some View {
         if budget > 0 {
             VStack(alignment: .leading, spacing: 4) {
-                ProgressView(value: min(max(spent, 0), budget), total: budget)
+                ProgressView(value: min(max(spent, 0), budget).double, total: budget.double)
                     .tint(isOver ? .red : color)
                 HStack {
                     if isOver {
@@ -150,7 +150,7 @@ struct BudgetBar: View {
 struct AmountRow: View {
     let title: String
     var subtitle: String? = nil
-    let amount: Double
+    let amount: Decimal
     var sign: String = ""
     var color: Color = .primary
 
@@ -222,7 +222,7 @@ struct ExpenseRow: View {
                     .frame(width: 8, height: 8)
                     .accessibilityLabel("To check")
             }
-            Text(expense.amount.asCurrency)
+            Text(expense.money.asCurrency)
                 .monospacedDigit()
                 .fontWeight(.medium)
         }

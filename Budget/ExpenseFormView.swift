@@ -25,7 +25,7 @@ struct ExpenseFormView: View {
 
     init(expense: Expense? = nil) {
         self.expense = expense
-        _amountText = State(initialValue: expense?.amount.editableAmount ?? "")
+        _amountText = State(initialValue: expense?.money.editableAmount ?? "")
         _date = State(initialValue: expense?.date ?? .now)
         _note = State(initialValue: expense?.note ?? "")
         _selectedCategory = State(initialValue: expense?.category)
@@ -37,7 +37,7 @@ struct ExpenseFormView: View {
     private var isFromBank: Bool { expense?.source == "bank" }
 
     private var isEditing: Bool { expense != nil }
-    private var amount: Double? { amountText.parsedAmount }
+    private var amount: Decimal? { amountText.parsedAmount }
     private var canSave: Bool { amount != nil && selectedCategory != nil }
 
     var body: some View {
@@ -270,7 +270,7 @@ struct ExpenseFormView: View {
         let trimmedNote = note.trimmingCharacters(in: .whitespacesAndNewlines)
 
         if let expense {
-            expense.amount = amount
+            expense.money = amount
             expense.date = date
             expense.note = trimmedNote
             expense.category = selectedCategory

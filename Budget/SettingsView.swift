@@ -313,13 +313,13 @@ struct DefaultsView: View {
                 NavigationLink {
                     IncomeSourcesView()
                 } label: {
-                    LabeledContent("Income", value: incomeSources.reduce(0) { $0 + $1.amount }.asCurrency)
+                    LabeledContent("Income", value: incomeSources.reduce(Decimal(0)) { $0 + $1.money }.asCurrency)
                 }
                 NavigationLink {
                     FixedCostTemplatesView()
                 } label: {
                     LabeledContent("Fixed costs & savings",
-                                   value: "≈ " + templates.reduce(0) { $0 + $1.spec.averagePerPeriod }.asCurrency)
+                                   value: "≈ " + templates.reduce(Decimal(0)) { $0 + $1.spec.averagePerPeriod }.asCurrency)
                 }
                 NavigationLink {
                     CategoriesSettingsView()
@@ -458,7 +458,7 @@ struct IncomeSourcesView: View {
                     Button {
                         editing = source
                     } label: {
-                        AmountRow(title: source.name, amount: source.amount)
+                        AmountRow(title: source.name, amount: source.money)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -502,10 +502,10 @@ struct IncomeSourceEditView: View {
     init(source: IncomeSource?) {
         self.source = source
         _name = State(initialValue: source?.name ?? "")
-        _amountText = State(initialValue: source?.amount.editableAmountOrEmpty ?? "")
+        _amountText = State(initialValue: source?.money.editableAmountOrEmpty ?? "")
     }
 
-    private var amount: Double? { amountText.parsedNonNegativeAmount }
+    private var amount: Decimal? { amountText.parsedNonNegativeAmount }
 
     private var canSave: Bool {
         !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && amount != nil
@@ -541,7 +541,7 @@ struct IncomeSourceEditView: View {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         if let source {
             source.name = trimmed
-            source.amount = amount
+            source.money = amount
         } else {
             let order = (sources.map(\.sortOrder).max() ?? -1) + 1
             context.insert(IncomeSource(name: trimmed, amount: amount, sortOrder: order))
@@ -661,7 +661,7 @@ struct FixedCostTemplatesView: View {
         } label: {
             AmountRow(title: template.name,
                       subtitle: subtitle(for: template),
-                      amount: template.amount)
+                      amount: template.money)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -694,7 +694,7 @@ struct FixedCostTemplateEditView: View {
     init(template: FixedCostTemplate?) {
         self.template = template
         _name = State(initialValue: template?.name ?? "")
-        _amountText = State(initialValue: template?.amount.editableAmountOrEmpty ?? "")
+        _amountText = State(initialValue: template?.money.editableAmountOrEmpty ?? "")
         _frequency = State(initialValue: template?.frequency ?? .monthly)
         _mode = State(initialValue: template?.mode ?? .whenDue)
         _anchorDate = State(initialValue: template?.anchorDate ?? .now)
@@ -702,7 +702,7 @@ struct FixedCostTemplateEditView: View {
         _category = State(initialValue: template?.category)
     }
 
-    private var amount: Double? { amountText.parsedAmount }
+    private var amount: Decimal? { amountText.parsedAmount }
 
     private var canSave: Bool {
         !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && amount != nil
@@ -742,7 +742,7 @@ struct FixedCostTemplateEditView: View {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         if let template {
             template.rename(to: trimmed)
-            template.amount = amount
+            template.money = amount
             template.frequency = frequency
             template.mode = mode
             template.anchorDate = anchorDate

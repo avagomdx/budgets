@@ -10,8 +10,8 @@ enum CashWallet {
     static let countedKey = "cashOnHand"
     static let countedAtKey = "cashOnHandUpdated"
 
-    static var counted: Double {
-        UserDefaults.standard.double(forKey: countedKey)
+    static var counted: Decimal {
+        Decimal(money: UserDefaults.standard.double(forKey: countedKey))
     }
 
     static var countedAt: Date? {
@@ -19,13 +19,13 @@ enum CashWallet {
         return value > 0 ? Date(timeIntervalSince1970: value) : nil
     }
 
-    static func setCounted(_ amount: Double, at date: Date = .now) {
-        UserDefaults.standard.set(amount, forKey: countedKey)
+    static func setCounted(_ amount: Decimal, at date: Date = .now) {
+        UserDefaults.standard.set(amount.double, forKey: countedKey)
         UserDefaults.standard.set(date.timeIntervalSince1970, forKey: countedAtKey)
     }
 
-    static func restore(counted: Double, countedAt: Date?) {
-        UserDefaults.standard.set(counted, forKey: countedKey)
+    static func restore(counted: Decimal, countedAt: Date?) {
+        UserDefaults.standard.set(counted.double, forKey: countedKey)
         UserDefaults.standard.set(countedAt?.timeIntervalSince1970 ?? 0, forKey: countedAtKey)
     }
 
@@ -54,10 +54,10 @@ enum CashWallet {
         }
     }
 
-    static func balance(expenses: [Expense], withdrawals: [CashWithdrawal]) -> Double {
+    static func balance(expenses: [Expense], withdrawals: [CashWithdrawal]) -> Decimal {
         counted
-            - cashExpensesSinceCount(expenses).reduce(0) { $0 + $1.amount }
-            + withdrawalsSinceCount(withdrawals).reduce(0) { $0 + $1.amount }
+            - cashExpensesSinceCount(expenses).reduce(0) { $0 + $1.money }
+            + withdrawalsSinceCount(withdrawals).reduce(0) { $0 + $1.money }
     }
 
     // MARK: ATM withdrawals from the bank
@@ -96,7 +96,7 @@ enum CashWallet {
 
     /// Turns an imported bank expense into a cash withdrawal (it moved to your cash, it wasn't spent).
     static func convertToWithdrawal(_ expense: Expense, context: ModelContext) {
-        context.insert(CashWithdrawal(externalID: expense.externalID, amount: expense.amount,
+        context.insert(CashWithdrawal(externalID: expense.externalID, amount: expense.money,
                                       date: expense.date, accountName: ""))
         BankSync.dismiss(externalID: expense.externalID)
         context.delete(expense)
@@ -120,19 +120,19 @@ struct CashWalletView: View {
         let id: String
         let title: String
         let date: Date
-        let amount: Double
+        let amount: Decimal
     }
 
     private var movements: [Movement] {
         let spent = CashWallet.cashExpensesSinceCount(expenses).map { expense in
             Movement(id: "e-\(expense.persistentModelID.hashValue)",
                      title: expense.note.isEmpty ? (expense.category?.name ?? "Cash expense") : expense.note,
-                     date: expense.date, amount: -expense.amount)
+                     date: expense.date, amount: -expense.money)
         }
         let added = CashWallet.withdrawalsSinceCount(withdrawals).map { withdrawal in
             Movement(id: "w-\(withdrawal.persistentModelID.hashValue)",
                      title: "Cash withdrawal",
-                     date: withdrawal.date, amount: withdrawal.amount)
+                     date: withdrawal.date, amount: withdrawal.money)
         }
         return (spent + added).sorted { $0.date > $1.date }
     }

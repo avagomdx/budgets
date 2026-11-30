@@ -286,7 +286,11 @@ struct SessionResponse: Decodable {
 
 struct BankTransaction: Decodable {
     struct Money: Decodable {
-        let amount: Double
+        /// Exact amount, read straight from the bank's text (e.g. "-12.50").
+        let amount: Decimal
+        /// The amount as a Double, as earlier versions read it. Only used in fallback transaction
+        /// IDs, which must stay exactly the same so known payments aren't imported twice.
+        let legacyAmount: Double
         let currency: String?
 
         enum CodingKeys: String, CodingKey {
@@ -297,9 +301,13 @@ struct BankTransaction: Decodable {
             let container = try decoder.container(keyedBy: CodingKeys.self)
             currency = try container.decodeIfPresent(String.self, forKey: .currency)
             if let text = try? container.decode(String.self, forKey: .amount) {
-                amount = Double(text) ?? 0
+                let trimmed = text.trimmingCharacters(in: .whitespaces)
+                legacyAmount = Double(trimmed) ?? 0
+                amount = Decimal(string: trimmed, locale: Locale(identifier: "en_US_POSIX"))
+                    .flatMap { $0.isNaN ? nil : $0.roundedToCents } ?? Decimal(money: legacyAmount)
             } else {
-                amount = (try? container.decode(Double.self, forKey: .amount)) ?? 0
+                legacyAmount = (try? container.decode(Double.self, forKey: .amount)) ?? 0
+                amount = Decimal(money: legacyAmount)
             }
         }
     }

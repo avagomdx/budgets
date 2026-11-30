@@ -554,7 +554,7 @@ struct FixedCostImportView: View {
             if template.name.localizedCaseInsensitiveCompare(suggestion.name) == .orderedSame { return true }
             if template.bankKeyList.contains(suggestion.merchantKey) { return true }
             guard MerchantKey.make(template.name) == suggestion.merchantKey else { return false }
-            return abs(template.amount - suggestion.amount) <= max(2, suggestion.amount * 0.25)
+            return abs(template.money - suggestion.amount) <= max(2, suggestion.amount / 4)
         }
     }
 
@@ -1197,12 +1197,12 @@ struct IncomeImportView: View {
         }
     }
 
-    private func alreadyExists(name: String, key: String, amount: Double) -> Bool {
+    private func alreadyExists(name: String, key: String, amount: Decimal) -> Bool {
         if isWizard { return false }
         return sources.contains { source in
             if source.name.localizedCaseInsensitiveCompare(name) == .orderedSame { return true }
             guard MerchantKey.make(source.name) == key else { return false }
-            return abs(source.amount - amount) <= max(2, amount * 0.25)
+            return abs(source.money - amount) <= max(2, amount / 4)
         }
     }
 
@@ -1231,7 +1231,7 @@ struct IncomeImportView: View {
         if addToCurrentPeriod, let current = periods.last(where: { $0.isCurrent }) {
             let entryOrder = ((current.incomes ?? []).map(\.sortOrder).max() ?? -1) + 1
             for (offset, source) in added.enumerated() {
-                let entry = IncomeEntry(name: source.name, amount: source.amount, isExtra: false,
+                let entry = IncomeEntry(name: source.name, amount: source.money, isExtra: false,
                                         date: current.startDate, sortOrder: entryOrder + offset, sourceKey: source.key)
                 context.insert(entry)
                 entry.period = current

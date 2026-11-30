@@ -250,12 +250,12 @@ struct PeriodBudgetsView: View {
 private struct PeriodBudgetRow: View {
     let period: BudgetPeriod
     let category: BudgetCategory
-    let spent: Double
+    let spent: Decimal
 
     @Environment(\.modelContext) private var context
     @State private var text: String
 
-    init(period: BudgetPeriod, category: BudgetCategory, spent: Double) {
+    init(period: BudgetPeriod, category: BudgetCategory, spent: Decimal) {
         self.period = period
         self.category = category
         self.spent = spent
@@ -280,7 +280,7 @@ private struct PeriodBudgetRow: View {
         }
         .onChange(of: text) { _, newValue in
             let trimmed = newValue.trimmingCharacters(in: .whitespaces)
-            let value: Double? = trimmed.isEmpty ? 0 : trimmed.amountValue
+            let value: Decimal? = trimmed.isEmpty ? 0 : trimmed.amountValue
             if let value {
                 PeriodManager.setBudget(value, for: category, in: period, context: context)
             }

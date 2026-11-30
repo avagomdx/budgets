@@ -12,10 +12,10 @@ enum Money {
     private static let excludedKey = "moneyExcludedAccounts"
 
     /// Last known balance per bank account (account ID → amount).
-    static var accountBalances: [String: Double] {
+    static var accountBalances: [String: Decimal] {
         guard let data = UserDefaults.standard.data(forKey: balancesKey),
               let decoded = try? JSONDecoder().decode([String: Double].self, from: data) else { return [:] }
-        return decoded
+        return decoded.mapValues { Decimal(money: $0) }
     }
 
     /// Accounts you don't want counted, like a savings account.
@@ -40,13 +40,13 @@ enum Money {
     }
 
     /// Amount you typed in yourself, used when no bank is connected.
-    static var manualBank: Double? {
-        UserDefaults.standard.object(forKey: manualKey) as? Double
+    static var manualBank: Decimal? {
+        (UserDefaults.standard.object(forKey: manualKey) as? Double).map { Decimal(money: $0) }
     }
 
-    static func setManualBank(_ amount: Double?) {
+    static func setManualBank(_ amount: Decimal?) {
         if let amount {
-            UserDefaults.standard.set(amount, forKey: manualKey)
+            UserDefaults.standard.set(amount.double, forKey: manualKey)
         } else {
             UserDefaults.standard.removeObject(forKey: manualKey)
         }
@@ -54,7 +54,7 @@ enum Money {
     }
 
     /// Bank money: the connected accounts you count, or the amount you typed in.
-    static func bankTotal(hasBank: Bool) -> Double? {
+    static func bankTotal(hasBank: Bool) -> Decimal? {
         if hasBank {
             let balances = accountBalances
             guard !balances.isEmpty else { return nil }
@@ -85,7 +85,7 @@ enum Money {
             }
         }
         guard found else { return false }
-        if let data = try? JSONEncoder().encode(balances) {
+        if let data = try? JSONEncoder().encode(balances.mapValues(\.double)) {
             UserDefaults.standard.set(data, forKey: balancesKey)
         }
         touch()
@@ -105,24 +105,24 @@ enum FixedCostStatus {
     /// How much of a fixed cost still has to go out in its period.
     /// Paid as far as the bank shows it, or ticked off by you; otherwise estimated from its usual date.
     static func stillToPay(_ cost: PeriodFixedCost, templates: [FixedCostTemplate], hasBank: Bool,
-                           now: Date = .now) -> Double {
+                           now: Date = .now) -> Decimal {
         if cost.markedPaid { return 0 }
-        if cost.paidAmount > 0 || cost.markedUnpaid { return max(0, cost.amount - cost.paidAmount) }
-        guard let period = cost.period else { return cost.amount }
-        if period.startDate > now { return cost.amount }
+        if cost.paidMoney > 0 || cost.markedUnpaid { return max(0, cost.money - cost.paidMoney) }
+        guard let period = cost.period else { return cost.money }
+        if period.startDate > now { return cost.money }
         if period.endDate <= now { return 0 }
-        guard let template = templates.first(where: { $0.key == cost.templateKey }) else { return cost.amount }
+        guard let template = templates.first(where: { $0.key == cost.templateKey }) else { return cost.money }
         // Recognised at the bank, but not paid yet.
-        if hasBank && !template.bankKeyList.isEmpty { return cost.amount }
+        if hasBank && !template.bankKeyList.isEmpty { return cost.money }
         // Set aside for later: that money has to stay.
-        if template.mode == .spread { return cost.amount }
+        if template.mode == .spread { return cost.money }
         if template.frequency == .weekly {
             let total = period.endDate.timeIntervalSince(period.startDate)
             let left = period.endDate.timeIntervalSince(now)
-            return total > 0 ? cost.amount * max(0, min(1, left / total)) : cost.amount
+            return total > 0 ? (cost.money * Decimal(max(0, min(1, left / total)))).roundedToCents : cost.money
         }
-        guard let due = dueDate(of: template, in: period) else { return cost.amount }
-        return due < Calendar.current.startOfDay(for: now) ? 0 : cost.amount
+        guard let due = dueDate(of: template, in: period) else { return cost.money }
+        return due < Calendar.current.startOfDay(for: now) ? 0 : cost.money
     }
 
     /// The day in the period with the same day of the month as the fixed cost's usual date.
@@ -142,7 +142,7 @@ enum FixedCostStatus {
     }
 
     static func isPaid(_ cost: PeriodFixedCost, templates: [FixedCostTemplate], hasBank: Bool) -> Bool {
-        stillToPay(cost, templates: templates, hasBank: hasBank) < 0.01
+        stillToPay(cost, templates: templates, hasBank: hasBank) <= 0
     }
 }
 
@@ -150,32 +150,32 @@ enum FixedCostStatus {
 
 /// Everything needed for "Can I make it?" for the current period and the next one.
 struct SurvivalNumbers {
-    let bank: Double?
-    let cash: Double
-    let fixedStillToPay: Double
-    let plannedStillToPay: Double
-    let incomeStillToCome: Double
+    let bank: Decimal?
+    let cash: Decimal
+    let fixedStillToPay: Decimal
+    let plannedStillToPay: Decimal
+    let incomeStillToCome: Decimal
     /// What's left of this period's budgets (per category: budget minus spent, at least 0).
-    let restOfBudgets: Double
+    let restOfBudgets: Decimal
 
     let next: BudgetPeriod?
-    let nextIncome: Double
-    let nextFixed: Double
-    let nextPlanned: Double
+    let nextIncome: Decimal
+    let nextFixed: Decimal
+    let nextPlanned: Decimal
     /// Spending in the next period if you use your budgets (or what you already spent, if more).
-    let nextBudgets: Double
+    let nextBudgets: Decimal
     /// Already spent in the next period (normally nothing).
-    let nextSpent: Double
+    let nextSpent: Decimal
 
-    var moneyNow: Double { (bank ?? 0) + cash }
+    var moneyNow: Decimal { (bank ?? 0) + cash }
 
-    var stillGoingOut: Double { fixedStillToPay + plannedStillToPay - incomeStillToCome }
+    var stillGoingOut: Decimal { fixedStillToPay + plannedStillToPay - incomeStillToCome }
 
-    func leftAtPayday(useBudgets: Bool) -> Double {
+    func leftAtPayday(useBudgets: Bool) -> Decimal {
         moneyNow - stillGoingOut - (useBudgets ? restOfBudgets : 0)
     }
 
-    func leftAtNextPayday(currentUsesBudgets: Bool, nextUsesBudgets: Bool) -> Double {
+    func leftAtNextPayday(currentUsesBudgets: Bool, nextUsesBudgets: Bool) -> Decimal {
         leftAtPayday(useBudgets: currentUsesBudgets) + nextIncome - nextFixed - nextPlanned
             - (nextUsesBudgets ? nextBudgets : nextSpent)
     }
@@ -190,12 +190,12 @@ struct SurvivalNumbers {
         }
         let plannedLeft = planned
             .filter { current.contains($0.date) && !$0.isPaid }
-            .reduce(0) { $0 + $1.amount }
+            .reduce(0) { $0 + $1.money }
         let incomeLater = (current.incomes ?? [])
             .filter { $0.isExtra && $0.date > now }
-            .reduce(0) { $0 + $1.amount }
+            .reduce(0) { $0 + $1.money }
 
-        var restOfBudgets = 0.0
+        var restOfBudgets: Decimal = 0
         for category in categories {
             let budget = current.budget(for: category)
             guard budget > 0 else { continue }
@@ -203,9 +203,9 @@ struct SurvivalNumbers {
             restOfBudgets += max(0, budget - spent)
         }
 
-        var nextBudgets = 0.0
-        var nextSpent = 0.0
-        var nextPlanned = 0.0
+        var nextBudgets: Decimal = 0
+        var nextSpent: Decimal = 0
+        var nextPlanned: Decimal = 0
         if let next {
             nextSpent = PeriodManager.spent(in: next, expenses: expenses)
             nextBudgets = nextSpent
@@ -215,7 +215,7 @@ struct SurvivalNumbers {
                 let spent = PeriodManager.spent(in: next, category: category, expenses: expenses)
                 nextBudgets += max(0, budget - spent)
             }
-            nextPlanned = planned.filter { next.contains($0.date) }.reduce(0) { $0 + $1.amount }
+            nextPlanned = planned.filter { next.contains($0.date) }.reduce(0) { $0 + $1.money }
         }
 
         return SurvivalNumbers(
@@ -361,7 +361,7 @@ struct SurvivalSections: View {
 
     // MARK: Parts
 
-    private func resultRow(title: String, amount: Double) -> some View {
+    private func resultRow(title: String, amount: Decimal) -> some View {
         HStack {
             Image(systemName: amount >= 0 ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                 .foregroundStyle(amount >= 0 ? Color.green : Color.red)
@@ -395,7 +395,7 @@ struct SurvivalSections: View {
             return "Your money now minus everything that still has to go out before payday."
         }
         return "Free to spend now: " + free.asCurrency + ", about "
-            + (free / Double(days)).asCurrency + " a day for \(days) days."
+            + (free / Decimal(days)).asCurrency + " a day for \(days) days."
     }
 }
 
@@ -519,7 +519,7 @@ struct MoneyNowView: View {
                 if CashWallet.countedAt != nil && current != 0 {
                     CashWallet.setCounted(0)
                 }
-            } else if let value = trimmed.amountValue, abs(value - current) >= 0.005 {
+            } else if let value = trimmed.amountValue, value != current {
                 CashWallet.setCounted(value)
             }
         }
@@ -591,7 +591,7 @@ struct StillToPayView: View {
 
     private func fixedRow(_ cost: PeriodFixedCost) -> some View {
         let left = FixedCostStatus.stillToPay(cost, templates: templates, hasBank: hasBank)
-        let paid = left < 0.01
+        let paid = left <= 0
         return HStack(spacing: 12) {
             Button {
                 if paid {
@@ -626,12 +626,12 @@ struct StillToPayView: View {
         }
     }
 
-    private func statusText(_ cost: PeriodFixedCost, left: Double) -> String {
+    private func statusText(_ cost: PeriodFixedCost, left: Decimal) -> String {
         if cost.markedPaid { return "Ticked off by you" }
-        if cost.markedUnpaid && cost.paidAmount == 0 { return "Not paid yet (set by you) · " + cost.amount.asCurrency }
-        if cost.paidAmount > 0 {
-            return left < 0.01 ? "Paid, seen at your bank" : "Partly paid: " + cost.paidAmount.asCurrency
+        if cost.markedUnpaid && cost.paidMoney == 0 { return "Not paid yet (set by you) · " + cost.money.asCurrency }
+        if cost.paidMoney > 0 {
+            return left <= 0 ? "Paid, seen at your bank" : "Partly paid: " + cost.paidMoney.asCurrency
         }
-        return left < 0.01 ? "Probably paid (its usual date has passed)" : "Not paid yet · " + cost.amount.asCurrency
+        return left <= 0 ? "Probably paid (its usual date has passed)" : "Not paid yet · " + cost.money.asCurrency
     }
 }

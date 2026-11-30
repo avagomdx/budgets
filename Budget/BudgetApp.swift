@@ -22,6 +22,11 @@ struct BudgetApp: App {
     /// (see `StoreSafety`).
     static let container: ModelContainer = StoreSafety.openContainer(schema: schema, configuration: configuration)
 
+    init() {
+        // Open the store right away, so StoreSafety.openError is known before any screen is shown.
+        _ = Self.container
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()
