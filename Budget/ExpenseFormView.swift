@@ -143,7 +143,7 @@ struct ExpenseFormView: View {
                 Text(AppFormat.currencySymbol)
                     .font(.system(size: 34, weight: .semibold, design: .rounded))
                     .foregroundStyle(.secondary)
-                TextField(0.0.editableAmount, text: $amountText)
+                TextField(Decimal(0).editableAmount, text: $amountText)
                     .keyboardType(.decimalPad)
                     .font(.system(size: 44, weight: .bold, design: .rounded))
                     .focused($amountFocused)
