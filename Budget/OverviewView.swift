@@ -20,6 +20,7 @@ struct OverviewView: View {
     @State private var confirmingRemovePlanned = false
     @State private var showingBankSetup = false
     @State private var showingMoneyCheck = false
+    @State private var updates = AppUpdates.shared
 
     private var hasBank: Bool {
         bankConnections.contains { $0.isValid }
@@ -30,6 +31,10 @@ struct OverviewView: View {
 
         NavigationStack {
             List {
+                if let update = updates.available {
+                    UpdateBanner(update: update)
+                }
+
                 Section {
                     PeriodSwitcher(periods: periods, selectedID: $selectedPeriodID, allowsPlanning: true)
                 }
@@ -59,6 +64,7 @@ struct OverviewView: View {
             }
             .refreshable {
                 await BankSync.syncIfNeeded(context: context, force: true)
+                await AppUpdates.shared.check(force: true)
             }
             .confirmationDialog("Start the next period today?", isPresented: $confirmingEarlyStart,
                                 titleVisibility: .visible) {

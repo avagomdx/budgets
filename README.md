@@ -104,6 +104,7 @@ The **Build & release** GitHub Actions workflow builds an unsigned `.ipa`, publi
 - Before a new version opens the data store for the first time, the store is copied to Application Support/StoreCopies (the last 3 are kept).
 - If the store can't be opened, the app shows what went wrong and lets you save the data files, instead of crashing. Nothing is deleted. Install the previous version in AltStore to get back in.
 - If saving a change fails, the app says so.
+- To tell you about new versions, the app reads `apps.json` from GitHub (at most once an hour), just like AltStore does.
 - When it syncs with your bank, the app tells the bank you're using it (so it may sync every time you open it). Banks want your public IP address for that, which the app gets from api.ipify.org. Nothing else is sent there.
 
 ## Project structure
