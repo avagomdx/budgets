@@ -10,6 +10,15 @@
       "bundleIdentifier": "com.anthony.budget",
       "versions": [
         {
+          "version": "1.8.2",
+          "buildVersion": "27",
+          "date": "2026-12-01T10:14:12Z",
+          "localizedDescription": "Home shows when a new version is available in AltStore",
+          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.8.2/Budget.ipa",
+          "size": 2048631,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.8.1",
           "buildVersion": "26",
           "date": "2026-12-01T10:01:25Z",
@@ -88,15 +97,6 @@
           "localizedDescription": "Removed bank payments stay removed",
           "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.6.1/Budget.ipa",
           "size": 1773206,
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.6.0",
-          "buildVersion": "16",
-          "date": "2026-11-30T11:13:49Z",
-          "localizedDescription": "Redesign: Home, Transactions, Plan, Settings",
-          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.6.0/Budget.ipa",
-          "size": 1772978,
           "minOSVersion": "17.0"
         }
       ],
