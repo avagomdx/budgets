@@ -10,6 +10,15 @@
       "bundleIdentifier": "com.anthony.budget",
       "versions": [
         {
+          "version": "1.8.0",
+          "buildVersion": "25",
+          "date": "2026-12-01T07:57:05Z",
+          "localizedDescription": "Pending bank payments show up right away",
+          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.8.0/Budget.ipa",
+          "size": 2015930,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.7.1",
           "buildVersion": "24",
           "date": "2026-12-01T07:21:17Z",
@@ -88,15 +97,6 @@
           "localizedDescription": "Plan the next period ahead",
           "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.5.1/Budget.ipa",
           "size": 1710908,
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.5.0",
-          "buildVersion": "13",
-          "date": "2026-11-30T09:25:50Z",
-          "localizedDescription": "Cash: bank or cash per expense, running cash balance, ATM withdrawals",
-          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.5.0/Budget.ipa",
-          "size": 1699178,
           "minOSVersion": "17.0"
         }
       ],
