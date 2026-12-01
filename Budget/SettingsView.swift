@@ -202,7 +202,6 @@ struct SettingsView: View {
         checkingUpdates = true
         updateResult = nil
         Task {
-            AppUpdates.shared.forgetLater()
             await AppUpdates.shared.check(force: true)
             if let available = AppUpdates.shared.available {
                 updateResult = "Version \(available.version) is available. See the top of Home."

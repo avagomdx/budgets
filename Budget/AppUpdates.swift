@@ -15,7 +15,9 @@ final class AppUpdates {
     /// If AltStore Classic doesn't open: the install page, which adds the source.
     static let fallbackURL = URL(string: "https://avagomdx.github.io/budgets/install.html")!
 
-    private static let dismissedKey = "updateDismissedVersion"
+    /// "Later" hides the banner until this moment (seconds since 1970).
+    private static let hiddenUntilKey = "updateHiddenUntil"
+    private static let laterDuration: TimeInterval = 86_400
     private static let checkEvery: TimeInterval = 3600
 
     struct Available: Equatable {
@@ -23,7 +25,7 @@ final class AppUpdates {
         let notes: String
     }
 
-    /// A newer version than the one installed, unless you tapped "Later" for it.
+    /// A newer version than the one installed, unless you tapped "Later" in the last 24 hours.
     private(set) var available: Available?
     /// Why the last check failed, if it did.
     private(set) var lastError: String?
@@ -33,7 +35,12 @@ final class AppUpdates {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
     }
 
+    /// `force` (pulling down on Home, "Check for updates") checks right away and shows the banner
+    /// again, also after "Later".
     func check(force: Bool = false) async {
+        if force {
+            forgetLater()
+        }
         if !force, let lastCheck, Date.now.timeIntervalSince(lastCheck) < Self.checkEvery { return }
         lastCheck = .now
         var request = URLRequest(url: Self.sourceURL)
@@ -46,24 +53,25 @@ final class AppUpdates {
             return
         }
         lastError = nil
-        let dismissed = UserDefaults.standard.string(forKey: Self.dismissedKey)
-        if Self.isNewer(latest.version, than: Self.installedVersion), latest.version != dismissed {
+        if Self.isNewer(latest.version, than: Self.installedVersion), !Self.isHidden {
             available = latest
         } else {
             available = nil
         }
     }
 
-    /// Shows a version you tapped "Later" for again (used by "Check for updates").
-    func forgetLater() {
-        UserDefaults.standard.removeObject(forKey: Self.dismissedKey)
+    private static var isHidden: Bool {
+        Date.now.timeIntervalSince1970 < UserDefaults.standard.double(forKey: hiddenUntilKey)
     }
 
-    /// Hides the banner until a version after this one comes out.
+    /// Undoes "Later".
+    func forgetLater() {
+        UserDefaults.standard.removeObject(forKey: Self.hiddenUntilKey)
+    }
+
+    /// Hides the banner for a day. Pulling down on Home shows it again.
     func later() {
-        if let available {
-            UserDefaults.standard.set(available.version, forKey: Self.dismissedKey)
-        }
+        UserDefaults.standard.set(Date.now.timeIntervalSince1970 + Self.laterDuration, forKey: Self.hiddenUntilKey)
         available = nil
     }
 
