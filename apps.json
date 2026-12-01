@@ -10,6 +10,15 @@
       "bundleIdentifier": "com.anthony.budget",
       "versions": [
         {
+          "version": "1.8.5",
+          "buildVersion": "30",
+          "date": "2026-12-01T11:24:47Z",
+          "localizedDescription": "Test release for the update check (no changes since 1.8.4)",
+          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.8.5/Budget.ipa",
+          "size": 2057835,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.8.4",
           "buildVersion": "29",
           "date": "2026-12-01T10:43:36Z",
@@ -88,15 +97,6 @@
           "localizedDescription": "Budgets per period, copied from the period before",
           "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.6.4/Budget.ipa",
           "size": 1826750,
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.6.3",
-          "buildVersion": "19",
-          "date": "2026-11-30T13:13:59Z",
-          "localizedDescription": "Can I make it: real money on Home, what still goes out, both paydays with spend nothing or use budgets",
-          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.6.3/Budget.ipa",
-          "size": 1802333,
           "minOSVersion": "17.0"
         }
       ],
