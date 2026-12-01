@@ -31,6 +31,14 @@ enum BankSync {
     static func dismiss(_ expense: Expense) {
         guard expense.source == "bank" else { return }
         var values = [fingerprint(date: expense.date, amount: expense.money, name: expense.note)]
+        if expense.isPending {
+            // The booked payment usually comes a few days later: don't add that one either.
+            for offset in 1...5 {
+                if let later = Calendar.current.date(byAdding: .day, value: offset, to: expense.date) {
+                    values.append(fingerprint(date: later, amount: expense.money, name: expense.note))
+                }
+            }
+        }
         if !expense.externalID.isEmpty {
             values.append(expense.externalID)
         }
@@ -79,7 +87,10 @@ enum BankSync {
         let fetchFrom = shouldLearn ? min(from, FixedCostMatcher.learningStart) : from
 
         do {
-            let fetched = try await BankLink.fetchTransactions(context: context, from: fetchFrom)
+            let all = try await BankLink.fetchTransactions(context: context, from: fetchFrom, includePending: true)
+            // Everything below works with booked payments; pending ones are handled at the end.
+            let fetched = (transactions: all.transactions.filter { !$0.isPending }, ownIBANs: all.ownIBANs)
+            let pending = all.transactions.filter(\.isPending)
             if shouldLearn {
                 FixedCostMatcher.learn(from: fetched, context: context)
             }
@@ -91,7 +102,14 @@ enum BankSync {
             let recent = fetched.transactions.filter {
                 $0.date >= startOfFrom && !plannedIDs.contains($0.id) && !withdrawalIDs.contains($0.id)
             }
-            let added = addForReview(recent, ownIBANs: fetched.ownIBANs, context: context)
+            // Pending expenses that are booked now take over their booked payment first,
+            // so it isn't added a second time below.
+            PendingPayments.reconcile(pending: pending, booked: recent,
+                                      allAccountsFetched: all.failedAccounts == 0, context: context)
+            var added = addForReview(recent, ownIBANs: fetched.ownIBANs, context: context)
+            let newPending = PendingPayments.newCandidates(pending: pending, booked: recent, context: context)
+            added += addForReview(newPending, ownIBANs: fetched.ownIBANs, context: context,
+                                  idPrefix: Expense.pendingPrefix)
             FixedCostMatcher.removeUncheckedFixedCosts(context: context)
             PlannedMatcher.absorbImportedExpenses(context: context)
             UserDefaults.standard.set(Date.now.timeIntervalSince1970, forKey: lastSyncKey)
@@ -105,7 +123,7 @@ enum BankSync {
     }
 
     private static func addForReview(_ transactions: [FetchedTransaction], ownIBANs: Set<String>,
-                                     context: ModelContext) -> Int {
+                                     context: ModelContext, idPrefix: String = "") -> Int {
         let expenses = (try? context.fetch(FetchDescriptor<Expense>())) ?? []
         let known = Set(expenses.map(\.externalID).filter { !$0.isEmpty })
             .union(UserDefaults.standard.stringArray(forKey: dismissedKey) ?? [])
@@ -122,13 +140,14 @@ enum BankSync {
 
         var added = 0
         for transaction in transactions where transaction.isDebit {
-            guard !known.contains(transaction.id),
+            guard !known.contains(idPrefix + transaction.id),
+                  !known.contains(transaction.id),
                   !known.contains(fingerprint(of: transaction)),
                   !ownIBANs.contains(transaction.counterpartyIBAN),
                   !fixedKeys.contains(transaction.merchantKey) else { continue }
             let expense = Expense(amount: transaction.amount, date: transaction.date,
                                   note: transaction.counterparty, category: nil)
-            expense.externalID = transaction.id
+            expense.externalID = idPrefix + transaction.id
             expense.source = "bank"
             expense.needsReview = true
             context.insert(expense)
@@ -381,7 +400,9 @@ enum PlannedMatcher {
     static func absorbImportedExpenses(context: ModelContext) {
         let planned = (try? context.fetch(FetchDescriptor<PlannedPayment>())) ?? []
         guard !planned.isEmpty else { return }
-        let bankExpenses = ((try? context.fetch(FetchDescriptor<Expense>())) ?? []).filter { $0.source == "bank" }
+        // Not pending ones: their booked payment is matched with the planned payment once it arrives.
+        let bankExpenses = ((try? context.fetch(FetchDescriptor<Expense>())) ?? [])
+            .filter { $0.source == "bank" && !$0.isPending }
         var changed = false
         for expense in bankExpenses {
             if planned.contains(where: { !$0.externalID.isEmpty && $0.externalID == expense.externalID }) {

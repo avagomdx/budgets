@@ -15,13 +15,32 @@ struct FetchedTransaction: Identifiable, Hashable {
     let counterpartyIBAN: String
     let accountName: String
     let currency: String
+    /// Not booked yet ("pending" at the bank, e.g. a card payment the shop hasn't settled).
+    /// Its ID and sometimes its amount and date change once it's booked.
+    let isPending: Bool
 
     var merchantKey: String { MerchantKey.make(counterparty) }
 
+    init(id: String, date: Date, amount: Decimal, isDebit: Bool, counterparty: String, details: String = "",
+         counterpartyIBAN: String = "", accountName: String = "", currency: String = "EUR", isPending: Bool = false) {
+        self.id = id
+        self.date = date
+        self.amount = amount
+        self.isDebit = isDebit
+        self.counterparty = counterparty
+        self.details = details
+        self.counterpartyIBAN = counterpartyIBAN
+        self.accountName = accountName
+        self.currency = currency
+        self.isPending = isPending
+    }
+
     init?(_ transaction: BankTransaction, account: BankAccountLink) {
-        if let status = transaction.status?.uppercased(), status == "PDNG" || status == "PEND" || status == "PENDING" {
-            return nil
-        }
+        let status = transaction.status?.uppercased() ?? ""
+        // Cancelled, rejected or only scheduled: no money moved (yet).
+        if ["CNCL", "RJCT", "SCHD"].contains(status) { return nil }
+        // Pending or reserved: shown right away, replaced once it's booked.
+        self.isPending = ["PDNG", "PEND", "PENDING", "HOLD"].contains(status)
         guard let money = transaction.transactionAmount else { return nil }
         let dateText = transaction.bookingDate ?? transaction.valueDate ?? transaction.transactionDate ?? ""
         guard let date = BankDates.parseDay(dateText) else { return nil }
@@ -387,8 +406,9 @@ enum BankLink {
     }
 
     /// Transactions from all active connections since `from`, plus the IBANs of your own accounts.
-    static func fetchTransactions(context: ModelContext, from: Date) async throws
-        -> (transactions: [FetchedTransaction], ownIBANs: Set<String>) {
+    /// Booked transactions since `from`; with `includePending`, also ones the bank hasn't booked yet.
+    static func fetchTransactions(context: ModelContext, from: Date, includePending: Bool = false) async throws
+        -> (transactions: [FetchedTransaction], ownIBANs: Set<String>, failedAccounts: Int) {
         let connections = ((try? context.fetch(FetchDescriptor<BankConnection>())) ?? []).filter(\.isValid)
         guard !connections.isEmpty else { throw BankError.noConnections }
 
@@ -403,18 +423,36 @@ enum BankLink {
             }
         }
 
+        // One account failing (e.g. a bank's rate limit) shouldn't stop the others.
+        var failed = 0
+        var succeeded = 0
+        var firstError: Error?
         for connection in connections {
+            var connectionOK = true
             for account in (connection.accounts ?? []) where account.isEnabled {
-                let raw = try await client.transactions(accountUID: account.uid, from: from)
-                result.append(contentsOf: raw.compactMap { FetchedTransaction($0, account: account) })
+                do {
+                    let raw = try await client.transactions(accountUID: account.uid, from: from)
+                    result.append(contentsOf: raw.compactMap { FetchedTransaction($0, account: account) }
+                        .filter { includePending || !$0.isPending })
+                    succeeded += 1
+                } catch {
+                    failed += 1
+                    connectionOK = false
+                    firstError = firstError ?? error
+                }
             }
-            connection.lastSyncedAt = .now
+            if connectionOK {
+                connection.lastSyncedAt = .now
+            }
         }
         context.saveOrReport()
+        if succeeded == 0, let firstError {
+            throw firstError
+        }
 
         // The same transaction can show up twice (e.g. on both sides of an own transfer); keep one per ID.
         var seen: Set<String> = []
         let unique = result.filter { seen.insert($0.id).inserted }
-        return (unique.sorted { $0.date > $1.date }, ownIBANs)
+        return (unique.sorted { $0.date > $1.date }, ownIBANs, failed)
     }
 }

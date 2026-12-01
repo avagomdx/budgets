@@ -934,10 +934,14 @@ struct TransactionImportView: View {
             // Look back further than the chosen date, to recognise recurring payments.
             let fetched = try await BankLink.fetchTransactions(context: context,
                                                                from: min(fromDate, FixedCostMatcher.learningStart))
-            FixedCostMatcher.learn(from: fetched, context: context)
+            FixedCostMatcher.learn(from: (fetched.transactions, fetched.ownIBANs), context: context)
             let plannedIDs = PlannedMatcher.match(fetched.transactions, context: context)
             let withdrawalIDs = CashWallet.recordWithdrawals(fetched.transactions, context: context)
             CashWallet.removeImportedWithdrawals(ids: withdrawalIDs, context: context)
+            // Pending expenses whose booked payment is here take it over, so it isn't offered again.
+            // Nothing is removed: this fetch has no pending payments to compare with.
+            PendingPayments.reconcile(pending: [], booked: fetched.transactions,
+                                      allAccountsFetched: false, context: context)
             let alreadyImported = Set(expenses.map(\.externalID).filter { !$0.isEmpty })
             let dismissed = BankSync.dismissedValues
 
