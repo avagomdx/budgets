@@ -10,6 +10,15 @@
       "bundleIdentifier": "com.anthony.budget",
       "versions": [
         {
+          "version": "1.8.3",
+          "buildVersion": "28",
+          "date": "2026-12-01T10:24:26Z",
+          "localizedDescription": "Settings: Check for updates",
+          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.8.3/Budget.ipa",
+          "size": 2053217,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.8.2",
           "buildVersion": "27",
           "date": "2026-12-01T10:14:12Z",
@@ -88,15 +97,6 @@
           "localizedDescription": "Automatic releases, ship.bat, planned period shows both leftovers",
           "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.6.2/Budget.ipa",
           "size": 1779559,
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.6.1",
-          "buildVersion": "17",
-          "date": "2026-11-30T11:28:41Z",
-          "localizedDescription": "Removed bank payments stay removed",
-          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.6.1/Budget.ipa",
-          "size": 1773206,
           "minOSVersion": "17.0"
         }
       ],
