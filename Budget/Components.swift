@@ -200,9 +200,17 @@ struct ExpenseRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(expense.note.isEmpty ? (expense.category?.name ?? "Expense") : expense.note)
                     .lineLimit(1)
-                Text(showDate ? expense.date.dayTitle : (expense.category?.name ?? "No category"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                HStack(spacing: 4) {
+                    if expense.isPending {
+                        Label("Pending", systemImage: "clock")
+                            .labelStyle(.titleAndIcon)
+                            .foregroundStyle(.orange)
+                        Text("·")
+                    }
+                    Text(showDate ? expense.date.dayTitle : (expense.category?.name ?? "No category"))
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
             }
             Spacer()
             if expense.isCash {
