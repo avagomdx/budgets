@@ -34,7 +34,9 @@ enum BankSync {
     static func dismiss(_ expense: Expense) {
         guard expense.source == "bank" else { return }
         var values = [fingerprint(date: expense.date, amount: expense.money, name: expense.note)]
-        if expense.isPending {
+        if let info = expense.pendingInfo {
+            // Also by its bank ID, so it isn't added again while it's still pending.
+            values.append(Expense.pendingPrefix + info.id)
             // The booked payment usually comes a few days later: don't add that one either.
             for offset in 1...5 {
                 if let later = Calendar.current.date(byAdding: .day, value: offset, to: expense.date) {
@@ -118,8 +120,7 @@ enum BankSync {
                                       allAccountsFetched: all.failedAccounts == 0, context: context)
             var added = addForReview(recent, ownIBANs: fetched.ownIBANs, context: context)
             let newPending = PendingPayments.newCandidates(pending: pending, booked: recent, context: context)
-            added += addForReview(newPending, ownIBANs: fetched.ownIBANs, context: context,
-                                  idPrefix: Expense.pendingPrefix)
+            added += addForReview(newPending, ownIBANs: fetched.ownIBANs, context: context, pending: true)
             FixedCostMatcher.removeUncheckedFixedCosts(context: context)
             PlannedMatcher.absorbImportedExpenses(context: context)
             UserDefaults.standard.set(Date.now.timeIntervalSince1970, forKey: lastSyncKey)
@@ -133,10 +134,11 @@ enum BankSync {
     }
 
     private static func addForReview(_ transactions: [FetchedTransaction], ownIBANs: Set<String>,
-                                     context: ModelContext, idPrefix: String = "") -> Int {
+                                     context: ModelContext, pending: Bool = false) -> Int {
         let expenses = (try? context.fetch(FetchDescriptor<Expense>())) ?? []
         let known = Set(expenses.map(\.externalID).filter { !$0.isEmpty })
             .union(UserDefaults.standard.stringArray(forKey: dismissedKey) ?? [])
+        let knownPendingIDs = Set(expenses.compactMap { $0.pendingInfo?.id })
         let fixedKeys = FixedCostMatcher.fixedKeys(context: context)
         let categories = (try? context.fetch(FetchDescriptor<BudgetCategory>(sortBy: [SortDescriptor(\.sortOrder)]))) ?? []
         let rules = (try? context.fetch(FetchDescriptor<CategoryRule>())) ?? []
@@ -150,14 +152,15 @@ enum BankSync {
 
         var added = 0
         for transaction in transactions where transaction.isDebit {
-            guard !known.contains(idPrefix + transaction.id),
+            guard !known.contains(Expense.pendingPrefix + transaction.id),
+                  !knownPendingIDs.contains(transaction.id),
                   !known.contains(transaction.id),
                   !known.contains(fingerprint(of: transaction)),
                   !ownIBANs.contains(transaction.counterpartyIBAN),
                   !fixedKeys.contains(transaction.merchantKey) else { continue }
             let expense = Expense(amount: transaction.amount, date: transaction.date,
                                   note: transaction.counterparty, category: nil)
-            expense.externalID = idPrefix + transaction.id
+            expense.externalID = pending ? Expense.pendingExternalID(for: transaction) : transaction.id
             expense.source = "bank"
             expense.needsReview = true
             context.insert(expense)
