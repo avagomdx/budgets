@@ -21,6 +21,8 @@ struct SettingsView: View {
     @State private var pickedBackupURL: URL?
     @State private var pendingRestore: BackupFile?
     @State private var errorMessage: String?
+    @State private var checkingUpdates = false
+    @State private var updateResult: String?
 
     private var rule: PaydayRule {
         PaydayRule(day: paydayDay,
@@ -178,6 +180,38 @@ struct SettingsView: View {
         Section {
             LabeledContent("Version", value: appVersion)
             LabeledContent("Expenses recorded", value: "\(expenses.count)")
+            Button {
+                checkForUpdates()
+            } label: {
+                HStack {
+                    Label("Check for updates", systemImage: "arrow.down.app")
+                    Spacer()
+                    if checkingUpdates { ProgressView() }
+                }
+            }
+            .disabled(checkingUpdates)
+            if let updateResult {
+                Text(updateResult)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func checkForUpdates() {
+        checkingUpdates = true
+        updateResult = nil
+        Task {
+            AppUpdates.shared.forgetLater()
+            await AppUpdates.shared.check(force: true)
+            if let available = AppUpdates.shared.available {
+                updateResult = "Version \(available.version) is available. See the top of Home."
+            } else if let error = AppUpdates.shared.lastError {
+                updateResult = error
+            } else {
+                updateResult = "You have the latest version."
+            }
+            checkingUpdates = false
         }
     }
 

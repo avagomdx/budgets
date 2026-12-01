@@ -25,6 +25,8 @@ final class AppUpdates {
 
     /// A newer version than the one installed, unless you tapped "Later" for it.
     private(set) var available: Available?
+    /// Why the last check failed, if it did.
+    private(set) var lastError: String?
     private var lastCheck: Date?
 
     static var installedVersion: String {
@@ -39,13 +41,22 @@ final class AppUpdates {
         request.timeoutInterval = 10
         guard let (data, response) = try? await URLSession.shared.data(for: request),
               (response as? HTTPURLResponse)?.statusCode == 200,
-              let latest = Self.latest(in: data) else { return }
+              let latest = Self.latest(in: data) else {
+            lastError = "Couldn't check for updates. Check your internet and try again."
+            return
+        }
+        lastError = nil
         let dismissed = UserDefaults.standard.string(forKey: Self.dismissedKey)
         if Self.isNewer(latest.version, than: Self.installedVersion), latest.version != dismissed {
             available = latest
         } else {
             available = nil
         }
+    }
+
+    /// Shows a version you tapped "Later" for again (used by "Check for updates").
+    func forgetLater() {
+        UserDefaults.standard.removeObject(forKey: Self.dismissedKey)
     }
 
     /// Hides the banner until a version after this one comes out.
