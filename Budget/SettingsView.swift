@@ -21,6 +21,7 @@ struct SettingsView: View {
     @State private var pickedBackupURL: URL?
     @State private var pendingRestore: BackupFile?
     @State private var errorMessage: String?
+    @Environment(\.openURL) private var openURL
     @State private var checkingUpdates = false
     @State private var updateResult: String?
 
@@ -190,11 +191,20 @@ struct SettingsView: View {
                 }
             }
             .disabled(checkingUpdates)
-            if let updateResult {
-                Text(updateResult)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+        }
+        .alert("Updates", isPresented: Binding(get: { updateResult != nil }, set: { if !$0 { updateResult = nil } })) {
+            if AppUpdates.shared.available != nil {
+                Button("Update in AltStore") {
+                    openURL(AppUpdates.altStoreURL) { opened in
+                        if !opened { openURL(AppUpdates.fallbackURL) }
+                    }
+                }
+                Button("Later", role: .cancel) {}
+            } else {
+                Button("OK", role: .cancel) {}
             }
+        } message: {
+            Text(updateResult ?? "")
         }
     }
 
@@ -204,11 +214,12 @@ struct SettingsView: View {
         Task {
             await AppUpdates.shared.check(force: true)
             if let available = AppUpdates.shared.available {
-                updateResult = "Version \(available.version) is available. See the top of Home."
+                updateResult = "Version \(available.version) is available. You have \(AppUpdates.installedVersion)."
+                    + (available.notes.isEmpty ? "" : "\n\n" + available.notes)
             } else if let error = AppUpdates.shared.lastError {
                 updateResult = error
             } else {
-                updateResult = "You have the latest version."
+                updateResult = "You have the latest version (\(AppUpdates.installedVersion))."
             }
             checkingUpdates = false
         }
