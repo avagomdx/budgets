@@ -15,6 +15,9 @@ enum BankSync {
         UserDefaults.standard.object(forKey: autoSyncKey) as? Bool ?? true
     }
 
+    /// One sync at a time (opening the app can ask twice).
+    private static var isSyncing = false
+
     static var lastSync: Date? {
         let value = UserDefaults.standard.double(forKey: lastSyncKey)
         return value > 0 ? Date(timeIntervalSince1970: value) : nil
@@ -67,13 +70,20 @@ enum BankSync {
     }
 
     /// Fetches new bank transactions and adds them as expenses to check.
-    /// Runs at most once an hour unless `force` is set. Returns how many were added.
+    /// Runs every time you open the app (at most once a minute), telling the banks you're using it.
+    /// If that can't be told, it's a background fetch: at most once an hour, because many banks
+    /// allow only about four of those a day. `force` skips the waiting. Returns how many were added.
     @discardableResult
     static func syncIfNeeded(context: ModelContext, force: Bool = false) async -> Int {
         guard force || isEnabled else { return 0 }
         let connections = ((try? context.fetch(FetchDescriptor<BankConnection>())) ?? []).filter(\.isValid)
         guard !connections.isEmpty, !BankSettings.appID.isEmpty, BankSettings.hasPrivateKey else { return 0 }
-        if !force, let last = lastSync, Date.now.timeIntervalSince(last) < 3600 { return 0 }
+        guard !isSyncing else { return 0 }
+        isSyncing = true
+        defer { isSyncing = false }
+        await BankPresence.prepare()
+        let wait: TimeInterval = BankPresence.isPresent ? 60 : 3600
+        if !force, let last = lastSync, Date.now.timeIntervalSince(last) < wait { return 0 }
 
         let periods = (try? context.fetch(FetchDescriptor<BudgetPeriod>(sortBy: [SortDescriptor(\.startDate)]))) ?? []
         let periodStart = periods.last(where: { $0.isCurrent })?.startDate

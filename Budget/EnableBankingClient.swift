@@ -357,12 +357,14 @@ struct EnableBankingClient {
 
     let appID: String
     let key: SecKey
+    /// "You're using the app" headers (see BankPresence). Empty for background fetches.
+    var psuHeaders: [String: String] = [:]
 
     static func fromSettings() throws -> EnableBankingClient {
         let appID = BankSettings.appID
         guard !appID.isEmpty else { throw BankError.missingAppID }
         let key = try PrivateKeyLoader.loadStoredKey()
-        return EnableBankingClient(appID: appID, key: key)
+        return EnableBankingClient(appID: appID, key: key, psuHeaders: BankPresence.headers)
     }
 
     private static var decoder: JSONDecoder {
@@ -379,6 +381,16 @@ struct EnableBankingClient {
 
     private func send<T: Decodable>(_ method: String, path: String, query: [URLQueryItem] = [],
                                     body: Data? = nil, as type: T.Type) async throws -> T {
+        do {
+            return try await send(method, path: path, query: query, body: body, as: type, headers: psuHeaders)
+        } catch BankError.http(_, let text) where !psuHeaders.isEmpty && text.contains("PSU_HEADER") {
+            // This bank wants other "you're using the app" headers: try once as a background fetch.
+            return try await send(method, path: path, query: query, body: body, as: type, headers: [:])
+        }
+    }
+
+    private func send<T: Decodable>(_ method: String, path: String, query: [URLQueryItem],
+                                    body: Data?, as type: T.Type, headers: [String: String]) async throws -> T {
         var components = URLComponents(url: Self.baseURL.appendingPathComponent(path), resolvingAgainstBaseURL: false)
         if !query.isEmpty {
             components?.queryItems = query
@@ -390,6 +402,9 @@ struct EnableBankingClient {
         let token = try JWT.make(appID: appID, key: key)
         request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
+        for (name, value) in headers {
+            request.setValue(value, forHTTPHeaderField: name)
+        }
         if let body {
             request.httpBody = body
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")

@@ -170,7 +170,7 @@ struct BankSettingsView: View {
             Section {
                 Toggle("Sync when opening the app", isOn: $autoSync)
             } footer: {
-                Text("New payments are added as expenses with a category, in a \"To check\" list. Transfers between your own accounts and fixed costs are skipped. You can also pull down on Expenses to sync.")
+                Text("Every time you open Budget, new payments are added as expenses with a category, in a \"To check\" list; payments your bank hasn't booked yet show as \"Pending\". Transfers between your own accounts and fixed costs are skipped. You can also pull down on Transactions to sync.")
             }
 
             Section {
