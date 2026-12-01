@@ -182,3 +182,14 @@ final class BankSetupCheckTests: XCTestCase {
         XCTAssertTrue(BankSetupCheck.explain(.missingAppID).contains("application ID"))
     }
 }
+
+final class BankPresenceTests: XCTestCase {
+    func testOnlyPlainIPAddressesAreAccepted() {
+        XCTAssertTrue(BankPresence.isIPAddress("84.241.12.7"))
+        XCTAssertTrue(BankPresence.isIPAddress("2a02:a46c:5e1f:1:20c4:3d3b:9b8a:1f5e"))
+        XCTAssertFalse(BankPresence.isIPAddress("256.1.1.1"))
+        XCTAssertFalse(BankPresence.isIPAddress("1.2.3"))
+        XCTAssertFalse(BankPresence.isIPAddress("<html>"))
+        XCTAssertFalse(BankPresence.isIPAddress(""))
+    }
+}
