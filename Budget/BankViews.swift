@@ -17,6 +17,7 @@ struct BankSetupSections: View {
     @State private var importingKey = false
     @State private var pickedKeyURL: URL?
     @State private var message: String?
+    @State private var showingGuide = false
 
     private var isReady: Bool {
         !appID.trimmingCharacters(in: .whitespaces).isEmpty && hasKey
@@ -24,6 +25,14 @@ struct BankSetupSections: View {
 
     var body: some View {
         Section {
+            Button {
+                showingGuide = true
+            } label: {
+                Label(isReady ? "Set up step by step again" : "Set up step by step",
+                      systemImage: "list.number")
+                    .fontWeight(isReady ? .regular : .semibold)
+            }
+
             Link(destination: URL(string: "https://enablebanking.com")!) {
                 Label("Open Enable Banking", systemImage: "safari")
             }
@@ -54,7 +63,12 @@ struct BankSetupSections: View {
         } header: {
             Text("Step 1 · Enable Banking app")
         } footer: {
-            Text("Register a free Production app at Enable Banking and link your own accounts there. Then import the .pem file it gives you; the application ID is filled in from the file name. The key stays in this iPhone's keychain. Leave the redirect URL empty to use the default.")
+            Text("New to this? \"Set up step by step\" walks you through it. In short: register a free Production app at Enable Banking with the redirect URL below, link your own accounts there, then import the .pem file it gives you; the application ID is filled in from the file name. The key stays in this iPhone's keychain. Leave the redirect URL empty to use the default.")
+        }
+        .sheet(isPresented: $showingGuide, onDismiss: {
+            hasKey = BankSettings.hasPrivateKey
+        }) {
+            BankSetupGuideView()
         }
         .sheet(isPresented: $importingKey, onDismiss: {
             if let url = pickedKeyURL {
@@ -125,20 +139,11 @@ struct BankSetupSections: View {
 
     private func importKey(from url: URL) {
         do {
-            let data = try Data(contentsOf: url)
-            try? FileManager.default.removeItem(at: url)  // the picker gave us a temporary copy
-            guard let pem = String(data: data, encoding: .utf8) else {
-                throw BankError.invalidKey("the file isn't text.")
-            }
-            _ = try PrivateKeyLoader.secKey(fromPEM: pem)  // check it's usable before saving
-            try Keychain.save(Data(pem.utf8), account: BankSettings.keychainAccount)
+            let result = try BankKeyImport.importKey(from: url)
             hasKey = true
-
-            // Enable Banking names the file after the application ID.
-            let fileName = url.deletingPathExtension().lastPathComponent
             var text = "Private key imported."
-            if UUID(uuidString: fileName) != nil {
-                appID = fileName
+            if let id = result.appIDFromFileName {
+                appID = id
                 text += " The application ID was filled in from the file name."
             }
             message = text + " You can delete the .pem file from Files now."

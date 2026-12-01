@@ -175,3 +175,10 @@ final class ChargeDateTests: XCTestCase {
                        [day(2026, 12, 10)])
     }
 }
+
+final class BankSetupCheckTests: XCTestCase {
+    func testExplainsARejectedKey() {
+        XCTAssertTrue(BankSetupCheck.explain(.http(401, "")).contains("doesn't accept this key"))
+        XCTAssertTrue(BankSetupCheck.explain(.missingAppID).contains("application ID"))
+    }
+}

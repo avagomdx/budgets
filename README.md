@@ -62,6 +62,8 @@ https://raw.githubusercontent.com/avagomdx/budgets/main/apps.json
 
 Budget reads your bank accounts (e.g. ING, Revolut) through [Enable Banking](https://enablebanking.com). Everyone uses their own free Enable Banking account and key; don't share yours. All of this works on the iPhone in Safari.
 
+The easiest way: in Budget, go to **Settings → Bank connections → Set up step by step**. It walks you through the steps below, copies the redirect URL for you and checks your key with Enable Banking.
+
 1. Sign up at [enablebanking.com](https://enablebanking.com) and open the Control Panel.
 2. Create an application:
    - Environment: **Production**
