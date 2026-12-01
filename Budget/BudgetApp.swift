@@ -159,5 +159,8 @@ extension MainView {
             await BankSync.syncIfNeeded(context: context)
             Notifications.reschedule(context: context)
         }
+        Task {
+            await AppUpdates.shared.check()
+        }
     }
 }

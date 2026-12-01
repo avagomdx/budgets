@@ -193,3 +193,33 @@ final class BankPresenceTests: XCTestCase {
         XCTAssertFalse(BankPresence.isIPAddress(""))
     }
 }
+
+final class AppUpdatesTests: XCTestCase {
+    func testVersionOrder() {
+        XCTAssertTrue(AppUpdates.isNewer("1.8.2", than: "1.8.1"))
+        XCTAssertTrue(AppUpdates.isNewer("1.10.0", than: "1.9.3"))
+        XCTAssertTrue(AppUpdates.isNewer("2.0", than: "1.99.99"))
+        XCTAssertFalse(AppUpdates.isNewer("1.8", than: "1.8.0"))
+        XCTAssertFalse(AppUpdates.isNewer("1.8.0", than: "1.8.0"))
+        XCTAssertFalse(AppUpdates.isNewer("1.7.9", than: "1.8.0"))
+    }
+
+    func testReadsTheNewestVersionFromTheSource() throws {
+        let json = """
+        {"apps": [
+          {"bundleIdentifier": "other.app", "versions": [{"version": "9.9.9"}]},
+          {"bundleIdentifier": "com.anthony.budget", "versions": [
+            {"version": "1.8.1", "localizedDescription": "Older"},
+            {"version": "1.9.0", "localizedDescription": "Newest"},
+            {"version": "1.8.0"}
+          ]}
+        ]}
+        """
+        let latest = try XCTUnwrap(AppUpdates.latest(in: Data(json.utf8)))
+        XCTAssertEqual(latest, AppUpdates.Available(version: "1.9.0", notes: "Newest"))
+    }
+
+    func testBrokenSourceGivesNothing() {
+        XCTAssertNil(AppUpdates.latest(in: Data("not json".utf8)))
+    }
+}
