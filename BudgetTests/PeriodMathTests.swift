@@ -223,3 +223,21 @@ final class AppUpdatesTests: XCTestCase {
         XCTAssertNil(AppUpdates.latest(in: Data("not json".utf8)))
     }
 }
+
+final class MoneyTotalTests: XCTestCase {
+    func testOnlyCurrentAccountsCount() {
+        // "old" is from a connection that was replaced: its remembered balance must not count.
+        let balances: [String: Decimal] = ["abn": d("284.70"), "rev1": d("0.43"), "rev2": 0, "old": d("159.02")]
+        let total = Money.total(balances: balances, counted: ["abn", "rev1", "rev2"], excluded: [])
+        XCTAssertEqual(total, d("285.13"))
+    }
+
+    func testSwitchedOffAccountsDontCount() {
+        let balances: [String: Decimal] = ["abn": d("100"), "savings": d("5000")]
+        XCTAssertEqual(Money.total(balances: balances, counted: ["abn", "savings"], excluded: ["savings"]), d("100"))
+    }
+
+    func testNoBalanceYetIsUnknown() {
+        XCTAssertNil(Money.total(balances: ["old": d("10")], counted: ["abn"], excluded: []))
+    }
+}

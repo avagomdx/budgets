@@ -53,20 +53,30 @@ enum Money {
         touch()
     }
 
+    /// The accounts of your current bank connections (the ones listed under "Money now").
+    static func currentAccountIDs(_ connections: [BankConnection]) -> Set<String> {
+        Set(connections.filter(\.isValid).flatMap { $0.accounts ?? [] }.filter(\.isEnabled).map(\.uid))
+    }
+
     /// Bank money: the connected accounts you count, or the amount you typed in.
-    static func bankTotal(hasBank: Bool) -> Decimal? {
-        if hasBank {
-            let balances = accountBalances
-            guard !balances.isEmpty else { return nil }
-            let excluded = excludedAccounts
-            return balances.filter { !excluded.contains($0.key) }.values.reduce(0, +)
-        }
-        return manualBank
+    /// Only accounts of your current connections count: a balance remembered from an older or
+    /// expired connection (e.g. after reconnecting a bank) is left out.
+    static func bankTotal(connections: [BankConnection]) -> Decimal? {
+        guard connections.contains(where: \.isValid) else { return manualBank }
+        return total(balances: accountBalances, counted: currentAccountIDs(connections), excluded: excludedAccounts)
+    }
+
+    /// Sum of the balances of the counted accounts. Nil when none of them has a balance yet.
+    nonisolated static func total(balances: [String: Decimal], counted: Set<String>, excluded: Set<String>) -> Decimal? {
+        let known = balances.filter { counted.contains($0.key) && !excluded.contains($0.key) }
+        let anyKnown = balances.keys.contains { counted.contains($0) }
+        guard anyKnown else { return nil }
+        return known.values.reduce(0, +)
     }
 
     /// Whether Budget knows any of your real money yet.
-    static func isKnown(hasBank: Bool) -> Bool {
-        bankTotal(hasBank: hasBank) != nil || CashWallet.countedAt != nil
+    static func isKnown(connections: [BankConnection]) -> Bool {
+        bankTotal(connections: connections) != nil || CashWallet.countedAt != nil
     }
 
     /// Fetches the balance of every connected account and remembers it.
@@ -85,6 +95,9 @@ enum Money {
             }
         }
         guard found else { return false }
+        // Forget balances of accounts that are no longer connected.
+        let current = currentAccountIDs(connections)
+        balances = balances.filter { current.contains($0.key) }
         if let data = try? JSONEncoder().encode(balances.mapValues(\.double)) {
             UserDefaults.standard.set(data, forKey: balancesKey)
         }
@@ -183,7 +196,8 @@ struct SurvivalNumbers {
     @MainActor
     static func make(current: BudgetPeriod, next: BudgetPeriod?, expenses: [Expense], planned: [PlannedPayment],
                      templates: [FixedCostTemplate], categories: [BudgetCategory],
-                     withdrawals: [CashWithdrawal], hasBank: Bool) -> SurvivalNumbers {
+                     withdrawals: [CashWithdrawal], connections: [BankConnection]) -> SurvivalNumbers {
+        let hasBank = connections.contains(where: \.isValid)
         let now = Date.now
         let fixedLeft = (current.fixedCosts ?? []).reduce(0) { total, cost in
             total + FixedCostStatus.stillToPay(cost, templates: templates, hasBank: hasBank, now: now)
@@ -219,7 +233,7 @@ struct SurvivalNumbers {
         }
 
         return SurvivalNumbers(
-            bank: Money.bankTotal(hasBank: hasBank),
+            bank: Money.bankTotal(connections: connections),
             cash: CashWallet.balance(expenses: expenses, withdrawals: withdrawals),
             fixedStillToPay: fixedLeft,
             plannedStillToPay: plannedLeft,
@@ -264,7 +278,7 @@ struct SurvivalSections: View {
             let next = periods.first { $0.startDate >= current.endDate }
             let numbers = SurvivalNumbers.make(current: current, next: next, expenses: expenses, planned: planned,
                                                templates: templates, categories: categories,
-                                               withdrawals: withdrawals, hasBank: hasBank)
+                                               withdrawals: withdrawals, connections: connections)
             currentSection(current: current, numbers: numbers)
             nextSection(current: current, numbers: numbers)
         }
@@ -278,7 +292,7 @@ struct SurvivalSections: View {
             NavigationLink {
                 MoneyNowView()
             } label: {
-                if Money.isKnown(hasBank: hasBank) {
+                if Money.isKnown(connections: connections) {
                     AmountRow(title: "Money now", subtitle: moneySubtitle(numbers), amount: numbers.moneyNow)
                 } else {
                     Label("Fill in your money (bank and cash)", systemImage: "exclamationmark.circle")
@@ -425,7 +439,7 @@ struct MoneyNowView: View {
         let _ = bankUpdated + cashCounted
         let balances = Money.accountBalances
         let excluded = Money.excludedAccounts
-        let bank = Money.bankTotal(hasBank: hasBank)
+        let bank = Money.bankTotal(connections: connections)
         let cash = CashWallet.balance(expenses: expenses, withdrawals: withdrawals)
 
         List {
