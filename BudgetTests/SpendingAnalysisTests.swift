@@ -45,6 +45,18 @@ final class CategoriserTests: XCTestCase {
         XCTAssertEqual(result?.confidence, .unsure)
     }
 
+    func testFuelGoesToAFuelCategoryWhenYouHaveOne() {
+        let fuel = BudgetCategory(name: "Fuel", icon: "fuelpump", colorName: "red", budget: 0, sortOrder: 4)
+        context.insert(fuel)
+        let withFuel = categories + [fuel]
+        XCTAssertEqual(AutoCategory.classify(text: "SHELL 1234 UTRECHT", in: withFuel)?.category.name, "Fuel")
+        XCTAssertEqual(AutoCategory.classify(text: "Tankstation De Vaart", mcc: "5541", in: withFuel)?.category.name, "Fuel")
+        // Public transport and parking stay in Transport.
+        XCTAssertEqual(AutoCategory.classify(text: "NS Groep", in: withFuel)?.category.name, "Transport")
+        // Without a fuel category, fuel goes to Transport.
+        XCTAssertEqual(AutoCategory.classify(text: "SHELL 1234 UTRECHT", in: categories)?.category.name, "Transport")
+    }
+
     func testFlightGoesToTravelNotTransport() {
         XCTAssertEqual(AutoCategory.classify(text: "KLM Royal Dutch Airlines", in: categories)?.category.name, "Travel")
     }
