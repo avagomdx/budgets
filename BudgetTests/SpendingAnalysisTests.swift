@@ -134,14 +134,14 @@ final class ShopTypeTests: XCTestCase {
 
     func testYourShopTypeChoiceGoesBeforeTheBuiltInLists() {
         let transport = BudgetCategory(name: "Transport", icon: "car", colorName: "blue", budget: 0, sortOrder: 0)
-        let car = BudgetCategory(name: "My car", icon: "car", colorName: "red", budget: 0, sortOrder: 1)
+        let car = BudgetCategory(name: "Vehicle costs", icon: "car", colorName: "red", budget: 0, sortOrder: 1)
         context.insert(transport)
         context.insert(car)
         let key = MerchantCodes.key(for: "5541")!
-        MerchantCodes.setChoice(.category("My car"), forKey: key)
+        MerchantCodes.setChoice(.category("Vehicle costs"), forKey: key)
 
         let result = AutoCategory.classify(text: "SHELL 1234", mcc: "5541", in: [transport, car])
-        XCTAssertEqual(result?.category.name, "My car")
+        XCTAssertEqual(result?.category.name, "Vehicle costs")
         XCTAssertEqual(result?.confidence, .likely)
         // Without a code, the shop name decides as before.
         XCTAssertEqual(AutoCategory.classify(text: "SHELL 1234", in: [transport, car])?.category.name, "Transport")
