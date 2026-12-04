@@ -61,6 +61,7 @@ struct CategoryEditView: View {
     private func save() {
         guard !trimmedName.isEmpty else { return }
         if let category {
+            MerchantCodes.renameCategory(from: category.name, to: trimmedName)
             category.name = trimmedName
             category.icon = icon
             category.colorName = colorName
