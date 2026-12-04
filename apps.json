@@ -10,6 +10,15 @@
       "bundleIdentifier": "com.anthony.budget",
       "versions": [
         {
+          "version": "1.10.0",
+          "buildVersion": "32",
+          "date": "2026-12-04T11:16:28Z",
+          "localizedDescription": "Category budgets with suggestions, spending history and payments to check",
+          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.10.0/Budget.ipa",
+          "size": 2245480,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.8.6",
           "buildVersion": "31",
           "date": "2026-12-03T18:48:21Z",
@@ -88,15 +97,6 @@
           "localizedDescription": "Reminders for fixed costs before they're charged",
           "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.7.0/Budget.ipa",
           "size": 1941559,
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.6.5",
-          "buildVersion": "22",
-          "date": "2026-11-30T15:49:12Z",
-          "localizedDescription": "Decimal amounts, store copy before updates, save errors shown, tests",
-          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.6.5/Budget.ipa",
-          "size": 1923095,
           "minOSVersion": "17.0"
         }
       ],
