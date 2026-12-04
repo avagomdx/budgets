@@ -10,6 +10,15 @@
       "bundleIdentifier": "com.anthony.budget",
       "versions": [
         {
+          "version": "1.10.1",
+          "buildVersion": "33",
+          "date": "2026-12-04T12:02:15Z",
+          "localizedDescription": "Fuel and charging go to your Fuel category",
+          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.10.1/Budget.ipa",
+          "size": 2245995,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.10.0",
           "buildVersion": "32",
           "date": "2026-12-04T11:16:28Z",
@@ -88,15 +97,6 @@
           "localizedDescription": "Step-by-step guide for connecting your bank with Enable Banking",
           "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.7.1/Budget.ipa",
           "size": 2000129,
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.7.0",
-          "buildVersion": "23",
-          "date": "2026-11-30T18:33:45Z",
-          "localizedDescription": "Reminders for fixed costs before they're charged",
-          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.7.0/Budget.ipa",
-          "size": 1941559,
           "minOSVersion": "17.0"
         }
       ],
