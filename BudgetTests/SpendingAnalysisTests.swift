@@ -1,0 +1,108 @@
+import XCTest
+import SwiftData
+@testable import Budget
+
+@MainActor
+final class CategoriserTests: XCTestCase {
+    private var context: ModelContext!
+    private var groceries: BudgetCategory!
+    private var dining: BudgetCategory!
+    private var transport: BudgetCategory!
+    private var travel: BudgetCategory!
+
+    override func setUp() async throws {
+        context = try makeTestContext()
+        groceries = BudgetCategory(name: "Groceries", icon: "cart", colorName: "green", budget: 0, sortOrder: 0)
+        transport = BudgetCategory(name: "Transport", icon: "car", colorName: "blue", budget: 0, sortOrder: 1)
+        travel = BudgetCategory(name: "Travel", icon: "airplane", colorName: "teal", budget: 0, sortOrder: 2)
+        dining = BudgetCategory(name: "Dining out", icon: "fork.knife", colorName: "orange", budget: 0, sortOrder: 3)
+        for category in [groceries!, transport!, travel!, dining!] { context.insert(category) }
+    }
+
+    private var categories: [BudgetCategory] { [groceries, transport, travel, dining] }
+
+    func testKnownShopIsLikely() {
+        let result = AutoCategory.classify(text: "ALBERT HEIJN 1234 AMSTERDAM", in: categories)
+        XCTAssertEqual(result?.category.name, "Groceries")
+        XCTAssertEqual(result?.confidence, .likely)
+    }
+
+    func testMerchantCodeFindsAnUnknownShop() {
+        let result = AutoCategory.classify(text: "Tankstation De Vaart BV", mcc: "5541", in: categories)
+        XCTAssertEqual(result?.category.name, "Transport")
+        XCTAssertEqual(result?.confidence, .likely)
+    }
+
+    func testBroadMerchantCodeIsUnsure() {
+        let food = AutoCategory.classify(text: "Toko Sari", mcc: "5499", in: categories)
+        XCTAssertEqual(food?.category.name, "Groceries")
+        XCTAssertEqual(food?.confidence, .unsure)
+    }
+
+    func testGeneralWordIsUnsure() {
+        let result = AutoCategory.classify(text: "Cafe De Zwaan", in: categories)
+        XCTAssertEqual(result?.category.name, "Dining out")
+        XCTAssertEqual(result?.confidence, .unsure)
+    }
+
+    func testFlightGoesToTravelNotTransport() {
+        XCTAssertEqual(AutoCategory.classify(text: "KLM Royal Dutch Airlines", in: categories)?.category.name, "Travel")
+    }
+
+    func testYourRuleIsCertainAndShortRulesMatchWholeWords() {
+        let rule = CategoryRule(pattern: "ah")
+        context.insert(rule)
+        rule.category = groceries
+        XCTAssertEqual(AutoCategory.classify(text: "AH to go 5520", in: categories, rules: [rule])?.confidence, .certain)
+        // "ah" inside "Sarah" isn't the rule.
+        XCTAssertNotEqual(AutoCategory.classify(text: "Sarah de Vries", in: categories, rules: [rule])?.confidence, .certain)
+    }
+
+    func testShopYouCategorisedBeforeIsCertain() {
+        let result = AutoCategory.classify(text: "Toko Sari", in: categories, remembered: ["toko sari": dining])
+        XCTAssertEqual(result?.category.name, "Dining out")
+        XCTAssertEqual(result?.confidence, .certain)
+    }
+
+    func testNothingFound() {
+        XCTAssertNil(AutoCategory.classify(text: "J. Jansen", in: categories))
+    }
+}
+
+@MainActor
+final class SpendingAnalysisTests: XCTestCase {
+    /// These functions use the device's calendar, so the test dates do too.
+    private func day(_ y: Int, _ m: Int, _ d: Int) -> Date {
+        Calendar.current.date(from: DateComponents(year: y, month: m, day: d))!
+    }
+
+    func testPastPeriodsFollowThePayday() {
+        let rule = PaydayRule(day: 20, saturday: .sameDay, sunday: .sameDay)
+        let ranges = SpendingAnalysis.ranges(periods: [], count: 3, rule: rule, now: day(2026, 12, 4))
+        XCTAssertEqual(ranges.map(\.start), [day(2026, 11, 20), day(2026, 10, 20), day(2026, 9, 20)])
+        XCTAssertEqual(ranges.first?.end, day(2026, 12, 20))
+        XCTAssertEqual(ranges.first?.isCurrent, true)
+        XCTAssertEqual(ranges[1].end, day(2026, 11, 20))
+    }
+
+    func testMedianAndRounding() {
+        XCTAssertEqual(SpendingAnalysis.median([d("300"), d("420"), d("380")]), d("380"))
+        XCTAssertEqual(SpendingAnalysis.median([d("10"), d("20")]), d("15"))
+        XCTAssertEqual(SpendingAnalysis.roundUp(d("381.20")), d("390"))
+        XCTAssertEqual(SpendingAnalysis.roundUp(d("41")), d("45"))
+        XCTAssertEqual(SpendingAnalysis.roundUp(d("45")), d("45"))
+        XCTAssertEqual(SpendingAnalysis.roundUp(0), 0)
+    }
+
+    func testCoverageIsWhereEveryBusyAccountHasPayments() {
+        func tx(_ account: String, _ date: Date) -> FetchedTransaction {
+            FetchedTransaction(id: UUID().uuidString, date: date, amount: 1, isDebit: true, counterparty: "x",
+                               accountName: account)
+        }
+        let abn = (0..<10).map { tx("ABN", day(2025, 12, 1 + $0)) }
+        let revolut = (0..<10).map { tx("Revolut", day(2026, 9, 1 + $0)) }
+        let savings = [tx("Savings", day(2026, 11, 30))]
+        let start = SpendingHistory.coverageStart(of: abn + revolut + savings, requestedFrom: day(2024, 1, 1))
+        XCTAssertEqual(start, day(2026, 9, 1))  // Revolut only goes back to September; the savings account doesn't count
+    }
+}

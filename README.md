@@ -96,7 +96,7 @@ open Budget.xcodeproj
 
 ## Releases
 
-The **Build & release** GitHub Actions workflow builds an unsigned `.ipa`, publishes it as a GitHub release and updates `apps.json`. AltStore signs the app when it's installed. Put `[minor]` or `[major]` in the commit message for 1.7.0 or 2.0.0 instead of the next patch version. The release notes are the first line of the commit message (for a merge commit or a run by hand without notes: the latest real commit).
+The **Build & release** GitHub Actions workflow builds an unsigned `.ipa`, publishes it as a GitHub release and updates `apps.json`. AltStore signs the app when it's installed. Put `[minor]` or `[major]` in the commit message for 1.7.0 or 2.0.0 instead of the next patch version, or an exact version like `[1.10.0]`. The release notes are the first line of the commit message (for a merge commit or a run by hand without notes: the latest real commit).
 
 ## Your data
 

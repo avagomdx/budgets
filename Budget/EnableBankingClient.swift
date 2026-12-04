@@ -333,6 +333,8 @@ struct BankTransaction: Decodable {
     let creditorAccount: AccountRef?
     let debtorAccount: AccountRef?
     let remittanceInformation: [String]?
+    /// ISO 18245 merchant category code, e.g. "5411" for a supermarket (not every bank sends it).
+    let merchantCategoryCode: String?
 }
 
 struct BankBalance: Decodable {
@@ -465,13 +467,17 @@ struct EnableBankingClient {
         return balances.first?.balanceAmount
     }
 
-    /// All booked transactions since `from`, following pagination.
-    func transactions(accountUID: String, from: Date) async throws -> [BankTransaction] {
+    /// All transactions since `from`, following pagination. With `longest`, the bank goes as far
+    /// back as it allows (often a year or more in the first hour after connecting, else 90 days).
+    func transactions(accountUID: String, from: Date, longest: Bool = false) async throws -> [BankTransaction] {
         var all: [BankTransaction] = []
         var continuation: String?
         var pages = 0
         repeat {
             var query = [URLQueryItem(name: "date_from", value: BankDates.dayString(from))]
+            if longest {
+                query.append(URLQueryItem(name: "strategy", value: "longest"))
+            }
             if let continuation {
                 query.append(URLQueryItem(name: "continuation_key", value: continuation))
             }

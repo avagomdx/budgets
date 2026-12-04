@@ -10,6 +10,8 @@ enum AutoCategory {
         let keywords: [String]
         /// Matched anywhere in the raw text (for names with symbols, like "h&m").
         var rawKeywords: [String] = []
+        /// Descriptive words ("cafe", "parkeren") rather than a shop's name: a match is only a guess.
+        var genericKeywords: [String] = []
     }
 
     static let rules: [Rule] = [
@@ -17,80 +19,208 @@ enum AutoCategory {
              keywords: ["netflix", "spotify", "disney", "videoland", "hbo", "apple com bill", "youtube premium",
                         "amazon prime", "icloud", "audible", "storytel", "nlziet", "viaplay"]),
         Rule(categoryNames: ["insurance", "verzeker"],
-             keywords: ["verzekering", "verzekeringen", "insurance", "centraal beheer", "interpolis",
-                        "nationale nederlanden", "ohra", "fbto", "zilveren kruis", "vgz", "menzis", "ditzo",
-                        "unive", "allianz", "aegon", "inshared", "promovendum"]),
+             keywords: ["centraal beheer", "interpolis", "nationale nederlanden", "ohra", "fbto",
+                       "zilveren kruis", "vgz", "menzis", "ditzo", "unive", "allianz", "aegon", "inshared",
+                       "promovendum"],
+             genericKeywords: ["verzekering", "verzekeringen", "insurance"]),
         Rule(categoryNames: ["utilit", "energy", "energie", "housing", "wonen", "home", "house"],
              keywords: ["eneco", "vattenfall", "essent", "greenchoice", "budget energie", "unitedconsumers",
-                        "vandebron", "energiedirect", "oxxio", "engie", "vitens", "evides", "dunea", "pwn",
-                        "brabant water", "waternet", "hypotheek", "hypotheken", "huur", "woonstichting"]),
+                       "vandebron", "energiedirect", "oxxio", "engie", "vitens", "evides", "dunea", "pwn",
+                       "brabant water", "waternet"],
+             genericKeywords: ["hypotheek", "hypotheken", "huur", "woonstichting"]),
         Rule(categoryNames: ["phone", "telecom", "internet", "mobile", "utilit", "housing"],
-             keywords: ["kpn", "odido", "vodafone", "ziggo", "delta fiber", "tele", "simyo", "lebara",
-                        "youfone", "hollandsnieuwe", "lycamobile"]),
+             keywords: ["kpn", "odido", "vodafone", "ziggo", "delta fiber", "simyo", "lebara", "youfone",
+                       "hollandsnieuwe", "lycamobile"],
+             genericKeywords: ["tele"]),
         Rule(categoryNames: ["tax", "belasting"],
-             keywords: ["belastingdienst", "bghu", "belastingen", "waterschap", "cjib"]),
+             keywords: ["belastingdienst", "bghu", "waterschap", "cjib"],
+             genericKeywords: ["belastingen"]),
         Rule(categoryNames: ["groceries", "grocery", "boodschappen", "supermar", "food"],
              keywords: ["albert heijn", "ah", "jumbo", "lidl", "aldi", "plus", "dirk", "coop", "spar", "vomar",
-                        "hoogvliet", "dekamarkt", "deka", "poiesz", "nettorama", "ekoplaza", "picnic", "crisp",
-                        "flink", "marqt", "odin", "jan linders", "boni", "troef", "makro", "sligro", "amazing oriental",
-                        "slagerij", "bakkerij", "bakker", "groenteboer", "kaashandel"]),
+                       "hoogvliet", "dekamarkt", "deka", "poiesz", "nettorama", "ekoplaza", "picnic", "crisp",
+                       "flink", "marqt", "odin", "jan linders", "boni", "troef", "makro", "sligro",
+                       "amazing oriental"],
+             genericKeywords: ["slagerij", "bakkerij", "bakker", "groenteboer", "kaashandel"]),
         Rule(categoryNames: ["dining", "restaurant", "uit eten", "eating out", "food & drink", "horeca", "takeaway"],
-             keywords: ["thuisbezorgd", "takeaway", "uber eats", "deliveroo", "mcdonalds", "mcdonald",
-                        "burger king", "kfc", "subway", "dominos", "domino", "new york pizza", "starbucks", "febo",
-                        "restaurant", "cafe", "eetcafe", "brasserie", "bistro", "pizzeria", "sushi", "snackbar",
-                        "lunchroom", "coffee", "koffie", "bagels", "smullers", "la place", "vapiano", "wok"]),
+             keywords: ["thuisbezorgd", "uber eats", "deliveroo", "mcdonalds", "mcdonald", "burger king",
+                       "kfc", "subway", "dominos", "domino", "new york pizza", "starbucks", "febo", "bagels",
+                       "smullers", "la place", "vapiano", "wagamama", "dunkin", "five guys", "loetje",
+                       "happy italy", "vlaamsch broodhuys", "bakker bart", "kiosk", "doner", "shoarma"],
+             genericKeywords: ["takeaway", "restaurant", "cafe", "eetcafe", "brasserie", "bistro", "pizzeria",
+                       "sushi", "snackbar", "lunchroom", "coffee", "koffie", "wok"]),
+        Rule(categoryNames: ["travel", "reizen", "vakantie", "holiday", "transport", "vervoer"],
+             keywords: ["klm", "transavia", "easyjet", "ryanair", "vueling", "corendon", "tui", "sunweb",
+                        "booking com", "airbnb", "expedia", "hotels com", "flixbus", "eurostar", "thalys",
+                        "schiphol", "center parcs", "landal", "roompot"],
+             genericKeywords: ["hotel", "camping", "hostel"]),
         Rule(categoryNames: ["transport", "vervoer", "travel", "reizen", "car", "auto", "fuel", "brandstof"],
-             keywords: ["ns", "ns groep", "gvb", "ret", "htm", "arriva", "connexxion", "qbuzz", "keolis", "ebs",
-                        "ov chipkaart", "translink", "shell", "bp", "esso", "totalenergies", "total", "tango",
-                        "tinq", "texaco", "gulf", "argos", "avia", "uber", "bolt", "swapfiets", "greenwheels",
-                        "park", "parkmobile", "yellowbrick", "parkeren", "anwb", "tankstation", "fastned",
-                        "ionity", "tesla supercharger", "allego", "vattenfall incharge"],
-             rawKeywords: ["q-park", "q8"]),
+             keywords: ["ns", "ns groep", "gvb", "ret", "htm", "arriva", "connexxion", "qbuzz", "keolis",
+                       "ebs", "ov chipkaart", "translink", "shell", "bp", "esso", "totalenergies", "tango",
+                       "tinq", "texaco", "gulf", "argos", "avia", "uber", "bolt", "swapfiets", "greenwheels",
+                       "parkmobile", "yellowbrick", "anwb", "fastned", "ionity", "tesla supercharger",
+                       "allego", "vattenfall incharge"],
+             rawKeywords: ["q-park", "q8"],
+             genericKeywords: ["total", "park", "parkeren", "tankstation"]),
         Rule(categoryNames: ["clothing", "clothes", "kleding", "fashion"],
              keywords: ["zara", "primark", "uniqlo", "zalando", "about you", "nike", "adidas", "jd sports",
                         "foot locker", "we fashion", "jack jones", "scotch soda", "pull bear", "bershka",
                         "mango", "hunkemoller", "sting", "costes", "america today", "van haren",
-                        "omoda", "shoeby", "esprit", "tommy hilfiger", "levi"],
+                        "omoda", "shoeby", "esprit", "tommy hilfiger", "levi", "zeeman", "wibra", "only",
+                        "vero moda", "the sting", "superdry", "vans", "timberland", "bristol", "scapino"],
              rawKeywords: ["h&m", "h & m", "c&a", "c & a"]),
         Rule(categoryNames: ["health", "zorg", "gezond", "personal care", "verzorging", "drogist", "pharmacy"],
-             keywords: ["kruidvat", "etos", "trekpleister", "apotheek", "da drogist", "holland barrett", "boots",
-                        "huisarts", "tandarts", "fysiotherapie", "douglas", "ici paris"]),
+             keywords: ["kruidvat", "etos", "trekpleister", "da drogist", "holland barrett", "boots",
+                       "douglas", "ici paris"],
+             genericKeywords: ["apotheek", "huisarts", "tandarts", "fysiotherapie"]),
         Rule(categoryNames: ["household", "huishoud", "home", "wonen", "housing"],
              keywords: ["action", "hema", "ikea", "gamma", "praxis", "karwei", "hornbach", "blokker", "kwantum",
-                        "xenos", "leen bakker", "jysk", "intratuin", "coolblue", "mediamarkt", "bol com"]),
+                        "xenos", "leen bakker", "jysk", "intratuin", "coolblue", "mediamarkt", "bol com",
+                        "flying tiger", "sostrene grene", "big bazar", "action nederland", "welkoop", "pets place",
+                        "brico", "hubo", "kwantum", "amazon", "temu", "aliexpress", "shein"]),
         Rule(categoryNames: ["leisure", "vrije tijd", "entertainment", "fun", "hobby", "uitjes"],
-             keywords: ["pathe", "vue", "kinepolis", "steam", "playstation", "nintendo", "xbox", "museum",
-                        "bioscoop", "efteling", "ticketmaster", "eventim", "paylogic", "bowling", "sauna",
-                        "thermen", "dierentuin", "escape"]),
+             keywords: ["pathe", "vue", "kinepolis", "steam", "playstation", "nintendo", "xbox", "efteling",
+                       "ticketmaster", "eventim", "paylogic"],
+             genericKeywords: ["museum", "bioscoop", "bowling", "sauna", "thermen", "dierentuin", "escape"]),
         Rule(categoryNames: ["sport", "gym", "fitness"],
              keywords: ["basic fit", "basicfit", "sportcity", "fit for free", "anytime fitness", "trainmore",
-                        "sportcentrum", "decathlon", "intersport"]),
+                       "decathlon", "intersport"],
+             genericKeywords: ["sportcentrum"]),
     ]
 
-    /// The best matching category for a payment, or nil. Your own rules go first.
-    static func suggest(for text: String, in categories: [BudgetCategory],
-                        rules userRules: [CategoryRule] = []) -> BudgetCategory? {
+    /// How sure the app is about a payment's category.
+    enum Confidence: Int, Codable, Comparable {
+        /// A guess: a general word ("cafe"), a broad merchant code, or nothing found. Needs your OK.
+        case unsure = 0
+        /// A known shop name or a clear merchant code.
+        case likely = 1
+        /// Your own rule, or a shop you put in a category before.
+        case certain = 2
+
+        static func < (lhs: Confidence, rhs: Confidence) -> Bool { lhs.rawValue < rhs.rawValue }
+    }
+
+    struct Classification {
+        let category: BudgetCategory
+        let confidence: Confidence
+        /// Short explanation, e.g. "Known shop" or "Merchant code 5411 (supermarket)".
+        let reason: String
+    }
+
+    /// The best category for a payment and how sure that is, or nil when nothing matches.
+    /// Order: your rules, shops you categorised before, known shop names, the merchant code,
+    /// general words.
+    static func classify(text: String, mcc: String = "", in categories: [BudgetCategory],
+                         rules userRules: [CategoryRule] = [],
+                         remembered: [String: BudgetCategory] = [:]) -> Classification? {
         let lowerText = text.lowercased()
         let words = " " + MerchantKey.tokens(text).joined(separator: " ") + " "
 
         for rule in userRules.sorted(by: { $0.pattern.count > $1.pattern.count }) {
             guard !rule.pattern.isEmpty, let category = rule.category else { continue }
-            if lowerText.contains(rule.pattern) || words.contains(" " + rule.pattern + " ") {
-                return category
+            // A short pattern ("ah") only as a whole word, or it would match inside other names.
+            let inText = rule.pattern.count > 3 && lowerText.contains(rule.pattern)
+            if inText || words.contains(" " + rule.pattern + " ") {
+                return Classification(category: category, confidence: .certain, reason: "Your rule")
             }
+        }
+
+        if let category = remembered[MerchantKey.make(text)] {
+            return Classification(category: category, confidence: .certain, reason: "You chose this before")
         }
 
         for rule in rules {
             let matchesWord = rule.keywords.contains { words.contains(" " + $0 + " ") }
             let matchesRaw = rule.rawKeywords.contains { lowerText.contains($0) }
-            guard matchesWord || matchesRaw else { continue }
-            if let category = categories.first(where: { category in
-                let name = category.name.lowercased()
-                return rule.categoryNames.contains { name.contains($0) }
-            }) {
-                return category
+            guard matchesWord || matchesRaw, let category = category(for: rule.categoryNames, in: categories) else { continue }
+            return Classification(category: category, confidence: .likely, reason: "Known shop")
+        }
+
+        if let code = MerchantCodes.group(for: mcc),
+           let category = category(for: code.categoryNames, in: categories) {
+            return Classification(category: category, confidence: code.isClear ? .likely : .unsure,
+                                  reason: "Merchant code \(mcc) (\(code.description))")
+        }
+
+        for rule in rules {
+            guard rule.genericKeywords.contains(where: { words.contains(" " + $0 + " ") }),
+                  let category = category(for: rule.categoryNames, in: categories) else { continue }
+            return Classification(category: category, confidence: .unsure, reason: "General word in the name")
+        }
+        return nil
+    }
+
+    /// The best matching category for a payment, or nil. Your own rules go first.
+    static func suggest(for text: String, mcc: String = "", in categories: [BudgetCategory],
+                        rules userRules: [CategoryRule] = []) -> BudgetCategory? {
+        classify(text: text, mcc: mcc, in: categories, rules: userRules)?.category
+    }
+
+    /// Your category whose name matches, trying the names in order (so "Travel" wins over
+    /// "Transport" for a flight, when you have both).
+    static func category(for names: [String], in categories: [BudgetCategory]) -> BudgetCategory? {
+        for name in names {
+            if let match = categories.first(where: { $0.name.lowercased().contains(name) }) {
+                return match
             }
         }
         return nil
+    }
+}
+
+/// Merchant category codes (ISO 18245) that banks send with card payments, grouped by the kind of
+/// category they belong to. "Clear" codes are specific (a supermarket); others are broad (a
+/// department store sells everything), so a payment with only such a code needs your OK.
+enum MerchantCodes {
+    struct Group {
+        let categoryNames: [String]
+        let description: String
+        let isClear: Bool
+        let codes: [ClosedRange<Int>]
+    }
+
+    static let groups: [Group] = [
+        Group(categoryNames: ["groceries", "grocery", "boodschappen", "supermar", "food"], description: "supermarket",
+              isClear: true, codes: [5411...5411, 5422...5422, 5441...5441, 5451...5451, 5462...5462]),
+        Group(categoryNames: ["groceries", "grocery", "boodschappen", "supermar", "food"], description: "food shop",
+              isClear: false, codes: [5499...5499]),
+        Group(categoryNames: ["dining", "restaurant", "uit eten", "eating out", "horeca", "takeaway", "food & drink"],
+              description: "restaurant or bar", isClear: true, codes: [5812...5814]),
+        Group(categoryNames: ["transport", "vervoer", "car", "auto", "fuel", "brandstof", "travel", "reizen"],
+              description: "fuel, parking or public transport", isClear: true,
+              codes: [4111...4131, 4784...4784, 5541...5542, 5552...5552, 7523...7523, 7512...7512, 4121...4121]),
+        Group(categoryNames: ["travel", "reizen", "vakantie", "holiday", "transport", "vervoer"],
+              description: "travel, flights or hotel", isClear: true,
+              codes: [3000...3999, 4411...4411, 4511...4511, 4722...4722, 7011...7011, 7032...7033]),
+        Group(categoryNames: ["clothing", "clothes", "kleding", "fashion"], description: "clothing or shoes",
+              isClear: true, codes: [5611...5699, 5931...5931]),
+        Group(categoryNames: ["health", "zorg", "gezond", "personal care", "verzorging", "drogist", "pharmacy"],
+              description: "pharmacy, drugstore or care", isClear: true,
+              codes: [5122...5122, 5912...5912, 5975...5977, 7230...7230, 7297...7298, 8011...8099]),
+        Group(categoryNames: ["household", "huishoud", "home", "wonen", "housing"],
+              description: "DIY, furniture or electronics", isClear: true,
+              codes: [5200...5261, 5712...5734, 5996...5996, 5998...5998]),
+        Group(categoryNames: ["household", "huishoud", "home", "wonen", "housing"],
+              description: "department or variety store", isClear: false,
+              codes: [5300...5399, 5999...5999]),
+        Group(categoryNames: ["leisure", "vrije tijd", "entertainment", "fun", "hobby", "uitjes"],
+              description: "entertainment", isClear: true,
+              codes: [5815...5818, 5942...5942, 5945...5945, 7832...7841, 7922...7929, 7991...7996, 7998...7999]),
+        Group(categoryNames: ["sport", "gym", "fitness"], description: "sports", isClear: true,
+              codes: [5940...5941, 7941...7941, 7997...7997]),
+        Group(categoryNames: ["subscription", "abonnement", "streaming"], description: "subscription or streaming",
+              isClear: true, codes: [4899...4899, 5968...5968]),
+        Group(categoryNames: ["phone", "telecom", "internet", "mobile", "utilit"], description: "telecom",
+              isClear: true, codes: [4812...4816]),
+        Group(categoryNames: ["utilit", "energy", "energie", "housing", "wonen"], description: "utilities",
+              isClear: true, codes: [4900...4900]),
+        Group(categoryNames: ["insurance", "verzeker"], description: "insurance", isClear: true,
+              codes: [5960...5960, 6300...6300]),
+        Group(categoryNames: ["tax", "belasting"], description: "government", isClear: true,
+              codes: [9211...9399]),
+    ]
+
+    static func group(for mcc: String) -> Group? {
+        guard let code = Int(mcc) else { return nil }
+        return groups.first { group in group.codes.contains { $0.contains(code) } }
     }
 }
