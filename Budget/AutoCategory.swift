@@ -113,8 +113,8 @@ enum AutoCategory {
     }
 
     /// The best category for a payment and how sure that is, or nil when nothing matches.
-    /// Order: your rules, shops you categorised before, known shop names, the merchant code,
-    /// general words.
+    /// Order: your rules, shops you categorised before, your choice for the shop type, known shop
+    /// names, the merchant code, general words.
     static func classify(text: String, mcc: String = "", in categories: [BudgetCategory],
                          rules userRules: [CategoryRule] = [],
                          remembered: [String: BudgetCategory] = [:]) -> Classification? {
@@ -132,6 +132,25 @@ enum AutoCategory {
 
         if let category = remembered[MerchantKey.make(text)] {
             return Classification(category: category, confidence: .certain, reason: "You chose this before")
+        }
+
+        // Your choice for this shop type (Settings → Shop types) goes before the built-in lists.
+        if let key = MerchantCodes.key(for: mcc) {
+            switch MerchantCodes.choice(forKey: key) {
+            case .category(let name):
+                if let category = categories.first(where: { $0.name == name }) {
+                    return Classification(category: category, confidence: .likely,
+                                          reason: "Shop type \(MerchantCodes.title(forKey: key)) (your choice)")
+                }
+            case .ask:
+                let guess = MerchantCodes.group(for: mcc).flatMap { category(for: $0.categoryNames, in: categories) }
+                return guess.map {
+                    Classification(category: $0, confidence: .unsure,
+                                   reason: "Shop type \(MerchantCodes.title(forKey: key)): you check these")
+                }
+            case .automatic:
+                break
+            }
         }
 
         for rule in rules {
@@ -231,5 +250,65 @@ enum MerchantCodes {
     static func group(for mcc: String) -> Group? {
         guard let code = Int(mcc) else { return nil }
         return groups.first { group in group.codes.contains { $0.contains(code) } }
+    }
+
+    // MARK: Your choices (Settings → Shop types)
+
+    enum Choice: Equatable {
+        /// Budget picks the category by its name (the default).
+        case automatic
+        /// These payments always wait for your OK.
+        case ask
+        /// Always this category (by name).
+        case category(String)
+    }
+
+    static let choicesKey = "shopTypeChoices"
+
+    /// Shop type or code → "ask" or "category:<name>". Missing = automatic.
+    static var choices: [String: String] {
+        get { UserDefaults.standard.dictionary(forKey: choicesKey) as? [String: String] ?? [:] }
+        set { UserDefaults.standard.set(newValue, forKey: choicesKey) }
+    }
+
+    /// The key a code's choice is stored under: its shop type, or "code 1234" for a code
+    /// that's in no type.
+    static func key(for mcc: String) -> String? {
+        guard let code = Int(mcc) else { return nil }
+        if let group = group(for: mcc) { return group.description }
+        return "code \(code)"
+    }
+
+    static func title(forKey key: String) -> String {
+        key.capitalizedFirst
+    }
+
+    static func choice(forKey key: String) -> Choice {
+        guard let value = choices[key] else { return .automatic }
+        if value == "ask" { return .ask }
+        if value.hasPrefix("category:") { return .category(String(value.dropFirst("category:".count))) }
+        return .automatic
+    }
+
+    static func setChoice(_ choice: Choice, forKey key: String) {
+        var all = choices
+        switch choice {
+        case .automatic: all[key] = nil
+        case .ask: all[key] = "ask"
+        case .category(let name): all[key] = "category:" + name
+        }
+        choices = all
+    }
+
+    /// After renaming a category: choices for the old name follow it.
+    static func renameCategory(from oldName: String, to newName: String) {
+        guard oldName != newName else { return }
+        choices = choices.mapValues { $0 == "category:" + oldName ? "category:" + newName : $0 }
+    }
+
+    /// e.g. "5541–5542, 5552".
+    static func codesText(_ group: Group) -> String {
+        group.codes.map { $0.lowerBound == $0.upperBound ? "\($0.lowerBound)" : "\($0.lowerBound)–\($0.upperBound)" }
+            .joined(separator: ", ")
     }
 }

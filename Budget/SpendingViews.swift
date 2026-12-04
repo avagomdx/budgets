@@ -629,3 +629,118 @@ struct SpendingHistoryView: View {
         }
     }
 }
+
+// MARK: - Shop types (Settings)
+
+/// Per shop type (merchant category codes the bank sends with card payments): which category it
+/// goes to. Your rules per shop still go first.
+struct ShopTypesView: View {
+    @Query(sort: \BudgetCategory.sortOrder) private var categories: [BudgetCategory]
+    @State private var history = SpendingHistory.shared
+    @State private var choices = MerchantCodes.choices
+
+    struct Stat {
+        var count = 0
+        var names: [String: Int] = [:]
+
+        /// The most frequent shops, e.g. "Shell, Tango".
+        var examples: String {
+            names.sorted { $0.value > $1.value }.prefix(3).map(\.key).joined(separator: ", ")
+        }
+    }
+
+    /// Payments per shop type in your history.
+    static func stats(_ payments: [HistoryPayment]) -> [String: Stat] {
+        var result: [String: Stat] = [:]
+        for payment in payments {
+            guard let key = MerchantCodes.key(for: payment.mcc) else { continue }
+            var stat = result[key, default: Stat()]
+            stat.count += 1
+            let name = payment.name.isEmpty ? "Payment" : payment.name
+            stat.names[name, default: 0] += 1
+            result[key] = stat
+        }
+        return result
+    }
+
+    var body: some View {
+        let _ = history.version
+        let stats = Self.stats(history.payments)
+        let otherCodes = stats.keys.filter { $0.hasPrefix("code ") }.sorted()
+
+        List {
+            if stats.isEmpty {
+                Section {
+                    Label("None of your payments has a shop type yet.", systemImage: "info.circle")
+                } footer: {
+                    Text("Banks send a shop type (merchant category code) with card payments, but not every bank does. Without them, Budget goes by the shop's name and your rules (Settings → Category rules).")
+                }
+            }
+
+            Section {
+                ForEach(MerchantCodes.groups, id: \.description) { group in
+                    row(key: group.description,
+                        title: MerchantCodes.title(forKey: group.description),
+                        codes: "Codes " + MerchantCodes.codesText(group),
+                        automatic: AutoCategory.category(for: group.categoryNames, in: categories)?.name,
+                        stat: stats[group.description])
+                }
+            } header: {
+                Text("Shop types")
+            } footer: {
+                Text("Automatic: Budget picks the category whose name fits. Ask me: these payments always wait for your OK. Your rules per shop still go first.")
+            }
+
+            if !otherCodes.isEmpty {
+                Section {
+                    ForEach(otherCodes, id: \.self) { key in
+                        row(key: key, title: MerchantCodes.title(forKey: key), codes: nil, automatic: nil, stat: stats[key])
+                    }
+                } header: {
+                    Text("Other codes in your payments")
+                } footer: {
+                    Text("Codes your banks sent that aren't in a shop type above.")
+                }
+            }
+        }
+        .navigationTitle("Shop types")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func row(key: String, title: String, codes: String?, automatic: String?, stat: Stat?) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(title)
+                Spacer()
+                Picker(title, selection: Binding(get: { choices[key] ?? "auto" }, set: { set($0, for: key) })) {
+                    Text(automatic.map { "Automatic (\($0))" } ?? "Automatic (none)").tag("auto")
+                    Text("Ask me").tag("ask")
+                    ForEach(categories) { category in
+                        Text(category.name).tag("category:" + category.name)
+                    }
+                }
+                .pickerStyle(.menu)
+                .labelsHidden()
+            }
+            let usage = stat.map { ($0.count == 1 ? "1 payment" : "\($0.count) payments") + " · " + $0.examples }
+            let detail = [codes, usage].compactMap { $0 }.joined(separator: " · ")
+            if !detail.isEmpty {
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
+        }
+    }
+
+    private func set(_ value: String, for key: String) {
+        switch value {
+        case "ask": MerchantCodes.setChoice(.ask, forKey: key)
+        case let name where name.hasPrefix("category:"):
+            MerchantCodes.setChoice(.category(String(name.dropFirst("category:".count))), forKey: key)
+        default: MerchantCodes.setChoice(.automatic, forKey: key)
+        }
+        choices = MerchantCodes.choices
+        SpendingHistory.shared.touch()
+    }
+}

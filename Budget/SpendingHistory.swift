@@ -126,6 +126,11 @@ final class SpendingHistory {
         save()
     }
 
+    /// Lets screens recompute (e.g. after you changed a shop type).
+    func touch() {
+        version += 1
+    }
+
     /// Removes everything (Settings → reset).
     func clear() {
         stored = Stored()
