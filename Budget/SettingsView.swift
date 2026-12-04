@@ -140,6 +140,11 @@ struct SettingsView: View {
             } label: {
                 Label("Category rules", systemImage: "wand.and.stars")
             }
+            NavigationLink {
+                ShopTypesView()
+            } label: {
+                Label("Shop types", systemImage: "storefront")
+            }
         } header: {
             Text("Bank")
         } footer: {

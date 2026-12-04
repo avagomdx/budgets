@@ -16,6 +16,8 @@ struct BackupFile: Codable {
     var goals: [GoalBackup]?
     var plannedPayments: [PlannedPaymentBackup]?
     var cash: CashBackup?
+    /// Settings → Shop types (shop type → "ask" or "category:<name>").
+    var shopTypes: [String: String]?
 }
 
 struct PlannedPaymentBackup: Codable {
@@ -270,7 +272,8 @@ enum BackupManager {
                           fixedCostTemplates: templateItems, periods: periodItems, expenses: expenseItems,
                           rules: ruleItems, goals: goalItems, plannedPayments: plannedItems,
                           cash: CashBackup(counted: CashWallet.counted, countedAt: CashWallet.countedAt,
-                                           withdrawals: withdrawalItems))
+                                           withdrawals: withdrawalItems),
+                          shopTypes: MerchantCodes.choices)
     }
 
     /// Writes a backup to a temporary file and returns its URL (for the share sheet).
@@ -398,6 +401,10 @@ enum BackupManager {
             payment.payeeName = item.payeeName
             payment.externalID = item.externalID
             context.insert(payment)
+        }
+
+        if let shopTypes = backup.shopTypes {
+            MerchantCodes.choices = shopTypes
         }
 
         if let cash = backup.cash {

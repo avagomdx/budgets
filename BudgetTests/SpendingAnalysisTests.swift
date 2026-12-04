@@ -118,3 +118,50 @@ final class SpendingAnalysisTests: XCTestCase {
         XCTAssertEqual(start, day(2026, 9, 1))  // Revolut only goes back to September; the savings account doesn't count
     }
 }
+
+@MainActor
+final class ShopTypeTests: XCTestCase {
+    private var context: ModelContext!
+
+    override func setUp() async throws {
+        context = try makeTestContext()
+        UserDefaults.standard.removeObject(forKey: MerchantCodes.choicesKey)
+    }
+
+    override func tearDown() async throws {
+        UserDefaults.standard.removeObject(forKey: MerchantCodes.choicesKey)
+    }
+
+    func testYourShopTypeChoiceGoesBeforeTheBuiltInLists() {
+        let transport = BudgetCategory(name: "Transport", icon: "car", colorName: "blue", budget: 0, sortOrder: 0)
+        let car = BudgetCategory(name: "My car", icon: "car", colorName: "red", budget: 0, sortOrder: 1)
+        context.insert(transport)
+        context.insert(car)
+        let key = MerchantCodes.key(for: "5541")!
+        MerchantCodes.setChoice(.category("My car"), forKey: key)
+
+        let result = AutoCategory.classify(text: "SHELL 1234", mcc: "5541", in: [transport, car])
+        XCTAssertEqual(result?.category.name, "My car")
+        XCTAssertEqual(result?.confidence, .likely)
+        // Without a code, the shop name decides as before.
+        XCTAssertEqual(AutoCategory.classify(text: "SHELL 1234", in: [transport, car])?.category.name, "Transport")
+    }
+
+    func testAskMeMakesItUnsure() {
+        let household = BudgetCategory(name: "Household", icon: "house", colorName: "brown", budget: 0, sortOrder: 0)
+        context.insert(household)
+        MerchantCodes.setChoice(.ask, forKey: MerchantCodes.key(for: "5311")!)
+
+        let result = AutoCategory.classify(text: "HEMA Utrecht", mcc: "5311", in: [household])
+        XCTAssertEqual(result?.category.name, "Household")
+        XCTAssertEqual(result?.confidence, .unsure)
+    }
+
+    func testCodesOutsideEveryTypeAndRenaming() {
+        XCTAssertEqual(MerchantCodes.key(for: "1234"), "code 1234")
+        XCTAssertNil(MerchantCodes.key(for: ""))
+        MerchantCodes.setChoice(.category("Fun"), forKey: "code 1234")
+        MerchantCodes.renameCategory(from: "Fun", to: "Leisure")
+        XCTAssertEqual(MerchantCodes.choice(forKey: "code 1234"), .category("Leisure"))
+    }
+}

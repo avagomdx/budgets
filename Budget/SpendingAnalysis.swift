@@ -131,7 +131,8 @@ enum SpendingAnalysis {
         let categories = data.categories.map { "\($0.persistentModelID.hashValue):\($0.name)" }.joined(separator: ",")
         let rules = data.rules.map { "\($0.pattern)>\($0.category?.persistentModelID.hashValue ?? 0)" }.joined(separator: ",")
         let memory = remembered.map { "\($0.key)>\($0.value.persistentModelID.hashValue)" }.sorted().joined(separator: ",")
-        return [categories, rules, memory, "\(data.history.version)"].joined(separator: "|")
+        let shopTypes = MerchantCodes.choices.map { "\($0.key)>\($0.value)" }.sorted().joined(separator: ",")
+        return [categories, rules, memory, shopTypes, "\(data.history.version)"].joined(separator: "|")
     }
 
     /// Shops you put in a category yourself: your checked bank expenses.
