@@ -10,6 +10,15 @@
       "bundleIdentifier": "com.anthony.budget",
       "versions": [
         {
+          "version": "1.10.2",
+          "buildVersion": "34",
+          "date": "2026-12-04T12:21:32Z",
+          "localizedDescription": "Settings: Shop types, choose the category per kind of shop",
+          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.10.2/Budget.ipa",
+          "size": 2273617,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.10.1",
           "buildVersion": "33",
           "date": "2026-12-04T12:02:15Z",
@@ -88,15 +97,6 @@
           "localizedDescription": "Pending bank payments show up right away",
           "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.8.0/Budget.ipa",
           "size": 2015930,
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.7.1",
-          "buildVersion": "24",
-          "date": "2026-12-01T07:21:17Z",
-          "localizedDescription": "Step-by-step guide for connecting your bank with Enable Banking",
-          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.7.1/Budget.ipa",
-          "size": 2000129,
           "minOSVersion": "17.0"
         }
       ],
