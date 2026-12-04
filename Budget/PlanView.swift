@@ -124,6 +124,11 @@ struct PlanView: View {
     private func insightsSection(for period: BudgetPeriod) -> some View {
         Section {
             NavigationLink {
+                SpendingHistoryView()
+            } label: {
+                Label("Spending per category", systemImage: "chart.bar.doc.horizontal")
+            }
+            NavigationLink {
                 TrendsView()
             } label: {
                 Label("Trends", systemImage: "chart.bar")
@@ -202,6 +207,21 @@ struct PeriodBudgetsView: View {
             Section {
                 AmountRow(title: "Total", amount: period.totalBudgets)
                     .fontWeight(.semibold)
+            }
+
+            Section {
+                NavigationLink {
+                    SuggestBudgetsView(period: period)
+                } label: {
+                    Label("Suggest budgets from your spending", systemImage: "wand.and.stars")
+                }
+                NavigationLink {
+                    CheckPaymentsView()
+                } label: {
+                    Label("Check uncertain payments", systemImage: "checklist")
+                }
+            } footer: {
+                Text("Suggestions are based on what you spent in your last full periods, also before you used Budget (from your bank's history).")
             }
 
             Section {

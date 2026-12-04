@@ -103,6 +103,7 @@ enum BankSync {
             // Everything below works with booked payments; pending ones are handled at the end.
             let fetched = (transactions: all.transactions.filter { !$0.isPending }, ownIBANs: all.ownIBANs)
             let pending = all.transactions.filter(\.isPending)
+            SpendingHistory.shared.merge(fetched.transactions, ownIBANs: fetched.ownIBANs, from: fetchFrom)
             if shouldLearn {
                 FixedCostMatcher.learn(from: fetched, context: context)
             }
@@ -165,7 +166,7 @@ enum BankSync {
             expense.needsReview = true
             context.insert(expense)
             expense.category = remembered[transaction.merchantKey]
-                ?? AutoCategory.suggest(for: transaction.counterparty + " " + transaction.details,
+                ?? AutoCategory.suggest(for: transaction.counterparty + " " + transaction.details, mcc: transaction.mcc,
                                         in: categories, rules: rules)
             added += 1
         }

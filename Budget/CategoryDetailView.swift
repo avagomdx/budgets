@@ -8,6 +8,9 @@ struct CategoryDetailView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \Expense.date, order: .reverse) private var expenses: [Expense]
     @Query(sort: \BudgetPeriod.startDate) private var periods: [BudgetPeriod]
+    @Query(sort: \BudgetCategory.sortOrder) private var categories: [BudgetCategory]
+    @Query private var rules: [CategoryRule]
+    @State private var history = SpendingHistory.shared
     @State private var editing: Expense?
 
     var body: some View {
@@ -20,6 +23,15 @@ struct CategoryDetailView: View {
         let fixedTotal = fixedItems.reduce(Decimal(0)) { $0 + $1.money }
         let budget = PeriodManager.effectiveBudget(category: category, period: period,
                                                    periods: periods, expenses: expenses)
+        let _ = (history.version, rules.count)
+        let data = SpendingAnalysis.Inputs(context: context, expenses: expenses, categories: categories, periods: periods)
+        let ranges = SpendingAnalysis.ranges(periods: periods)
+        let rows = ranges.map { range in
+            CategoryHistorySection.Row(range: range,
+                                       total: SpendingAnalysis.total(for: category, in: SpendingAnalysis.entries(in: range, data: data)))
+        }
+        let suggestion = SpendingAnalysis.suggestion(for: category, data: data, ranges: ranges)
+        let toCheck = rows.reduce(0) { $0 + $1.total.toCheckCount }
 
         List {
             Section {
@@ -36,6 +48,26 @@ struct CategoryDetailView: View {
             } header: {
                 Text(AppFormat.periodTitle(start: period.startDate, lastDay: period.lastDay))
             }
+
+            CategoryBudgetSection(category: category, period: period, suggestion: suggestion)
+                .id("\(period.persistentModelID.hashValue)-\(category.persistentModelID.hashValue)")
+
+            if toCheck > 0 {
+                Section {
+                    NavigationLink {
+                        CheckPaymentsView(category: category)
+                    } label: {
+                        Label(toCheck == 1 ? "1 payment to check" : "\(toCheck) payments to check",
+                              systemImage: "checklist")
+                            .foregroundStyle(.orange)
+                    }
+                } footer: {
+                    Text("Payments from your bank's history that might be \(category.name). They count once you check them.")
+                }
+            }
+
+            CategoryHistorySection(category: category, rows: rows, budget: budget,
+                                   isComplete: { data.isComplete($0) })
 
             if !fixedItems.isEmpty {
                 Section {

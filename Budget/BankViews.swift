@@ -1002,7 +1002,7 @@ struct TransactionImportView: View {
                 }
                 let category = transaction.isDebit
                     ? (remembered[transaction.merchantKey]
-                        ?? AutoCategory.suggest(for: transaction.counterparty + " " + transaction.details,
+                        ?? AutoCategory.suggest(for: transaction.counterparty + " " + transaction.details, mcc: transaction.mcc,
                                                 in: categories, rules: rules))
                     : nil
                 newRows.append(Row(transaction: transaction,

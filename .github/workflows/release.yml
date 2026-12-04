@@ -49,6 +49,10 @@ jobs:
       - name: Choose version number and notes
         run: |
           VERSION="$REQUESTED_VERSION"
+          # "[1.10.0]" in the commit message releases exactly that version.
+          if [ -z "$VERSION" ]; then
+            VERSION=$(printf '%s' "$RAW_NOTES" | grep -oE '\[[0-9]+\.[0-9]+\.[0-9]+\]' | head -n 1 | tr -d '[]' || true)
+          fi
           # "[minor]" or "[major]" in the commit message gives 1.7.0 or 2.0.0 instead of 1.6.6.
           BUMP=patch
           case "$RAW_NOTES" in
@@ -82,7 +86,7 @@ jobs:
           if [ -z "$NOTES" ] || [[ "$NOTES" == Merge* ]]; then
             NOTES=$(git log --format=%s -n 50 | grep -v -e '^AltStore source' -e '^Merge ' | head -n 1)
           fi
-          NOTES=$(printf '%s' "$NOTES" | sed -E 's/ *\[(minor|major)\] *//g')
+          NOTES=$(printf '%s' "$NOTES" | sed -E 's/ *\[(minor|major|[0-9]+\.[0-9]+\.[0-9]+)\] *//g')
           [ -z "$NOTES" ] && NOTES="New version"
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "NOTES=$NOTES" >> "$GITHUB_ENV"

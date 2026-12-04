@@ -236,6 +236,7 @@ enum PeriodManager {
         for item in (try? context.fetch(FetchDescriptor<IncomeSource>())) ?? [] { context.delete(item) }
         for item in (try? context.fetch(FetchDescriptor<FixedCostTemplate>())) ?? [] { context.delete(item) }
         context.saveOrReport()
+        SpendingHistory.shared.clear()
     }
 
     // MARK: - Looking up periods

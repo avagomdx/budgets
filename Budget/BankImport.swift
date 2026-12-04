@@ -18,11 +18,14 @@ struct FetchedTransaction: Identifiable, Hashable {
     /// Not booked yet ("pending" at the bank, e.g. a card payment the shop hasn't settled).
     /// Its ID and sometimes its amount and date change once it's booked.
     let isPending: Bool
+    /// The shop's merchant category code (ISO 18245), empty when the bank doesn't send one.
+    let mcc: String
 
     var merchantKey: String { MerchantKey.make(counterparty) }
 
     init(id: String, date: Date, amount: Decimal, isDebit: Bool, counterparty: String, details: String = "",
-         counterpartyIBAN: String = "", accountName: String = "", currency: String = "EUR", isPending: Bool = false) {
+         counterpartyIBAN: String = "", accountName: String = "", currency: String = "EUR", isPending: Bool = false,
+         mcc: String = "") {
         self.id = id
         self.date = date
         self.amount = amount
@@ -33,6 +36,7 @@ struct FetchedTransaction: Identifiable, Hashable {
         self.accountName = accountName
         self.currency = currency
         self.isPending = isPending
+        self.mcc = mcc
     }
 
     init?(_ transaction: BankTransaction, account: BankAccountLink) {
@@ -41,6 +45,7 @@ struct FetchedTransaction: Identifiable, Hashable {
         if ["CNCL", "RJCT", "SCHD"].contains(status) { return nil }
         // Pending or reserved: shown right away, replaced once it's booked.
         self.isPending = ["PDNG", "PEND", "PENDING", "HOLD"].contains(status)
+        self.mcc = (transaction.merchantCategoryCode ?? "").filter(\.isNumber)
         guard let money = transaction.transactionAmount else { return nil }
         let dateText = transaction.bookingDate ?? transaction.valueDate ?? transaction.transactionDate ?? ""
         guard let date = BankDates.parseDay(dateText) else { return nil }
@@ -407,7 +412,8 @@ enum BankLink {
 
     /// Transactions from all active connections since `from`, plus the IBANs of your own accounts.
     /// Booked transactions since `from`; with `includePending`, also ones the bank hasn't booked yet.
-    static func fetchTransactions(context: ModelContext, from: Date, includePending: Bool = false) async throws
+    static func fetchTransactions(context: ModelContext, from: Date, includePending: Bool = false,
+                                  longest: Bool = false) async throws
         -> (transactions: [FetchedTransaction], ownIBANs: Set<String>, failedAccounts: Int) {
         let connections = ((try? context.fetch(FetchDescriptor<BankConnection>())) ?? []).filter(\.isValid)
         guard !connections.isEmpty else { throw BankError.noConnections }
@@ -431,7 +437,7 @@ enum BankLink {
             var connectionOK = true
             for account in (connection.accounts ?? []) where account.isEnabled {
                 do {
-                    let raw = try await client.transactions(accountUID: account.uid, from: from)
+                    let raw = try await client.transactions(accountUID: account.uid, from: from, longest: longest)
                     result.append(contentsOf: raw.compactMap { FetchedTransaction($0, account: account) }
                         .filter { includePending || !$0.isPending })
                     succeeded += 1

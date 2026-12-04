@@ -73,6 +73,9 @@ struct RootView: View {
             Task {
                 do {
                     bankMessage = try await BankLink.handleCallback(url, context: context)
+                    // Banks often give a year or more of payments in the first hour after connecting:
+                    // keep them for the spending history and budget suggestions.
+                    _ = try? await SpendingHistory.shared.fetchLongHistory(context: context)
                 } catch {
                     bankMessage = error.localizedDescription
                 }
