@@ -90,6 +90,7 @@ enum SpendingAnalysis {
     }
 
     /// Everything you need to look at spending. Build it once per screen.
+    @MainActor
     struct Inputs {
         let expenses: [Expense]
         let categories: [BudgetCategory]
