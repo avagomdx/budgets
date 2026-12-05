@@ -5,8 +5,12 @@ import UIKit
 
 // MARK: - Bank setup (used in Settings and in the setup wizard)
 
-/// "Enable Banking app" and "Banks" sections. Put inside a List or Form.
+/// Bank sections, used in Settings and in the setup wizard: your banks (or one button to set up
+/// the connection), and the technical details under "Advanced". Put inside a List or Form.
 struct BankSetupSections: View {
+    /// The key, application ID and redirect URL. Off in the setup wizard: the guide handles them.
+    var showsAdvanced = true
+
     @Environment(\.modelContext) private var context
     @Query(sort: \BankConnection.createdAt) private var connections: [BankConnection]
 
@@ -18,6 +22,9 @@ struct BankSetupSections: View {
     @State private var pickedKeyURL: URL?
     @State private var message: String?
     @State private var showingGuide = false
+    @State private var disconnecting: BankConnection?
+    @State private var reconnecting: String?
+    @Environment(\.openURL) private var openURL
 
     private var isReady: Bool {
         !appID.trimmingCharacters(in: .whitespaces).isEmpty && hasKey
@@ -25,61 +32,49 @@ struct BankSetupSections: View {
 
     var body: some View {
         Section {
-            Button {
-                showingGuide = true
-            } label: {
-                Label(isReady ? "Set up step by step again" : "Set up step by step",
-                      systemImage: "list.number")
-                    .fontWeight(isReady ? .regular : .semibold)
-            }
-
-            Link(destination: URL(string: "https://enablebanking.com")!) {
-                Label("Open Enable Banking", systemImage: "safari")
-            }
-
-            Button {
-                importingKey = true
-            } label: {
-                HStack {
-                    Label(hasKey ? "Private key imported" : "Import private key (.pem)", systemImage: "key")
-                    Spacer()
-                    if hasKey {
-                        Image(systemName: "checkmark.circle.fill")
-                            .foregroundStyle(.green)
-                    }
+            if isReady {
+                ForEach(connections) { connection in
+                    connectionRow(connection)
+                }
+                .onDelete { offsets in
+                    disconnecting = offsets.first.map { connections[$0] }
+                }
+                NavigationLink {
+                    BankPickerView()
+                } label: {
+                    Label(connections.isEmpty ? "Connect a bank" : "Connect another bank", systemImage: "plus")
+                }
+            } else {
+                Button {
+                    showingGuide = true
+                } label: {
+                    Label("Connect my bank", systemImage: "building.columns")
+                        .fontWeight(.semibold)
                 }
             }
-
-            TextField("Application ID", text: $appID)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .font(.system(.footnote, design: .monospaced))
-
-            TextField(BankSettings.defaultRedirectURL, text: $redirectURL)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .keyboardType(.URL)
-                .font(.footnote)
         } header: {
-            Text("Step 1 · Enable Banking app")
+            Text("Your banks")
         } footer: {
-            Text("New to this? \"Set up step by step\" walks you through it. In short: register a free Production app at Enable Banking with the redirect URL below, link your own accounts there, then import the .pem file it gives you; the application ID is filled in from the file name. The key stays in this iPhone's keychain. Leave the redirect URL empty to use the default.")
+            Text(isReady
+                 ? "Tap an expired bank to connect it again."
+                 : "A step-by-step guide: about 10 minutes, all on this iPhone.")
         }
         .sheet(isPresented: $showingGuide, onDismiss: {
             hasKey = BankSettings.hasPrivateKey
         }) {
             BankSetupGuideView()
         }
-        .sheet(isPresented: $importingKey, onDismiss: {
-            if let url = pickedKeyURL {
-                pickedKeyURL = nil
-                importKey(from: url)
+        .confirmationDialog("Disconnect \(disconnecting?.bankName ?? "")?",
+                            isPresented: Binding(get: { disconnecting != nil }, set: { if !$0 { disconnecting = nil } }),
+                            titleVisibility: .visible, presenting: disconnecting) { connection in
+            Button("Disconnect", role: .destructive) {
+                disconnecting = nil
+                context.delete(connection)
+                context.saveOrReport()
             }
-        }) {
-            DocumentPicker(contentTypes: [.item]) { url in
-                pickedKeyURL = url
-            }
-            .ignoresSafeArea()
+            Button("Cancel", role: .cancel) { disconnecting = nil }
+        } message: { _ in
+            Text("Syncing and balances for this bank stop. Payments already imported stay.")
         }
         .alert("Bank connections",
                isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
@@ -88,52 +83,103 @@ struct BankSetupSections: View {
             Text(message ?? "")
         }
 
-        Section {
-            ForEach(connections) { connection in
-                connectionRow(connection)
-            }
-            .onDelete { offsets in
-                for index in offsets {
-                    context.delete(connections[index])
+        if showsAdvanced {
+            Section {
+                DisclosureGroup("Advanced") {
+                    Button {
+                        showingGuide = true
+                    } label: {
+                        Label("Set up step by step", systemImage: "list.number")
+                    }
+                    Button {
+                        importingKey = true
+                    } label: {
+                        HStack {
+                            Label(hasKey ? "Private key imported" : "Import private key (.pem)", systemImage: "key")
+                            Spacer()
+                            if hasKey {
+                                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                            }
+                        }
+                    }
+                    LabeledContent("Application ID") {
+                        TextField("From Enable Banking", text: $appID)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .multilineTextAlignment(.trailing)
+                            .font(.system(.footnote, design: .monospaced))
+                    }
+                    LabeledContent("Redirect URL") {
+                        TextField("Default", text: $redirectURL)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .keyboardType(.URL)
+                            .multilineTextAlignment(.trailing)
+                            .font(.footnote)
+                    }
+                    Link(destination: URL(string: "https://enablebanking.com")!) {
+                        Label("Open Enable Banking", systemImage: "safari")
+                    }
                 }
-                context.saveOrReport()
+            } footer: {
+                Text("Your Enable Banking key and application. The redirect URL is \(BankSettings.defaultRedirectURL) unless you fill in another.")
             }
-
-            NavigationLink {
-                BankPickerView()
-            } label: {
-                Label(connections.isEmpty ? "Connect a bank" : "Connect another bank", systemImage: "plus")
+            .sheet(isPresented: $importingKey, onDismiss: {
+                if let url = pickedKeyURL {
+                    pickedKeyURL = nil
+                    importKey(from: url)
+                }
+            }) {
+                DocumentPicker(contentTypes: [.item]) { url in
+                    pickedKeyURL = url
+                }
+                .ignoresSafeArea()
             }
-            .disabled(!isReady)
-        } header: {
-            Text("Step 2 · Your banks")
-        } footer: {
-            Text(isReady
-                 ? "Your bank's login opens in Safari and sends you back here. Access lasts 90–180 days; after that, connect the bank again."
-                 : "Finish step 1 first.")
         }
     }
 
     private func connectionRow(_ connection: BankConnection) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(connection.bankName).font(.headline)
-                Spacer()
-                if connection.isValid {
-                    Text("Until \(connection.validUntil.formatted(date: .abbreviated, time: .omitted))")
+        Button {
+            if !connection.isValid { reconnect(connection) }
+        } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text(connection.bankName).font(.headline).foregroundStyle(.primary)
+                    Spacer()
+                    if reconnecting == connection.bankName {
+                        ProgressView()
+                    } else if connection.isValid {
+                        Text("Until \(connection.validUntil.formatted(date: .abbreviated, time: .omitted))")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Label("Expired · Connect again", systemImage: "arrow.clockwise")
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                    }
+                }
+                ForEach(connection.accounts ?? []) { account in
+                    Text(account.iban.isEmpty ? account.displayName : "\(account.displayName) · \(account.iban)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                } else {
-                    Text("Expired, reconnect")
-                        .font(.caption)
-                        .foregroundStyle(.red)
                 }
             }
-            ForEach(connection.accounts ?? []) { account in
-                Text(account.iban.isEmpty ? account.displayName : "\(account.displayName) · \(account.iban)")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// Opens the same bank's login again; the new connection replaces the expired one.
+    private func reconnect(_ connection: BankConnection) {
+        reconnecting = connection.bankName
+        Task {
+            do {
+                let bank = ASPSP(name: connection.bankName, country: connection.bankCountry,
+                                 maximumConsentValidity: nil, logo: nil)
+                openURL(try await BankLink.start(bank: bank))
+            } catch {
+                message = error.localizedDescription
             }
+            reconnecting = nil
         }
     }
 
@@ -190,7 +236,7 @@ struct BankSettingsView: View {
                     Label("Import transactions", systemImage: "list.bullet.rectangle")
                 }
             } header: {
-                Text("Step 3 · Import")
+                Text("Import")
             } footer: {
                 Text("Fixed costs and income: finds recurring payments and income in the last six months. Transactions: adds your payments as expenses after you've reviewed them, with categories filled in for well-known shops. You can also start these from the Plan tab (fixed costs, income) and the + button in Transactions.")
             }

@@ -112,7 +112,6 @@ struct AssignCategoriesView: View {
     @Query(sort: \BudgetCategory.sortOrder) private var categories: [BudgetCategory]
 
     @State private var newCategoryFor: FixedCostTemplate?
-    @State private var newCategoryName = ""
 
     var body: some View {
         List {
@@ -134,19 +133,15 @@ struct AssignCategoriesView: View {
                     }
                 }
             } footer: {
-                Text("The category is applied to every period, including earlier ones, so the breakdown by category is complete. Use \"New category…\" for things like Housing, Insurance or Subscriptions.")
+                Text("The category counts for every period.")
             }
         }
-        .navigationTitle("Assign categories")
+        .navigationTitle("Fixed cost categories")
         .navigationBarTitleDisplayMode(.inline)
-        .alert("New category",
-               isPresented: Binding(get: { newCategoryFor != nil },
-                                    set: { if !$0 { newCategoryFor = nil } })) {
-            TextField("e.g. Housing", text: $newCategoryName)
-            Button("Add") { addCategory() }
-            Button("Cancel", role: .cancel) { newCategoryName = "" }
-        } message: {
-            Text("It's created without a budget. You can set one later in Plan → Categories & budgets.")
+        .sheet(item: $newCategoryFor) { template in
+            CategoryEditSheet(category: nil) { category in
+                assign(category, to: template)
+            }
         }
     }
 
@@ -166,7 +161,6 @@ struct AssignCategoriesView: View {
             }
             Divider()
             Button {
-                newCategoryName = ""
                 newCategoryFor = template
             } label: {
                 Label("New category…", systemImage: "plus")
@@ -192,14 +186,6 @@ struct AssignCategoriesView: View {
         PeriodManager.syncCategory(of: template, context: context)
     }
 
-    private func addCategory() {
-        let name = newCategoryName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty, let template = newCategoryFor else { return }
-        let category = CategoryFactory.make(name: name, context: context)
-        assign(category, to: template)
-        newCategoryName = ""
-        newCategoryFor = nil
-    }
 }
 
 // MARK: - Variable vs fixed per category

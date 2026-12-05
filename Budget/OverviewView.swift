@@ -20,6 +20,7 @@ struct OverviewView: View {
     @State private var confirmingRemovePlanned = false
     @State private var showingBankSetup = false
     @State private var showingMoneyCheck = false
+    @State private var editingPlanned: PlannedPayment?
     @State private var updates = AppUpdates.shared
 
     private var hasBank: Bool {
@@ -51,15 +52,13 @@ struct OverviewView: View {
                 ToolbarItem(placement: .topBarLeading) {
                     menu
                 }
-                if hasBank {
-                    ToolbarItem(placement: .primaryAction) {
-                        Button {
-                            showingAdd = true
-                        } label: {
-                            Image(systemName: "plus")
-                        }
-                        .accessibilityLabel("Add an expense by hand")
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        showingAdd = true
+                    } label: {
+                        Image(systemName: "plus")
                     }
+                    .accessibilityLabel("Add a payment")
                 }
             }
             .refreshable {
@@ -85,6 +84,9 @@ struct OverviewView: View {
             }
             .navigationDestination(isPresented: $showingMoneyCheck) {
                 MoneyNowView()
+            }
+            .sheet(item: $editingPlanned) { payment in
+                PlannedPaymentEditView(payment: payment, defaultDate: payment.date)
             }
             .sheet(isPresented: $showingBreakdown) {
                 if let period {
@@ -156,7 +158,7 @@ struct OverviewView: View {
             Section {
                 Label("Planned period", systemImage: "calendar.badge.clock")
                     .font(.headline)
-                Text("Starts on \(period.startDate.formatted(.dateTime.day().month(.wide))). Tap its income, fixed costs or planned payments below to change them for this period.")
+                Text("Starts on \(period.startDate.formatted(.dateTime.day().month(.wide))). Change its income and fixed costs in Plan.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 Button("Remove this planned period", role: .destructive) {
@@ -185,10 +187,6 @@ struct OverviewView: View {
             }
         }
 
-        if bankConnections.isEmpty && !bankPromptDismissed {
-            bankPrompt
-        }
-
         upcomingSection(for: period)
 
         Section {
@@ -205,12 +203,18 @@ struct OverviewView: View {
             NavigationLink {
                 PeriodBudgetsView(period: period)
             } label: {
-                Label("Change budgets for this period", systemImage: "slider.horizontal.3")
+                LabeledContent {
+                    Text(period.totalBudgets.asCurrency).monospacedDigit()
+                } label: {
+                    Label("All budgets", systemImage: "slider.horizontal.3")
+                }
             }
         } header: {
             Text("Budgets")
-        } footer: {
-            Text("Budgets this period: " + period.totalBudgets.asCurrency + ".")
+        }
+
+        if bankConnections.isEmpty && !bankPromptDismissed {
+            bankPrompt
         }
     }
 
@@ -221,7 +225,13 @@ struct OverviewView: View {
         if !open.isEmpty {
             Section {
                 ForEach(open.prefix(3)) { payment in
-                    PlannedPaymentRow(payment: payment)
+                    Button {
+                        editingPlanned = payment
+                    } label: {
+                        PlannedPaymentRow(payment: payment)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                 }
                 NavigationLink {
                     PlannedPaymentsView(period: period)

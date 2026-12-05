@@ -24,6 +24,7 @@ struct SettingsView: View {
     @Environment(\.openURL) private var openURL
     @State private var checkingUpdates = false
     @State private var updateResult: String?
+    @State private var changingPayday = false
 
     private var rule: PaydayRule {
         PaydayRule(day: paydayDay,
@@ -96,9 +97,15 @@ struct SettingsView: View {
     private var listWithHandlers: some View {
         settingsList
             .navigationTitle("Settings")
-            .onChange(of: paydayDay) { _, _ in applyRule() }
-            .onChange(of: saturdayRaw) { _, _ in applyRule() }
-            .onChange(of: sundayRaw) { _, _ in applyRule() }
+            .sheet(isPresented: $changingPayday) {
+                PaydaySheet(rule: rule, current: currentPeriod) { newRule in
+                    newRule.save()
+                    paydayDay = newRule.day
+                    saturdayRaw = newRule.saturday.rawValue
+                    sundayRaw = newRule.sunday.rawValue
+                    applyRule()
+                }
+            }
     }
 
     private var settingsList: some View {
@@ -178,14 +185,14 @@ struct SettingsView: View {
         } header: {
             Text("Data")
         } footer: {
-            Text("Your data is stored only on this iPhone. Make a backup now and then, and save it in Files or iCloud Drive: deleting the app deletes your data. The CSV contains all expenses and fixed costs, with their category and period.")
+            Text("Your data is only on this iPhone. Make a backup now and then, and keep it in Files or iCloud Drive.")
         }
     }
 
     private var aboutSection: some View {
         Section {
             LabeledContent("Version", value: appVersion)
-            LabeledContent("Expenses recorded", value: "\(expenses.count)")
+            LabeledContent("Payments", value: "\(expenses.count)")
             Button {
                 checkForUpdates()
             } label: {
@@ -232,21 +239,17 @@ struct SettingsView: View {
 
     private var paydaySection: some View {
         Section {
-            Picker("Salary arrives on day", selection: $paydayDay) {
-                ForEach(1...31, id: \.self) { day in
-                    Text("\(day)").tag(day)
+            Button {
+                changingPayday = true
+            } label: {
+                LabeledContent("Salary arrives on day") {
+                    HStack(spacing: 6) {
+                        Text("\(paydayDay)")
+                        Image(systemName: "pencil").foregroundStyle(.secondary)
+                    }
                 }
             }
-            Picker("If it's a Saturday", selection: $saturdayRaw) {
-                ForEach(WeekendShift.allCases) { item in
-                    Text(item.title).tag(item.rawValue)
-                }
-            }
-            Picker("If it's a Sunday", selection: $sundayRaw) {
-                ForEach(WeekendShift.allCases) { item in
-                    Text(item.title).tag(item.rawValue)
-                }
-            }
+            .buttonStyle(.plain)
         } header: {
             Text("Pay day")
         } footer: {
@@ -421,7 +424,7 @@ struct CategoriesSettingsView: View {
                     Label("Add category", systemImage: "plus")
                 }
             } footer: {
-                Text("Tap a category to change its name, icon, color or budget. Swipe left to delete, or tap Edit to reorder.")
+                Text("Tap to change, swipe to delete, Edit to reorder.")
             }
             .sheet(item: $editing) { category in
                 CategoryEditSheet(category: category)
@@ -434,11 +437,11 @@ struct CategoriesSettingsView: View {
                 Button {
                     autoCategorize()
                 } label: {
-                    Label("Auto-categorize \(uncategorized.count) expenses", systemImage: "wand.and.stars")
+                    Label("Auto-categorize \(uncategorized.count) payments", systemImage: "wand.and.stars")
                 }
                 .disabled(uncategorized.isEmpty)
             } footer: {
-                Text("Gives expenses without a category one based on the shop, e.g. Albert Heijn, Jumbo and Lidl → a category called Groceries or Boodschappen. Imported transactions get this automatically.")
+                Text("Gives payments without a category one, based on the shop.")
             }
         }
         .alert("Auto-categorize",
@@ -491,5 +494,71 @@ struct CategoriesSettingsView: View {
             category.sortOrder = index
         }
         context.saveOrReport()
+    }
+}
+
+
+/// Change your pay day, with what it does to the current period before you save.
+struct PaydaySheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let current: BudgetPeriod?
+    let onSave: (PaydayRule) -> Void
+    @State private var rule: PaydayRule
+
+    init(rule: PaydayRule, current: BudgetPeriod?, onSave: @escaping (PaydayRule) -> Void) {
+        self.current = current
+        self.onSave = onSave
+        _rule = State(initialValue: rule)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Picker("Salary arrives on day", selection: $rule.day) {
+                        ForEach(1...31, id: \.self) { day in
+                            Text("\(day)").tag(day)
+                        }
+                    }
+                    Picker("If it's a Saturday", selection: $rule.saturday) {
+                        ForEach(WeekendShift.allCases) { item in
+                            Text(item.title).tag(item)
+                        }
+                    }
+                    Picker("If it's a Sunday", selection: $rule.sunday) {
+                        ForEach(WeekendShift.allCases) { item in
+                            Text(item.title).tag(item)
+                        }
+                    }
+                }
+                if let current {
+                    let end = rule.nextPayday(after: current.startDate)
+                    let lastDay = Calendar.current.date(byAdding: .day, value: -1, to: end) ?? end
+                    Section {
+                        LabeledContent("Current period",
+                                       value: AppFormat.periodTitle(start: current.startDate, lastDay: lastDay))
+                        LabeledContent("Next payday", value: end.shortDayTitle)
+                    } header: {
+                        Text("After saving")
+                    } footer: {
+                        Text("Periods you planned ahead move along.")
+                    }
+                }
+            }
+            .navigationTitle("Pay day")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        onSave(rule)
+                        dismiss()
+                    }
+                    .fontWeight(.semibold)
+                }
+            }
+        }
     }
 }

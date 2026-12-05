@@ -73,7 +73,7 @@ struct CategoryHistorySection: View {
         } header: {
             Text("Spent per period")
         } footer: {
-            Text("Includes payments from before you used Budget, from your bank's history. Orange: payments Budget isn't sure about. They count once you check them. The dashed line is this period's budget.")
+            Text("Orange: uncertain payments, counted once you settle them. Dashed line: this period's budget.")
         }
     }
 }
@@ -143,7 +143,7 @@ struct CategoryPeriodPaymentsView: View {
             } header: {
                 Text("Payments · " + counted.reduce(Decimal(0)) { $0 + $1.amount }.asCurrency)
             } footer: {
-                Text("Tap an expense to change it. Touch and hold a payment from your bank's history to put that shop in another category.")
+                Text("Touch and hold a payment from your history to put that shop in another category.")
             }
         }
         .navigationTitle(category.name + " · " + range.shortTitle)
@@ -272,7 +272,7 @@ struct CheckPaymentsView: View {
                                         categories: categories)
                     }
                 } footer: {
-                    Text("Payments from your bank's history that Budget isn't sure about. They count towards a category, and towards its suggested budget, once you check them. Your choice is remembered for that shop.")
+                    Text("Your choice counts for every payment to that shop.")
                 }
             }
         }

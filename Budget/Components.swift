@@ -24,11 +24,12 @@ extension CategoryIcon {
     }
 }
 
-/// Period switcher: ‹ 20 Nov – 19 Dec ›  (tap the title to jump back to the current period)
+/// Period switcher: ‹ 20 Nov – 19 Dec ›. The arrows only move between existing periods;
+/// "Plan the next period" (where allowed) and "Back to today" are buttons of their own.
 struct PeriodSwitcher: View {
     let periods: [BudgetPeriod]
     @Binding var selectedID: PersistentIdentifier?
-    /// Lets you go one period past the current one, creating it so you can plan it.
+    /// Shows "Plan the next period" at the last period, creating it so you can plan it.
     var allowsPlanning = false
 
     @Environment(\.modelContext) private var context
@@ -55,11 +56,12 @@ struct PeriodSwitcher: View {
     private var subtitle: String {
         guard let selected else { return "" }
         if selected.isCurrent { return "Current period" }
-        if selected.isUpcoming { return "Upcoming · tap for current" }
-        return "Tap for current period"
+        if selected.isUpcoming { return "Next period" }
+        return "Earlier period"
     }
 
     var body: some View {
+        VStack(spacing: 8) {
         HStack {
             Button {
                 if let index = selectedIndex, index > 0 {
@@ -73,42 +75,50 @@ struct PeriodSwitcher: View {
 
             Spacer()
 
-            Button {
-                selectedID = nil
-            } label: {
-                VStack(spacing: 2) {
-                    if let selected {
-                        Text(AppFormat.periodTitle(start: selected.startDate, lastDay: selected.lastDay))
-                            .font(.headline)
-                        Text(subtitle)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        Text("No period").font(.headline)
-                    }
+            VStack(spacing: 2) {
+                if let selected {
+                    Text(AppFormat.periodTitle(start: selected.startDate, lastDay: selected.lastDay))
+                        .font(.headline)
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("No period").font(.headline)
                 }
             }
-            .buttonStyle(.plain)
 
             Spacer()
 
             Button {
                 if let index = selectedIndex, index < periods.count - 1 {
                     selectedID = periods[index + 1].persistentModelID
-                } else if canPlanNext, let selected {
-                    let next = PeriodManager.planNextPeriod(after: selected, context: context)
-                    selectedID = next.persistentModelID
                 }
             } label: {
-                if canPlanNext {
-                    Image(systemName: "calendar.badge.plus").font(.headline)
-                } else {
-                    Image(systemName: "chevron.right").font(.headline)
-                }
+                Image(systemName: "chevron.right").font(.headline)
             }
             .buttonStyle(.borderless)
-            .disabled(isLast && !canPlanNext)
-            .accessibilityLabel(canPlanNext ? "Plan next period" : "Next period")
+            .disabled(isLast)
+            .accessibilityLabel("Next period")
+        }
+
+        if let selected, !selected.isCurrent {
+            Button {
+                selectedID = nil
+            } label: {
+                Label("Back to the current period", systemImage: "arrow.uturn.backward")
+                    .font(.subheadline)
+            }
+            .buttonStyle(.borderless)
+        } else if canPlanNext, let selected {
+            Button {
+                let next = PeriodManager.planNextPeriod(after: selected, context: context)
+                selectedID = next.persistentModelID
+            } label: {
+                Label("Plan the next period", systemImage: "calendar.badge.plus")
+                    .font(.subheadline)
+            }
+            .buttonStyle(.borderless)
+        }
         }
         .padding(.vertical, 2)
     }
@@ -243,7 +253,7 @@ struct AddExpenseButton: View {
 
     var body: some View {
         Button(action: action) {
-            Label("Add expense", systemImage: "plus")
+            Label("Add payment", systemImage: "plus")
                 .font(.headline)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 4)
@@ -253,5 +263,53 @@ struct AddExpenseButton: View {
         .shadow(color: .black.opacity(0.15), radius: 8, y: 3)
         .padding(.horizontal)
         .padding(.bottom, 8)
+    }
+}
+
+/// A small sheet to type one amount, with Cancel and Save. Used for counting cash and for
+/// your bank balance when no bank is connected.
+struct AmountSheet: View {
+    let title: String
+    let message: String
+    let initial: Decimal?
+    let onSave: (Decimal) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var text = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    AmountField(placeholder: "0.00", text: $text)
+                        .focused($focused)
+                } footer: {
+                    Text(message)
+                }
+            }
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        if let value = text.parsedNonNegativeAmount {
+                            onSave(value)
+                            dismiss()
+                        }
+                    }
+                    .fontWeight(.semibold)
+                    .disabled(text.parsedNonNegativeAmount == nil)
+                }
+            }
+            .onAppear {
+                text = initial.map { $0.editableAmount } ?? ""
+                focused = true
+            }
+        }
+        .presentationDetents([.medium])
     }
 }

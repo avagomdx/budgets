@@ -86,7 +86,7 @@ struct ExpensesView: View {
                                 .fontWeight(.medium)
                         }
                     } footer: {
-                        Text("Fixed costs are already taken off at the start of the period, so these would be counted twice. Tap to remove them.")
+                        Text("Fixed costs are already taken off at the start of the period.")
                     }
                 }
 
@@ -123,23 +123,12 @@ struct ExpensesView: View {
             }
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
-                    Menu {
-                        Button {
-                            showingAdd = true
-                        } label: {
-                            Label(hasBank ? "Add an expense by hand" : "Add an expense", systemImage: "square.and.pencil")
-                        }
-                        if hasBank {
-                            Button {
-                                showingImport = true
-                            } label: {
-                                Label("Import older bank payments", systemImage: "square.and.arrow.down")
-                            }
-                        }
+                    Button {
+                        showingAdd = true
                     } label: {
                         Image(systemName: "plus")
                     }
-                    .accessibilityLabel("Add")
+                    .accessibilityLabel("Add a payment")
                 }
             }
             .navigationDestination(isPresented: $showingImport) {

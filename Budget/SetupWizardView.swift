@@ -298,11 +298,11 @@ struct SetupWizardView: View {
     private var bankStep: some View {
         Form {
             Section {
-                Text("Connect ABN AMRO, Revolut or another bank to import your fixed costs and transactions instead of typing them in. This is optional: you can skip it and do it later in Settings.")
+                Text("Connect your banks, and Budget finds your income, fixed costs and payments for you. You can also skip this and do it later.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
-            BankSetupSections()
+            BankSetupSections(showsAdvanced: false)
         }
     }
 
@@ -392,6 +392,11 @@ struct SetupWizardView: View {
                             TextField("Name", text: $cost.name)
                             AmountField(placeholder: "0.00", text: $cost.amountText)
                                 .frame(maxWidth: 140)
+                        }
+                        if !cost.name.trimmingCharacters(in: .whitespaces).isEmpty && cost.amount == 0 {
+                            Label("Amount missing: not added without one", systemImage: "exclamationmark.circle")
+                                .font(.caption)
+                                .foregroundStyle(.orange)
                         }
                         Button {
                             editingCostID = cost.id
@@ -496,6 +501,20 @@ struct SetupWizardView: View {
                 Text("Tap an icon to change it and its color. Money you don't spend in a period moves on to the next one automatically.")
             }
 
+            let skipped = fixedCosts.filter { !$0.name.trimmingCharacters(in: .whitespaces).isEmpty && $0.amount == 0 }
+            if !skipped.isEmpty {
+                Section {
+                    ForEach(skipped) { cost in
+                        Label("\(cost.name): no amount", systemImage: "exclamationmark.circle")
+                            .foregroundStyle(.orange)
+                    }
+                } header: {
+                    Text("Not added")
+                } footer: {
+                    Text("Go back to Fixed costs to fill in an amount, or add them later in Plan.")
+                }
+            }
+
             if buffer < 0 {
                 Section {
                     Label("Your fixed costs and budgets are \((-buffer).asCurrency) more than your income.",
@@ -527,6 +546,20 @@ struct SetupWizardView: View {
                 Text("First period: \(AppFormat.periodTitle(start: firstPeriodStart, lastDay: firstPeriodLastDay))")
             }
 
+            let skipped = fixedCosts.filter { !$0.name.trimmingCharacters(in: .whitespaces).isEmpty && $0.amount == 0 }
+            if !skipped.isEmpty {
+                Section {
+                    ForEach(skipped) { cost in
+                        Label("\(cost.name): no amount", systemImage: "exclamationmark.circle")
+                            .foregroundStyle(.orange)
+                    }
+                } header: {
+                    Text("Not added")
+                } footer: {
+                    Text("Go back to Fixed costs to fill in an amount, or add them later in Plan.")
+                }
+            }
+
             if buffer < 0 {
                 Section {
                     Label("Your fixed costs and budgets are \((-buffer).asCurrency) more than your income.",
@@ -538,7 +571,7 @@ struct SetupWizardView: View {
             }
 
             Section {
-                Text("From now on the app follows your pay periods. On every payday you get a short check-in to confirm your income and fixed costs for the new period.")
+                Text("On every payday you get a short check-in to confirm your income and fixed costs.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }

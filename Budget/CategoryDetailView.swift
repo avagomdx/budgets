@@ -14,6 +14,7 @@ struct CategoryDetailView: View {
     @State private var editing: Expense?
     @State private var editor: Editor?
     @State private var deleting: Expense?
+    @State private var editingCost: PeriodFixedCost?
 
     /// The category editor, opened at the top or at the budget.
     private enum Editor: Identifiable {
@@ -75,7 +76,7 @@ struct CategoryDetailView: View {
                             .foregroundStyle(.orange)
                     }
                 } footer: {
-                    Text("Payments from your bank's history that might be \(category.name). They count once you check them.")
+                    Text("Counted once you settle them.")
                 }
             }
 
@@ -85,7 +86,13 @@ struct CategoryDetailView: View {
             if !fixedItems.isEmpty {
                 Section {
                     ForEach(fixedItems) { cost in
-                        AmountRow(title: cost.name, subtitle: cost.detail, amount: cost.money)
+                        Button {
+                            editingCost = cost
+                        } label: {
+                            AmountRow(title: cost.name, subtitle: cost.detail, amount: cost.money)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
                     }
                 } header: {
                     Text("Fixed costs")
@@ -122,6 +129,9 @@ struct CategoryDetailView: View {
             }
         }
         .deletePaymentDialog($deleting)
+        .sheet(item: $editingCost) { cost in
+            FixedCostEditView(period: period, target: .edit(cost))
+        }
         .sheet(item: $editor) { mode in
             switch mode {
             case .category:

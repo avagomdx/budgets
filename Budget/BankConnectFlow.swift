@@ -41,6 +41,13 @@ final class BankConnectFlow {
         do {
             let connection = try await BankLink.handleCallback(url, context: context)
             phase = .importing(connection.bankName)
+            // Connected again: the expired connection of the same bank goes.
+            let all = (try? context.fetch(FetchDescriptor<BankConnection>())) ?? []
+            for old in all where !old.isValid && old.bankName == connection.bankName
+                && old.persistentModelID != connection.persistentModelID {
+                context.delete(old)
+            }
+            context.saveOrReport()
 
             // Banks often give a year or more of payments in the first hour after connecting.
             let before = SpendingHistory.shared.payments.count
