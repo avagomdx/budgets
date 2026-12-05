@@ -42,7 +42,7 @@ struct RootView: View {
     @AppStorage(AppLock.enabledKey) private var lockEnabled = false
     @Environment(\.modelContext) private var context
     @Environment(\.scenePhase) private var scenePhase
-    @State private var bankMessage: String?
+    @State private var bankFlow = BankConnectFlow.shared
     @State private var isLocked = AppLock.isEnabled
     @State private var saveProblem = SaveProblem.shared
 
@@ -71,21 +71,11 @@ struct RootView: View {
         .onOpenURL { url in
             guard BankLink.isCallback(url) else { return }
             Task {
-                do {
-                    bankMessage = try await BankLink.handleCallback(url, context: context)
-                    // Banks often give a year or more of payments in the first hour after connecting:
-                    // keep them for the spending history and budget suggestions.
-                    _ = try? await SpendingHistory.shared.fetchLongHistory(context: context)
-                } catch {
-                    bankMessage = error.localizedDescription
-                }
+                await BankConnectFlow.shared.handle(url, context: context)
             }
         }
-        .alert("Bank connection",
-               isPresented: Binding(get: { bankMessage != nil }, set: { if !$0 { bankMessage = nil } })) {
-            Button("OK", role: .cancel) { bankMessage = nil }
-        } message: {
-            Text(bankMessage ?? "")
+        .sheet(isPresented: Binding(get: { bankFlow.phase != nil }, set: { if !$0 { bankFlow.phase = nil } })) {
+            BankConnectedSheet()
         }
         .background {
             // Separate view, so the alert doesn't clash with the bank alert above.

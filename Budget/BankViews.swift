@@ -205,6 +205,8 @@ struct BankSettingsView: View {
 
 struct BankPickerView: View {
     @Environment(\.openURL) private var openURL
+    @Environment(\.dismiss) private var dismiss
+    @State private var flow = BankConnectFlow.shared
 
     private struct Country: Identifiable {
         let code: String
@@ -276,6 +278,10 @@ struct BankPickerView: View {
         .searchable(text: $searchText, prompt: "Search banks")
         .task(id: country) {
             await loadBanks()
+        }
+        .onChange(of: flow.continueCount) {
+            // "Continue" after connecting: back to where you came from.
+            dismiss()
         }
         .alert("Couldn't connect",
                isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {

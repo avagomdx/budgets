@@ -63,6 +63,7 @@ struct SetupWizardView: View {
     }
 
     @State private var step: Step = .welcome
+    @State private var bankFlow = BankConnectFlow.shared
     @State private var rule = PaydayRule.standard
     @State private var incomes: [DraftIncome] = [DraftIncome(name: "Salary")]
     @State private var fixedCosts: [DraftFixedCost] = []
@@ -109,6 +110,10 @@ struct SetupWizardView: View {
     var body: some View {
         NavigationStack {
             stepContent
+                .onChange(of: bankFlow.continueCount) {
+                    // "Continue" after connecting a bank: on to the next step.
+                    if step == .bank { move(by: 1) }
+                }
                 .scrollDismissesKeyboard(.interactively)
                 .navigationTitle(step.title)
                 .toolbar {
