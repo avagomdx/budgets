@@ -419,6 +419,8 @@ struct CategoriesSettingsView: View {
     @Query private var rules: [CategoryRule]
     @State private var pendingDelete: BudgetCategory?
     @State private var autoMessage: String?
+    @State private var editing: BudgetCategory?
+    @State private var adding = false
 
     private var uncategorized: [Expense] {
         expenses.filter { $0.category == nil }
@@ -428,12 +430,16 @@ struct CategoriesSettingsView: View {
         List {
             Section {
                 ForEach(categories) { category in
-                    NavigationLink {
-                        CategoryEditView(category: category)
+                    Button {
+                        editing = category
                     } label: {
                         HStack(spacing: 12) {
                             CategoryIcon(category: category)
                             Text(category.name)
+                                .foregroundStyle(.primary)
+                            Spacer()
+                            Image(systemName: "pencil")
+                                .foregroundStyle(.secondary)
                         }
                     }
                 }
@@ -444,13 +450,19 @@ struct CategoriesSettingsView: View {
                     }
                 }
 
-                NavigationLink {
-                    CategoryEditView(category: nil)
+                Button {
+                    adding = true
                 } label: {
                     Label("Add category", systemImage: "plus")
                 }
             } footer: {
-                Text("Budgets are set per period on Home or in Plan. Swipe left to delete, or tap Edit to reorder.")
+                Text("Tap a category to change its name, icon, color or budget. Swipe left to delete, or tap Edit to reorder.")
+            }
+            .sheet(item: $editing) { category in
+                CategoryEditSheet(category: category)
+            }
+            .sheet(isPresented: $adding) {
+                CategoryEditSheet(category: nil)
             }
 
             Section {

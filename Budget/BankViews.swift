@@ -348,7 +348,7 @@ struct CategoryMenu: View {
             }
             .font(.caption)
         }
-        .newCategoryAlert(isPresented: $addingCategory) { category in
+        .newCategorySheet(isPresented: $addingCategory) { category in
             selection = category
         }
     }

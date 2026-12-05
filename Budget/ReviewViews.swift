@@ -58,7 +58,7 @@ struct ToCheckSection: View {
             } footer: {
                 Text("New payments from your bank. Check the category and tap ✓. Swipe right if it's a fixed cost, planned payment, ATM withdrawal or not an expense at all.")
             }
-            .newCategoryAlert(isPresented: Binding(get: { newCategoryFor != nil },
+            .newCategorySheet(isPresented: Binding(get: { newCategoryFor != nil },
                                                    set: { if !$0 { newCategoryFor = nil } })) { category in
                 if let expense = newCategoryFor {
                     change(expense, to: category)

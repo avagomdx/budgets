@@ -25,7 +25,7 @@ struct CategoryPickerRow: View {
         } label: {
             Label("New category", systemImage: "plus")
         }
-        .newCategoryAlert(isPresented: $addingCategory) { category in
+        .newCategorySheet(isPresented: $addingCategory) { category in
             selection = category
         }
     }
@@ -33,48 +33,23 @@ struct CategoryPickerRow: View {
 
 // MARK: - Adding a category from anywhere
 
-/// Asks for a name and creates a category (or picks the existing one with that name).
-/// Budget, icon and color can be changed later in Settings.
-@MainActor
-struct NewCategoryAlert: ViewModifier {
+/// Opens the category editor (name, icon, color, budget) to create a category; `onCreate` gets it.
+struct NewCategorySheet: ViewModifier {
     @Binding var isPresented: Bool
     let onCreate: (BudgetCategory) -> Void
 
-    @Environment(\.modelContext) private var context
-    @State private var name = ""
-
     func body(content: Content) -> some View {
         content
-            .alert("New category", isPresented: $isPresented) {
-                TextField("Name", text: $name)
-                Button("Add") {
-                    add()
-                }
-                Button("Cancel", role: .cancel) {
-                    name = ""
-                }
-            } message: {
-                Text("You can set a budget, icon and color later in Plan → Categories & budgets.")
+            .sheet(isPresented: $isPresented) {
+                CategoryEditSheet(category: nil, onSave: onCreate)
             }
-    }
-
-    private func add() {
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        name = ""
-        guard !trimmed.isEmpty else { return }
-        let existing = (try? context.fetch(FetchDescriptor<BudgetCategory>())) ?? []
-        if let match = existing.first(where: { $0.name.localizedCaseInsensitiveCompare(trimmed) == .orderedSame }) {
-            onCreate(match)
-        } else {
-            onCreate(CategoryFactory.make(name: trimmed, context: context))
-        }
     }
 }
 
 extension View {
-    func newCategoryAlert(isPresented: Binding<Bool>,
+    func newCategorySheet(isPresented: Binding<Bool>,
                           onCreate: @escaping (BudgetCategory) -> Void) -> some View {
-        modifier(NewCategoryAlert(isPresented: isPresented, onCreate: onCreate))
+        modifier(NewCategorySheet(isPresented: isPresented, onCreate: onCreate))
     }
 }
 

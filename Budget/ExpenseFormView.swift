@@ -89,7 +89,7 @@ struct ExpenseFormView: View {
                 }
             }
             .scrollDismissesKeyboard(.interactively)
-            .newCategoryAlert(isPresented: $addingCategory) { category in
+            .newCategorySheet(isPresented: $addingCategory) { category in
                 selectedCategory = category
             }
             .confirmationDialog("Delete this expense?", isPresented: $confirmDelete, titleVisibility: .visible) {

@@ -12,6 +12,13 @@ struct CategoryDetailView: View {
     @Query private var rules: [CategoryRule]
     @State private var history = SpendingHistory.shared
     @State private var editing: Expense?
+    @State private var editor: Editor?
+
+    /// The category editor, opened at the top or at the budget.
+    private enum Editor: String, Identifiable {
+        case category, budget
+        var id: String { rawValue }
+    }
 
     var body: some View {
         let id = category.persistentModelID
@@ -35,22 +42,30 @@ struct CategoryDetailView: View {
 
         List {
             Section {
-                HStack(spacing: 12) {
-                    CategoryIcon(category: category, size: 44)
-                    VStack(alignment: .leading) {
-                        Text("Spent").font(.caption).foregroundStyle(.secondary)
-                        Text(spent.asCurrency)
-                            .font(.title2.weight(.bold))
-                            .monospacedDigit()
+                Button {
+                    editor = .category
+                } label: {
+                    HStack(spacing: 12) {
+                        CategoryIcon(category: category, size: 44)
+                        VStack(alignment: .leading) {
+                            Text("Spent").font(.caption).foregroundStyle(.secondary)
+                            Text(spent.asCurrency)
+                                .font(.title2.weight(.bold))
+                                .monospacedDigit()
+                                .foregroundStyle(.primary)
+                        }
+                        Spacer()
+                        Image(systemName: "pencil")
+                            .foregroundStyle(.secondary)
+                            .accessibilityLabel("Edit category")
                     }
                 }
-                BudgetBar(spent: spent, budget: budget, color: category.color)
+                .buttonStyle(.plain)
+
+                budgetCard(spent: spent, budget: budget, suggestion: suggestion)
             } header: {
                 Text(AppFormat.periodTitle(start: period.startDate, lastDay: period.lastDay))
             }
-
-            CategoryBudgetSection(category: category, period: period, suggestion: suggestion)
-                .id("\(period.persistentModelID.hashValue)-\(category.persistentModelID.hashValue)")
 
             if toCheck > 0 {
                 Section {
@@ -105,8 +120,69 @@ struct CategoryDetailView: View {
         }
         .navigationTitle(category.name)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button("Edit") { editor = .category }
+            }
+        }
+        .sheet(item: $editor) { mode in
+            CategoryEditSheet(category: category, period: period, focusBudget: mode == .budget)
+        }
         .sheet(item: $editing) { expense in
             ExpenseFormView(expense: expense)
+        }
+    }
+
+    /// Spent against the budget, with a pencil on the budget, and the suggestion if it differs.
+    @ViewBuilder
+    private func budgetCard(spent: Decimal, budget: Decimal, suggestion: SpendingAnalysis.Suggestion?) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if budget > 0 {
+                ProgressView(value: min(max(spent, 0), budget).double, total: budget.double)
+                    .tint(spent > budget ? .red : category.color)
+            }
+            HStack {
+                if budget > 0 {
+                    Text(spent > budget ? "\((spent - budget).asCurrency) over" : "\((budget - spent).asCurrency) left")
+                        .foregroundStyle(spent > budget ? Color.red : Color.secondary)
+                }
+                Spacer()
+                Button {
+                    editor = .budget
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(budget > 0 ? "of \(budget.asCurrency)" : "Set a budget")
+                        Image(systemName: "pencil")
+                    }
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(budget > 0 ? "Budget \(budget.asCurrency), change" : "Set a budget")
+            }
+            .font(.caption)
+            .monospacedDigit()
+
+            if let suggestion, suggestion.amount != budget {
+                HStack {
+                    Label("Suggested: \(suggestion.amount.asCurrency)", systemImage: "wand.and.stars")
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Use") {
+                        PeriodManager.setBudget(suggestion.amount, for: category, in: period, context: context)
+                        for later in periods where later.startDate > period.startDate {
+                            PeriodManager.setBudget(suggestion.amount, for: category, in: later, context: context)
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
+                .font(.caption)
+                .padding(.top, 4)
+            } else if suggestion == nil {
+                Label("A suggested budget appears after two full periods of payments.", systemImage: "wand.and.stars")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.top, 4)
+            }
         }
     }
 }
