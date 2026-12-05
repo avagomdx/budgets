@@ -24,6 +24,7 @@ struct SettingsView: View {
     @Environment(\.openURL) private var openURL
     @State private var checkingUpdates = false
     @State private var updateResult: String?
+    @State private var changingPayday = false
 
     private var rule: PaydayRule {
         PaydayRule(day: paydayDay,
@@ -96,9 +97,15 @@ struct SettingsView: View {
     private var listWithHandlers: some View {
         settingsList
             .navigationTitle("Settings")
-            .onChange(of: paydayDay) { _, _ in applyRule() }
-            .onChange(of: saturdayRaw) { _, _ in applyRule() }
-            .onChange(of: sundayRaw) { _, _ in applyRule() }
+            .sheet(isPresented: $changingPayday) {
+                PaydaySheet(rule: rule, current: currentPeriod) { newRule in
+                    newRule.save()
+                    paydayDay = newRule.day
+                    saturdayRaw = newRule.saturday.rawValue
+                    sundayRaw = newRule.sunday.rawValue
+                    applyRule()
+                }
+            }
     }
 
     private var settingsList: some View {
@@ -114,9 +121,9 @@ struct SettingsView: View {
     private var appSection: some View {
         Section {
             NavigationLink {
-                DefaultsView()
+                CategoriesSettingsView()
             } label: {
-                Label("Defaults for new periods", systemImage: "square.stack")
+                Label("Categories", systemImage: "tag")
             }
             NavigationLink {
                 NotificationsSecurityView()
@@ -124,7 +131,7 @@ struct SettingsView: View {
                 Label("Notifications & Face ID", systemImage: "bell.badge")
             }
         } footer: {
-            Text("Income, fixed costs and budgets for this or the next period are in the Plan tab.")
+            Text("Income, fixed costs and budgets are in the Plan tab.")
         }
     }
 
@@ -178,14 +185,14 @@ struct SettingsView: View {
         } header: {
             Text("Data")
         } footer: {
-            Text("Your data is stored only on this iPhone. Make a backup now and then, and save it in Files or iCloud Drive: deleting the app deletes your data. The CSV contains all expenses and fixed costs, with their category and period.")
+            Text("Your data is only on this iPhone. Make a backup now and then, and keep it in Files or iCloud Drive.")
         }
     }
 
     private var aboutSection: some View {
         Section {
             LabeledContent("Version", value: appVersion)
-            LabeledContent("Expenses recorded", value: "\(expenses.count)")
+            LabeledContent("Payments", value: "\(expenses.count)")
             Button {
                 checkForUpdates()
             } label: {
@@ -232,21 +239,17 @@ struct SettingsView: View {
 
     private var paydaySection: some View {
         Section {
-            Picker("Salary arrives on day", selection: $paydayDay) {
-                ForEach(1...31, id: \.self) { day in
-                    Text("\(day)").tag(day)
+            Button {
+                changingPayday = true
+            } label: {
+                LabeledContent("Salary arrives on day") {
+                    HStack(spacing: 6) {
+                        Text("\(paydayDay)")
+                        Image(systemName: "pencil").foregroundStyle(.secondary)
+                    }
                 }
             }
-            Picker("If it's a Saturday", selection: $saturdayRaw) {
-                ForEach(WeekendShift.allCases) { item in
-                    Text(item.title).tag(item.rawValue)
-                }
-            }
-            Picker("If it's a Sunday", selection: $sundayRaw) {
-                ForEach(WeekendShift.allCases) { item in
-                    Text(item.title).tag(item.rawValue)
-                }
-            }
+            .buttonStyle(.plain)
         } header: {
             Text("Pay day")
         } footer: {
@@ -375,41 +378,6 @@ struct NotificationsSecurityView: View {
     }
 }
 
-// MARK: - Defaults for new periods
-
-struct DefaultsView: View {
-    @Query(sort: \IncomeSource.sortOrder) private var incomeSources: [IncomeSource]
-    @Query(sort: \FixedCostTemplate.sortOrder) private var templates: [FixedCostTemplate]
-    @Query(sort: \BudgetCategory.sortOrder) private var categories: [BudgetCategory]
-
-    var body: some View {
-        List {
-            Section {
-                NavigationLink {
-                    IncomeSourcesView()
-                } label: {
-                    LabeledContent("Income", value: incomeSources.reduce(Decimal(0)) { $0 + $1.money }.asCurrency)
-                }
-                NavigationLink {
-                    FixedCostTemplatesView()
-                } label: {
-                    LabeledContent("Fixed costs & savings",
-                                   value: "≈ " + templates.reduce(Decimal(0)) { $0 + $1.spec.averagePerPeriod }.asCurrency)
-                }
-                NavigationLink {
-                    CategoriesSettingsView()
-                } label: {
-                    Text("Categories")
-                }
-            } footer: {
-                Text("Every new period starts with this income and these fixed costs. Budgets are copied from the period before. You rarely need this screen: when you change something in the Plan tab and choose \"From now on\", these defaults are updated too.")
-            }
-        }
-        .navigationTitle("Defaults")
-        .navigationBarTitleDisplayMode(.inline)
-    }
-}
-
 // MARK: - Categories
 
 struct CategoriesSettingsView: View {
@@ -419,6 +387,8 @@ struct CategoriesSettingsView: View {
     @Query private var rules: [CategoryRule]
     @State private var pendingDelete: BudgetCategory?
     @State private var autoMessage: String?
+    @State private var editing: BudgetCategory?
+    @State private var adding = false
 
     private var uncategorized: [Expense] {
         expenses.filter { $0.category == nil }
@@ -428,12 +398,16 @@ struct CategoriesSettingsView: View {
         List {
             Section {
                 ForEach(categories) { category in
-                    NavigationLink {
-                        CategoryEditView(category: category)
+                    Button {
+                        editing = category
                     } label: {
                         HStack(spacing: 12) {
                             CategoryIcon(category: category)
                             Text(category.name)
+                                .foregroundStyle(.primary)
+                            Spacer()
+                            Image(systemName: "pencil")
+                                .foregroundStyle(.secondary)
                         }
                     }
                 }
@@ -444,24 +418,30 @@ struct CategoriesSettingsView: View {
                     }
                 }
 
-                NavigationLink {
-                    CategoryEditView(category: nil)
+                Button {
+                    adding = true
                 } label: {
                     Label("Add category", systemImage: "plus")
                 }
             } footer: {
-                Text("Budgets are set per period on Home or in Plan. Swipe left to delete, or tap Edit to reorder.")
+                Text("Tap to change, swipe to delete, Edit to reorder.")
+            }
+            .sheet(item: $editing) { category in
+                CategoryEditSheet(category: category)
+            }
+            .sheet(isPresented: $adding) {
+                CategoryEditSheet(category: nil)
             }
 
             Section {
                 Button {
                     autoCategorize()
                 } label: {
-                    Label("Auto-categorize \(uncategorized.count) expenses", systemImage: "wand.and.stars")
+                    Label("Auto-categorize \(uncategorized.count) payments", systemImage: "wand.and.stars")
                 }
                 .disabled(uncategorized.isEmpty)
             } footer: {
-                Text("Gives expenses without a category one based on the shop, e.g. Albert Heijn, Jumbo and Lidl → a category called Groceries or Boodschappen. Imported transactions get this automatically.")
+                Text("Gives payments without a category one, based on the shop.")
             }
         }
         .alert("Auto-categorize",
@@ -480,15 +460,14 @@ struct CategoriesSettingsView: View {
                                     set: { if !$0 { pendingDelete = nil } }),
                presenting: pendingDelete) { category in
             Button("Delete", role: .destructive) {
-                context.delete(category)
-                context.saveOrReport()
+                CategoryFactory.delete(category, context: context)
                 pendingDelete = nil
             }
             Button("Cancel", role: .cancel) {
                 pendingDelete = nil
             }
         } message: { category in
-            Text("\"\(category.name)\" and all \(category.expenses?.count ?? 0) expenses in this category will be deleted. Fixed costs in this category keep existing, without a category.")
+            Text("Its \(category.expenses?.count ?? 0) payments and its fixed costs stay, without a category.")
         }
     }
 
@@ -518,321 +497,68 @@ struct CategoriesSettingsView: View {
     }
 }
 
-// MARK: - Default income
 
-struct IncomeSourcesView: View {
-    @Environment(\.modelContext) private var context
-    @Query(sort: \IncomeSource.sortOrder) private var sources: [IncomeSource]
-    @State private var editing: IncomeSource?
-    @State private var adding = false
-
-    var body: some View {
-        List {
-            Section {
-                ForEach(sources) { source in
-                    Button {
-                        editing = source
-                    } label: {
-                        AmountRow(title: source.name, amount: source.money)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                }
-                .onDelete { offsets in
-                    for index in offsets {
-                        context.delete(sources[index])
-                    }
-                    context.saveOrReport()
-                }
-
-                Button {
-                    adding = true
-                } label: {
-                    Label("Add income", systemImage: "plus")
-                }
-            } footer: {
-                Text("Net income that comes in every period. New periods start with these amounts; you can adjust them in the payday check-in.")
-            }
-        }
-        .navigationTitle("Income")
-        .navigationBarTitleDisplayMode(.inline)
-        .sheet(item: $editing) { source in
-            IncomeSourceEditView(source: source)
-        }
-        .sheet(isPresented: $adding) {
-            IncomeSourceEditView(source: nil)
-        }
-    }
-}
-
-struct IncomeSourceEditView: View {
+/// Change your pay day, with what it does to the current period before you save.
+struct PaydaySheet: View {
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.modelContext) private var context
-    @Query(sort: \IncomeSource.sortOrder) private var sources: [IncomeSource]
+    let current: BudgetPeriod?
+    let onSave: (PaydayRule) -> Void
+    @State private var rule: PaydayRule
 
-    private let source: IncomeSource?
-    @State private var name: String
-    @State private var amountText: String
-
-    init(source: IncomeSource?) {
-        self.source = source
-        _name = State(initialValue: source?.name ?? "")
-        _amountText = State(initialValue: source?.money.editableAmountOrEmpty ?? "")
-    }
-
-    private var amount: Decimal? { amountText.parsedNonNegativeAmount }
-
-    private var canSave: Bool {
-        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && amount != nil
+    init(rule: PaydayRule, current: BudgetPeriod?, onSave: @escaping (PaydayRule) -> Void) {
+        self.current = current
+        self.onSave = onSave
+        _rule = State(initialValue: rule)
     }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("e.g. Salary", text: $name)
-                    AmountField(placeholder: "0.00", text: $amountText)
-                } footer: {
-                    Text("Net amount per period.")
-                }
-            }
-            .navigationTitle(source == nil ? "New income" : "Income")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { save() }
-                        .fontWeight(.semibold)
-                        .disabled(!canSave)
-                }
-            }
-        }
-    }
-
-    private func save() {
-        guard let amount else { return }
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let source {
-            source.name = trimmed
-            source.money = amount
-        } else {
-            let order = (sources.map(\.sortOrder).max() ?? -1) + 1
-            context.insert(IncomeSource(name: trimmed, amount: amount, sortOrder: order))
-        }
-        context.saveOrReport()
-        dismiss()
-    }
-}
-
-// MARK: - Default fixed costs
-
-struct FixedCostTemplatesView: View {
-    @Environment(\.modelContext) private var context
-    @Query(sort: \FixedCostTemplate.sortOrder) private var templates: [FixedCostTemplate]
-    @Query(sort: \BudgetPeriod.startDate) private var periods: [BudgetPeriod]
-    @State private var editing: FixedCostTemplate?
-    @State private var adding = false
-    @State private var resultMessage: String?
-
-    private var currentPeriod: BudgetPeriod? {
-        periods.last { $0.isCurrent }
-    }
-
-    var body: some View {
-        let regular = templates.filter { !$0.isSavings }
-        let savings = templates.filter { $0.isSavings }
-
-        List {
-            Section {
-                NavigationLink {
-                    AssignCategoriesView()
-                } label: {
-                    Label("Assign categories", systemImage: "tag")
-                }
-                NavigationLink {
-                    FixedCostCheckView()
-                } label: {
-                    Label("Check with bank & yearly overview", systemImage: "checklist")
-                }
-            } footer: {
-                Text("Give each fixed cost a category, to see fixed and variable costs per category.")
-            }
-
-            if let currentPeriod {
-                Section {
-                    Button {
-                        let added = PeriodManager.addMissingDefaultFixedCosts(to: currentPeriod, context: context)
-                        resultMessage = added == 0
-                            ? "All your default fixed costs are already in the current period."
-                            : "Added \(added) fixed \(added == 1 ? "cost" : "costs") to the current period."
-                    } label: {
-                        Label("Add to current period", systemImage: "square.and.arrow.down")
-                    }
-                } footer: {
-                    Text("Adds the defaults that aren't in \(AppFormat.periodTitle(start: currentPeriod.startDate, lastDay: currentPeriod.lastDay)) yet. Fixed costs already in that period stay as they are.")
-                }
-            }
-
-            Section {
-                ForEach(regular) { template in
-                    row(for: template)
-                }
-                .onDelete { offsets in
-                    for index in offsets {
-                        context.delete(regular[index])
-                    }
-                    context.saveOrReport()
-                }
-
-                Button {
-                    adding = true
-                } label: {
-                    Label("Add fixed cost", systemImage: "plus")
-                }
-            } header: {
-                Text("Fixed costs")
-            } footer: {
-                Text("Changes apply to new periods. To change this or the next period, use the Plan tab.")
-            }
-
-            if !savings.isEmpty {
-                Section {
-                    ForEach(savings) { template in
-                        row(for: template)
-                    }
-                    .onDelete { offsets in
-                        for index in offsets {
-                            context.delete(savings[index])
+                    Picker("Salary arrives on day", selection: $rule.day) {
+                        ForEach(1...31, id: \.self) { day in
+                            Text("\(day)").tag(day)
                         }
-                        context.saveOrReport()
                     }
-                } header: {
-                    Text("Savings")
+                    Picker("If it's a Saturday", selection: $rule.saturday) {
+                        ForEach(WeekendShift.allCases) { item in
+                            Text(item.title).tag(item)
+                        }
+                    }
+                    Picker("If it's a Sunday", selection: $rule.sunday) {
+                        ForEach(WeekendShift.allCases) { item in
+                            Text(item.title).tag(item)
+                        }
+                    }
+                }
+                if let current {
+                    let end = rule.nextPayday(after: current.startDate)
+                    let lastDay = Calendar.current.date(byAdding: .day, value: -1, to: end) ?? end
+                    Section {
+                        LabeledContent("Current period",
+                                       value: AppFormat.periodTitle(start: current.startDate, lastDay: lastDay))
+                        LabeledContent("Next payday", value: end.shortDayTitle)
+                    } header: {
+                        Text("After saving")
+                    } footer: {
+                        Text("Periods you planned ahead move along.")
+                    }
                 }
             }
-        }
-        .navigationTitle("Fixed costs & savings")
-        .navigationBarTitleDisplayMode(.inline)
-        .alert("Current period",
-               isPresented: Binding(get: { resultMessage != nil },
-                                    set: { if !$0 { resultMessage = nil } })) {
-            Button("OK", role: .cancel) { resultMessage = nil }
-        } message: {
-            Text(resultMessage ?? "")
-        }
-        .sheet(item: $editing) { template in
-            FixedCostTemplateEditView(template: template)
-        }
-        .sheet(isPresented: $adding) {
-            FixedCostTemplateEditView(template: nil)
-        }
-    }
-
-    private func row(for template: FixedCostTemplate) -> some View {
-        Button {
-            editing = template
-        } label: {
-            AmountRow(title: template.name,
-                      subtitle: subtitle(for: template),
-                      amount: template.money)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func subtitle(for template: FixedCostTemplate) -> String {
-        var parts: [String] = [template.frequency.title]
-        if template.frequency != .monthly {
-            parts.append(template.mode.title.lowercased())
-        }
-        parts.append(template.category?.name ?? "no category")
-        return parts.joined(separator: " · ")
-    }
-}
-
-struct FixedCostTemplateEditView: View {
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.modelContext) private var context
-    @Query(sort: \FixedCostTemplate.sortOrder) private var templates: [FixedCostTemplate]
-
-    private let template: FixedCostTemplate?
-    @State private var name: String
-    @State private var amountText: String
-    @State private var frequency: CostFrequency
-    @State private var mode: ChargeMode
-    @State private var anchorDate: Date
-    @State private var isSavings: Bool
-    @State private var category: BudgetCategory?
-
-    init(template: FixedCostTemplate?) {
-        self.template = template
-        _name = State(initialValue: template?.name ?? "")
-        _amountText = State(initialValue: template?.money.editableAmountOrEmpty ?? "")
-        _frequency = State(initialValue: template?.frequency ?? .monthly)
-        _mode = State(initialValue: template?.mode ?? .whenDue)
-        _anchorDate = State(initialValue: template?.anchorDate ?? .now)
-        _isSavings = State(initialValue: template?.isSavings ?? false)
-        _category = State(initialValue: template?.category)
-    }
-
-    private var amount: Decimal? { amountText.parsedAmount }
-
-    private var canSave: Bool {
-        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && amount != nil
-    }
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                FixedCostFields(name: $name, amountText: $amountText, frequency: $frequency,
-                                mode: $mode, anchorDate: $anchorDate, isSavings: $isSavings)
-                Section {
-                    CategoryPickerRow(selection: $category)
-                } footer: {
-                    Text("Used to show fixed and variable costs per category. Applied to all periods.")
-                }
-                if let template {
-                    FixedCostBankSection(template: template)
-                }
-            }
-            .navigationTitle(template == nil ? "New fixed cost" : "Fixed cost")
+            .navigationTitle("Pay day")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { save() }
-                        .fontWeight(.semibold)
-                        .disabled(!canSave)
+                    Button("Save") {
+                        onSave(rule)
+                        dismiss()
+                    }
+                    .fontWeight(.semibold)
                 }
             }
         }
-    }
-
-    private func save() {
-        guard let amount else { return }
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let template {
-            template.rename(to: trimmed)
-            template.money = amount
-            template.frequency = frequency
-            template.mode = mode
-            template.anchorDate = anchorDate
-            template.isSavings = isSavings
-            template.category = category
-            PeriodManager.syncCategory(of: template, context: context)
-            FixedCostMatcher.requestLearning()
-        } else {
-            let order = (templates.map(\.sortOrder).max() ?? -1) + 1
-            let newTemplate = FixedCostTemplate(name: trimmed, amount: amount, frequency: frequency, mode: mode,
-                                                anchorDate: anchorDate, isSavings: isSavings, sortOrder: order)
-            context.insert(newTemplate)
-            newTemplate.category = category
-        }
-        context.saveOrReport()
-        dismiss()
     }
 }

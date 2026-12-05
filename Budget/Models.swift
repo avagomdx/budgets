@@ -536,13 +536,31 @@ enum CategoryPalette {
         PaletteColor(name: "gray", color: .gray),
     ]
 
-    static let icons: [String] = [
-        "cart", "fork.knife", "cup.and.saucer", "car", "fuelpump", "tram",
-        "house", "bolt", "phone", "tshirt", "bag", "gift",
-        "gamecontroller", "film", "book", "airplane", "figure.run", "heart",
-        "cross.case", "pawprint", "graduationcap", "wrench.and.screwdriver", "creditcard", "ellipsis.circle",
-        "shield", "repeat", "banknote", "building.columns", "drop", "tv",
+    /// Icons to choose from, in groups (SF Symbols available on iOS 17).
+    static let iconGroups: [(name: String, icons: [String])] = [
+        ("Food & drink", ["cart", "basket", "fork.knife", "cup.and.saucer", "mug", "wineglass",
+                          "takeoutbag.and.cup.and.straw", "birthday.cake", "carrot", "fish", "popcorn", "frying.pan"]),
+        ("Home", ["house", "sofa", "bed.double", "lamp.floor", "lightbulb", "bolt", "drop", "flame", "washer",
+                  "wrench.and.screwdriver", "hammer", "paintbrush", "leaf", "tree", "spigot", "key"]),
+        ("Transport", ["car", "fuelpump", "bolt.car", "bus", "tram", "bicycle", "scooter", "airplane",
+                       "sailboat", "ferry", "parkingsign.circle", "road.lanes"]),
+        ("Shopping", ["bag", "tshirt", "shoe", "eyeglasses", "gift", "shippingbox", "storefront", "tag",
+                      "giftcard", "handbag", "comb", "scissors"]),
+        ("Health & care", ["heart", "cross.case", "pills", "stethoscope", "bandage", "facemask", "figure.run",
+                           "dumbbell", "figure.yoga", "brain.head.profile", "tooth", "hand.raised"]),
+        ("Fun & hobby", ["gamecontroller", "film", "tv", "music.note", "headphones", "book", "camera",
+                         "paintpalette", "guitars", "puzzlepiece", "theatermasks", "ticket", "party.popper",
+                         "soccerball", "tennisball", "figure.hiking", "tent", "beach.umbrella"]),
+        ("Family & pets", ["person", "person.2", "figure.2.and.child.holdinghands", "stroller", "teddybear",
+                           "graduationcap", "backpack", "pawprint", "dog", "cat", "bird", "heart.circle"]),
+        ("Money & work", ["creditcard", "banknote", "eurosign.circle", "building.columns", "chart.line.uptrend.xyaxis",
+                          "percent", "doc.text", "briefcase", "laptopcomputer", "iphone", "phone", "wifi",
+                          "envelope", "shield", "umbrella", "repeat"]),
+        ("Other", ["star", "sparkles", "sun.max", "moon", "globe", "map", "suitcase", "calendar", "clock",
+                   "crown", "flag", "ellipsis.circle"]),
     ]
+
+    static let icons: [String] = iconGroups.flatMap(\.icons)
 
     static func color(named name: String) -> Color {
         colors.first { $0.name == name }?.color ?? .gray

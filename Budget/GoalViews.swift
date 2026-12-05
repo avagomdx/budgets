@@ -8,6 +8,7 @@ struct GoalsView: View {
     @Query(sort: \BudgetPeriod.startDate) private var periods: [BudgetPeriod]
     @State private var adding = false
     @State private var editing: SavingsGoal?
+    @State private var deleting: SavingsGoal?
 
     var body: some View {
         List {
@@ -26,10 +27,7 @@ struct GoalsView: View {
                 .buttonStyle(.plain)
             }
             .onDelete { offsets in
-                for index in offsets {
-                    context.delete(goals[index])
-                }
-                context.saveOrReport()
+                deleting = offsets.first.map { goals[$0] }
             }
 
             Section {
@@ -39,6 +37,18 @@ struct GoalsView: View {
                     Label("New savings goal", systemImage: "plus")
                 }
             }
+        }
+        .confirmationDialog("Delete \(deleting?.name ?? "")?",
+                            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                            titleVisibility: .visible, presenting: deleting) { goal in
+            Button("Delete", role: .destructive) {
+                deleting = nil
+                context.delete(goal)
+                context.saveOrReport()
+            }
+            Button("Cancel", role: .cancel) { deleting = nil }
+        } message: { _ in
+            Text("The money you saved stays where it is; only the goal goes.")
         }
         .navigationTitle("Savings goals")
         .navigationBarTitleDisplayMode(.inline)
@@ -76,7 +86,7 @@ struct GoalRow: View {
                 Text("\(progress.asCurrency) of \(goal.target.asCurrency)")
                 Spacer()
                 if let needed = GoalMath.neededPerPeriod(for: goal, progress: progress), needed > 0 {
-                    Text("\(needed.asCurrency) per month needed")
+                    Text("\(needed.asCurrency) per period needed")
                 } else if let deadline = goal.deadline {
                     Text(deadline.formatted(date: .abbreviated, time: .omitted))
                 }
@@ -175,7 +185,7 @@ struct GoalEditView: View {
                         DatePicker("Date", selection: $deadline, in: Date.now..., displayedComponents: .date)
                     }
                 } footer: {
-                    Text("With a deadline the app shows how much you need to save per month.")
+                    Text("With a deadline the app shows how much you need to save per period.")
                 }
 
                 Section {

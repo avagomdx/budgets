@@ -359,7 +359,13 @@ enum BankLink {
     }
 
     /// Finishes the bank login after the redirect back into the app. Returns a message for the user.
-    static func handleCallback(_ url: URL, context: ModelContext) async throws -> String {
+    /// The bank you're logging in at (between choosing it and coming back).
+    static var pendingBankName: String? {
+        UserDefaults.standard.string(forKey: nameKey)
+    }
+
+    /// Saves the connection the bank approved, with its accounts.
+    static func handleCallback(_ url: URL, context: ModelContext) async throws -> BankConnection {
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         func value(_ name: String) -> String? {
             items.first { $0.name == name }?.value
@@ -407,7 +413,8 @@ enum BankLink {
         defaults.removeObject(forKey: countryKey)
         defaults.removeObject(forKey: validUntilKey)
 
-        return "\(bankName) is connected with \(count) \(count == 1 ? "account" : "accounts")."
+        _ = count
+        return connection
     }
 
     /// Transactions from all active connections since `from`, plus the IBANs of your own accounts.
