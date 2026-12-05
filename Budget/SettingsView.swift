@@ -106,6 +106,7 @@ struct SettingsView: View {
             paydaySection
             bankSection
             appSection
+            HomeAssistantSection()
             dataSection
             aboutSection
         }

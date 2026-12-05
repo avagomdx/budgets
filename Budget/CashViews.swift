@@ -22,6 +22,7 @@ enum CashWallet {
     static func setCounted(_ amount: Decimal, at date: Date = .now) {
         UserDefaults.standard.set(amount.double, forKey: countedKey)
         UserDefaults.standard.set(date.timeIntervalSince1970, forKey: countedAtKey)
+        HomeAssistant.dataChanged()
     }
 
     static func restore(counted: Decimal, countedAt: Date?) {

@@ -18,6 +18,9 @@ extension ModelContext {
     func saveOrReport(file: String = #fileID, line: Int = #line) {
         do {
             try save()
+            Task { @MainActor in
+                HomeAssistant.dataChanged()
+            }
         } catch {
             let description = error.localizedDescription
             Self.log.error("Saving failed at \(file, privacy: .public):\(line): \(description, privacy: .public)")

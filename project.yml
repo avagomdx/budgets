@@ -28,6 +28,13 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSFaceIDUsageDescription: Unlock Budget with Face ID.
         NSCameraUsageDescription: Take a photo of a receipt to keep with an expense.
+        NSLocalNetworkUsageDescription: Send your budget to Home Assistant on your home network.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        UIBackgroundModes:
+          - fetch
+        BGTaskSchedulerPermittedIdentifiers:
+          - com.anthony.budget.home-assistant-refresh
         CFBundleURLTypes:
           - CFBundleURLName: com.anthony.budget.callback
             CFBundleURLSchemes:

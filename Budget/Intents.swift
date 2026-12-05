@@ -42,6 +42,7 @@ struct AddExpenseIntent: AppIntent {
         expense.category = category
         try context.save()
         Notifications.checkBudgets(context: context)
+        await HomeAssistant.send()
 
         let message: String
         if let category {

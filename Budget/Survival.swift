@@ -108,6 +108,7 @@ enum Money {
     /// Lets screens that read `bankUpdatedKey` with @AppStorage update.
     private static func touch() {
         UserDefaults.standard.set(Date.now.timeIntervalSince1970, forKey: bankUpdatedKey)
+        HomeAssistant.dataChanged()
     }
 }
 

@@ -144,6 +144,9 @@ struct MainView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 refresh()
+            } else if phase == .background {
+                Task { await HomeAssistant.send() }
+                HomeAssistant.scheduleBackgroundRefresh()
             }
         }
         .task {
@@ -161,6 +164,7 @@ extension MainView {
         Task {
             await BankSync.syncIfNeeded(context: context)
             Notifications.reschedule(context: context)
+            await HomeAssistant.send()
         }
         Task {
             await AppUpdates.shared.check()

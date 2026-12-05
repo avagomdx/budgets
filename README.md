@@ -22,6 +22,7 @@ A simple personal iOS app for budgeting from payday to payday.
 - End-of-period forecast, trends per category, fixed cost check with yearly overview, bank balance check
 - Savings goals, Face ID lock, receipt photos, Siri & Shortcuts ("Add an expense in Budget")
 - Backup & restore, CSV export
+- Home Assistant: send your numbers to a dashboard or touch screen (e.g. Tessera), see below
 - All data is stored on the device with SwiftData. There's no account or server.
 
 Requires iOS 17 or later.
@@ -80,6 +81,24 @@ The easiest way: in Budget, go to **Settings → Bank connections → Set up ste
 
 Access to a bank ends after a while (often 90–180 days). Budget then shows "Expired, reconnect"; log in at your bank again. The redirect page only sends your bank's answer back to the app; your bank data goes nowhere else.
 
+## Home Assistant
+
+Budget can send a summary to [Home Assistant](https://www.home-assistant.io), for a dashboard or a touch screen like [Tessera](https://github.com/MaxGramser/homeassistant_espscreen). Home Assistant can't fetch it from the iPhone (iOS freezes apps in the background), so Budget sends it to a webhook: after every change, when you open or leave the app, and now and then in the background when iOS allows it (Background App Refresh must be on).
+
+1. In Budget: **Settings → Home Assistant**. Fill in the address at home (e.g. `http://homeassistant.local:8123`) and, optionally, one away from home (`https://…`, such as Nabu Casa). A webhook ID is made for you.
+2. Tap **Copy configuration for Home Assistant**, paste it into `configuration.yaml`, and reload Template entities (Developer tools → YAML).
+3. Turn on **Send to Home Assistant** and tap **Send now**.
+
+You get sensors such as `sensor.budget_left_to_spend` (with the period, income, fixed costs and every budget as attributes), `sensor.budget_per_day`, `sensor.budget_days_to_payday`, `sensor.budget_spent`, `sensor.budget_to_check` and `sensor.budget_money_now`.
+
+For Tessera, add the [Custom card](https://github.com/StofLE/tessera-plugin-custom-card) tile and pick one of these sensors as its entity. Its `elements` attribute is already in the card's format:
+
+- `sensor.budget_card_overview`: left to spend, per day, days to payday, spent, left at payday, money now, to check
+- `sensor.budget_card_budgets`: a bar per budget (green, orange from 80%, red when over)
+- `sensor.budget_card_goals`: a ring per savings goal
+
+Sent: totals for the current period, budgets per category and savings goals. Not sent: transactions, shops, or bank details. The webhook ID works like a password; keep `local_only: true` in the configuration unless you use an address away from home.
+
 ## Build locally
 
 On a Mac with Xcode 16 or later:
@@ -105,6 +124,7 @@ The **Build & release** GitHub Actions workflow builds an unsigned `.ipa`, publi
 - If the store can't be opened, the app shows what went wrong and lets you save the data files, instead of crashing. Nothing is deleted. Install the previous version in AltStore to get back in.
 - If saving a change fails, the app says so.
 - To tell you about new versions, the app reads `apps.json` from GitHub (at most once an hour), just like AltStore does.
+- With Home Assistant turned on, the summary goes only to the addresses you filled in.
 - When it syncs with your bank, the app tells the bank you're using it (so it may sync every time you open it). Banks want your public IP address for that, which the app gets from api.ipify.org. Nothing else is sent there.
 
 ## Project structure
