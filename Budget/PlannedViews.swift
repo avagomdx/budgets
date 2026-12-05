@@ -12,6 +12,7 @@ struct PlannedPaymentsView: View {
     @Query(sort: \PlannedPayment.date) private var payments: [PlannedPayment]
     @State private var editing: PlannedPayment?
     @State private var adding = false
+    @State private var deleting: PlannedPayment?
 
     private var inPeriod: [PlannedPayment] {
         payments.filter { period.contains($0.date) }
@@ -33,12 +34,6 @@ struct PlannedPaymentsView: View {
     var body: some View {
         List {
             Section {
-                Text("Payments you know are coming, like paying off your credit card or paying someone back. They're deducted from what you have left in the period they fall in. When the payment shows up at your bank, it's marked as paid and not counted again as an expense.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
-
-            Section {
                 if inPeriod.isEmpty {
                     Text("Nothing planned in this period.")
                         .foregroundStyle(.secondary)
@@ -47,7 +42,12 @@ struct PlannedPaymentsView: View {
                     row(payment)
                 }
                 .onDelete { offsets in
-                    delete(offsets.map { inPeriod[$0] })
+                    deleting = offsets.first.map { inPeriod[$0] }
+                }
+                Button {
+                    adding = true
+                } label: {
+                    Label("Add planned payment", systemImage: "plus")
                 }
                 if !inPeriod.isEmpty {
                     AmountRow(title: "Total", amount: inPeriod.reduce(Decimal(0)) { $0 + $1.money })
@@ -55,6 +55,8 @@ struct PlannedPaymentsView: View {
                 }
             } header: {
                 Text(periodTitle)
+            } footer: {
+                Text("A payment you know is coming, like paying off a credit card. It's taken off what you have left; when your bank shows it, it's marked as paid.")
             }
 
             if !later.isEmpty {
@@ -63,7 +65,7 @@ struct PlannedPaymentsView: View {
                         row(payment)
                     }
                     .onDelete { offsets in
-                        delete(offsets.map { later[$0] })
+                        deleting = offsets.first.map { later[$0] }
                     }
                 } header: {
                     Text("Later")
@@ -74,14 +76,14 @@ struct PlannedPaymentsView: View {
         }
         .navigationTitle("Planned payments")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button {
-                    adding = true
-                } label: {
-                    Label("Add", systemImage: "plus")
-                }
+        .confirmationDialog("Delete \(deleting?.name ?? "")?",
+                            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                            titleVisibility: .visible, presenting: deleting) { payment in
+            Button("Delete", role: .destructive) {
+                deleting = nil
+                delete([payment])
             }
+            Button("Cancel", role: .cancel) { deleting = nil }
         }
         .sheet(isPresented: $adding) {
             PlannedPaymentEditView(payment: nil, defaultDate: defaultDate)

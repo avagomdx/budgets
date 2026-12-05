@@ -31,7 +31,6 @@ struct PlanView: View {
 
                 if let period {
                     periodSection(for: period)
-                    budgetsSection(for: period)
                     moneySection(for: period)
                     insightsSection(for: period)
                 }
@@ -42,56 +41,53 @@ struct PlanView: View {
 
     // MARK: - Sections
 
+    /// The plan for a period, as steps: what comes in, what goes out for sure, what you want to spend.
     private func periodSection(for period: BudgetPeriod) -> some View {
         let incomeCount = (period.incomes ?? []).count
         let plannedCount = plannedPayments.filter { period.contains($0.date) }.count
-        let net = period.availableToSpend
+        let leftToSpend = period.availableToSpend
+        let notBudgeted = leftToSpend - period.totalBudgets
 
         return Section {
             NavigationLink {
                 PeriodIncomeView(period: period)
             } label: {
-                AmountRow(title: "Income", subtitle: countText(incomeCount, "item", "items"),
-                          amount: period.totalIncome, sign: "+ ")
+                step(1, "Income", countText(incomeCount, "item", "items"), period.totalIncome, sign: "+ ")
             }
             NavigationLink {
                 PeriodFixedCostsView(period: period)
             } label: {
-                AmountRow(title: "Fixed costs & savings", subtitle: fixedSubtitle(for: period),
-                          amount: period.totalFixedCosts, sign: "− ")
+                step(2, "Fixed costs", fixedSubtitle(for: period), period.totalFixedCosts, sign: "− ")
             }
             NavigationLink {
                 PlannedPaymentsView(period: period)
             } label: {
-                AmountRow(title: "Planned payments", subtitle: countText(plannedCount, "payment", "payments"),
-                          amount: period.totalPlanned, sign: "− ")
+                step(3, "Planned payments", countText(plannedCount, "payment", "payments"), period.totalPlanned, sign: "− ")
             }
-            AmountRow(title: "Income minus all of this", amount: net,
-                      color: net < 0 ? Color.red : Color.primary)
+            AmountRow(title: "Left to spend", amount: leftToSpend,
+                      color: leftToSpend < 0 ? Color.red : Color.primary)
                 .fontWeight(.semibold)
-        } header: {
-            Text(period.isUpcoming ? "Next period" : "This period")
-        } footer: {
-            Text("When you change income or a fixed cost, you choose: only this period, or from now on. Whether you'll make it, with your real money, is on Home.")
-        }
-    }
-
-    private func budgetsSection(for period: BudgetPeriod) -> some View {
-        Section {
             NavigationLink {
                 PeriodBudgetsView(period: period)
             } label: {
-                LabeledContent("Budgets this period", value: period.totalBudgets.asCurrency)
+                step(4, "Budgets", "\(categories.count) categories", period.totalBudgets, sign: "− ")
             }
-            NavigationLink {
-                CategoryBreakdownView(period: period)
-            } label: {
-                Label("Fixed and variable per category", systemImage: "chart.bar.xaxis")
-            }
+            AmountRow(title: notBudgeted >= 0 ? "Not budgeted" : "Budgeted too much", amount: abs(notBudgeted),
+                      color: notBudgeted < 0 ? Color.red : Color.primary)
+                .fontWeight(.semibold)
         } header: {
-            Text("Budgets")
-        } footer: {
-            Text("Each period has its own budgets. A new period starts with the budgets of the period before it.")
+            Text(period.isUpcoming ? "Plan for the next period" : "Plan for this period")
+        }
+    }
+
+    private func step(_ number: Int, _ title: String, _ subtitle: String, _ amount: Decimal, sign: String) -> some View {
+        HStack(spacing: 12) {
+            Text("\(number)")
+                .font(.footnote.weight(.bold))
+                .foregroundStyle(.white)
+                .frame(width: 22, height: 22)
+                .background(Color.accentColor, in: Circle())
+            AmountRow(title: title, subtitle: subtitle, amount: amount, sign: sign)
         }
     }
 
@@ -129,16 +125,14 @@ struct PlanView: View {
                 Label("Spending per category", systemImage: "chart.bar.doc.horizontal")
             }
             NavigationLink {
+                CategoryBreakdownView(period: period)
+            } label: {
+                Label("Fixed and variable per category", systemImage: "chart.bar.xaxis")
+            }
+            NavigationLink {
                 TrendsView()
             } label: {
                 Label("Trends", systemImage: "chart.bar")
-            }
-            if hasBank {
-                NavigationLink {
-                    FixedCostCheckView()
-                } label: {
-                    Label("Check fixed costs with your bank", systemImage: "checklist")
-                }
             }
             NavigationLink {
                 HistoryView()
@@ -171,7 +165,8 @@ struct PlanView: View {
 
 // MARK: - Budgets of one period
 
-/// The budgets of one period. Every new period starts with the budgets of the period before it.
+/// The budgets of one period. Tap a category to change its budget (the category editor, for this
+/// period). Every new period starts with the budgets of the period before it.
 struct PeriodBudgetsView: View {
     let period: BudgetPeriod
 
@@ -179,33 +174,55 @@ struct PeriodBudgetsView: View {
     @Query(sort: \BudgetCategory.sortOrder) private var categories: [BudgetCategory]
     @Query(sort: \BudgetPeriod.startDate) private var periods: [BudgetPeriod]
     @Query private var expenses: [Expense]
-    @State private var refresh = 0
-    @State private var message: String?
+    @State private var editing: BudgetCategory?
+    @State private var adding = false
+    @State private var confirmingCopy = false
 
     private var previous: BudgetPeriod? {
         periods.last { $0.startDate < period.startDate }
-    }
-
-    private var later: [BudgetPeriod] {
-        periods.filter { $0.startDate > period.startDate }
     }
 
     var body: some View {
         List {
             Section {
                 ForEach(categories) { category in
-                    PeriodBudgetRow(period: period, category: category,
-                                    spent: PeriodManager.spent(in: period, category: category, expenses: expenses))
-                        .id("\(category.persistentModelID.hashValue)-\(refresh)")
+                    let budget = period.budget(for: category)
+                    let spent = PeriodManager.spent(in: period, category: category, expenses: expenses)
+                    Button {
+                        editing = category
+                    } label: {
+                        HStack(spacing: 12) {
+                            CategoryIcon(category: category)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(category.name).foregroundStyle(.primary)
+                                if spent > 0 {
+                                    Text("Spent " + spent.asCurrency)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                            Spacer()
+                            Text(budget > 0 ? budget.asCurrency : "No budget")
+                                .monospacedDigit()
+                                .foregroundStyle(budget > 0 ? Color.primary : Color.secondary)
+                            Image(systemName: "pencil")
+                                .foregroundStyle(.secondary)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                Button {
+                    adding = true
+                } label: {
+                    Label("Add category", systemImage: "plus")
                 }
             } header: {
                 Text(AppFormat.periodTitle(start: period.startDate, lastDay: period.lastDay))
-            } footer: {
-                Text("Only for this period. A new period starts with the budgets of the period before it. Leave a budget empty for no budget.")
             }
 
             Section {
-                AmountRow(title: "Total", amount: period.totalBudgets)
+                AmountRow(title: "Total budgets", amount: period.totalBudgets)
                     .fontWeight(.semibold)
             }
 
@@ -215,95 +232,39 @@ struct PeriodBudgetsView: View {
                 } label: {
                     Label("Suggest budgets from your spending", systemImage: "wand.and.stars")
                 }
-                NavigationLink {
-                    CheckPaymentsView()
-                } label: {
-                    Label("Check uncertain payments", systemImage: "checklist")
-                }
-            } footer: {
-                Text("Suggestions are based on what you spent in your last full periods, also before you used Budget (from your bank's history).")
-            }
-
-            Section {
                 if previous != nil {
                     Button {
-                        if let previous {
-                            PeriodManager.copyBudgets(into: period, from: previous, context: context)
-                            context.saveOrReport()
-                            refresh += 1
-                            message = "This period now has the same budgets as the period before it."
-                        }
+                        confirmingCopy = true
                     } label: {
-                        Label("Same as the period before", systemImage: "arrow.uturn.backward")
-                    }
-                }
-                if !later.isEmpty {
-                    Button {
-                        for item in later {
-                            PeriodManager.copyBudgets(into: item, from: period, context: context)
-                        }
-                        context.saveOrReport()
-                        message = later.count == 1
-                            ? "The next period now has these budgets too."
-                            : "The \(later.count) later periods now have these budgets too."
-                    } label: {
-                        Label("Use these in later periods too", systemImage: "arrow.right.to.line")
+                        Label("Same budgets as the period before", systemImage: "arrow.uturn.backward")
                     }
                 }
                 NavigationLink {
                     CategoriesSettingsView()
                 } label: {
-                    Label("Add or change categories", systemImage: "tag")
+                    Label("Reorder or delete categories", systemImage: "arrow.up.arrow.down")
                 }
             }
         }
         .navigationTitle("Budgets")
         .navigationBarTitleDisplayMode(.inline)
-        .alert("Budgets", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
-            Button("OK", role: .cancel) { message = nil }
-        } message: {
-            Text(message ?? "")
+        .sheet(item: $editing) { category in
+            CategoryEditSheet(category: category, period: period, focusBudget: true)
         }
-    }
-}
-
-private struct PeriodBudgetRow: View {
-    let period: BudgetPeriod
-    let category: BudgetCategory
-    let spent: Decimal
-
-    @Environment(\.modelContext) private var context
-    @State private var text: String
-
-    init(period: BudgetPeriod, category: BudgetCategory, spent: Decimal) {
-        self.period = period
-        self.category = category
-        self.spent = spent
-        let budget = period.budget(for: category)
-        _text = State(initialValue: budget > 0 ? budget.editableAmount : "")
-    }
-
-    var body: some View {
-        HStack(spacing: 12) {
-            CategoryIcon(category: category)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(category.name)
-                if spent > 0 {
-                    Text("Spent " + spent.asCurrency)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+        .sheet(isPresented: $adding) {
+            CategoryEditSheet(category: nil, period: period)
+        }
+        .confirmationDialog("Use the budgets of the period before?", isPresented: $confirmingCopy,
+                            titleVisibility: .visible) {
+            Button("Use them") {
+                if let previous {
+                    PeriodManager.copyBudgets(into: period, from: previous, context: context)
+                    context.saveOrReport()
                 }
             }
-            Spacer()
-            AmountField(placeholder: "None", text: $text)
-                .frame(maxWidth: 130)
-        }
-        .onChange(of: text) { _, newValue in
-            let trimmed = newValue.trimmingCharacters(in: .whitespaces)
-            let value: Decimal? = trimmed.isEmpty ? 0 : trimmed.amountValue
-            if let value {
-                PeriodManager.setBudget(value, for: category, in: period, context: context)
-            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Every budget in this period becomes the same as in the period before it.")
         }
     }
 }

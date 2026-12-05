@@ -13,11 +13,19 @@ struct CategoryDetailView: View {
     @State private var history = SpendingHistory.shared
     @State private var editing: Expense?
     @State private var editor: Editor?
+    @State private var deleting: Expense?
 
     /// The category editor, opened at the top or at the budget.
-    private enum Editor: String, Identifiable {
+    private enum Editor: Identifiable {
         case category, budget
-        var id: String { rawValue }
+        case suggestion(Decimal)
+        var id: String {
+            switch self {
+            case .category: return "category"
+            case .budget: return "budget"
+            case .suggestion(let amount): return "suggestion-\(amount)"
+            }
+        }
     }
 
     var body: some View {
@@ -42,25 +50,15 @@ struct CategoryDetailView: View {
 
         List {
             Section {
-                Button {
-                    editor = .category
-                } label: {
-                    HStack(spacing: 12) {
-                        CategoryIcon(category: category, size: 44)
-                        VStack(alignment: .leading) {
-                            Text("Spent").font(.caption).foregroundStyle(.secondary)
-                            Text(spent.asCurrency)
-                                .font(.title2.weight(.bold))
-                                .monospacedDigit()
-                                .foregroundStyle(.primary)
-                        }
-                        Spacer()
-                        Image(systemName: "pencil")
-                            .foregroundStyle(.secondary)
-                            .accessibilityLabel("Edit category")
+                HStack(spacing: 12) {
+                    CategoryIcon(category: category, size: 44)
+                    VStack(alignment: .leading) {
+                        Text("Spent").font(.caption).foregroundStyle(.secondary)
+                        Text(spent.asCurrency)
+                            .font(.title2.weight(.bold))
+                            .monospacedDigit()
                     }
                 }
-                .buttonStyle(.plain)
 
                 budgetCard(spent: spent, budget: budget, suggestion: suggestion)
             } header: {
@@ -72,8 +70,8 @@ struct CategoryDetailView: View {
                     NavigationLink {
                         CheckPaymentsView(category: category)
                     } label: {
-                        Label(toCheck == 1 ? "1 payment to check" : "\(toCheck) payments to check",
-                              systemImage: "checklist")
+                        Label(toCheck == 1 ? "1 uncertain payment" : "\(toCheck) uncertain payments",
+                              systemImage: "questionmark.circle")
                             .foregroundStyle(.orange)
                     }
                 } footer: {
@@ -110,12 +108,10 @@ struct CategoryDetailView: View {
                     .buttonStyle(.plain)
                 }
                 .onDelete { offsets in
-                    for index in offsets {
-                        context.delete(items[index])
-                    }
+                    deleting = offsets.first.map { items[$0] }
                 }
             } header: {
-                Text("Your expenses")
+                Text("Payments")
             }
         }
         .navigationTitle(category.name)
@@ -125,8 +121,17 @@ struct CategoryDetailView: View {
                 Button("Edit") { editor = .category }
             }
         }
+        .deletePaymentDialog($deleting)
         .sheet(item: $editor) { mode in
-            CategoryEditSheet(category: category, period: period, focusBudget: mode == .budget)
+            switch mode {
+            case .category:
+                CategoryEditSheet(category: category, period: period, allowsDelete: false)
+            case .budget:
+                CategoryEditSheet(category: category, period: period, focusBudget: true, allowsDelete: false)
+            case .suggestion(let amount):
+                CategoryEditSheet(category: category, period: period, focusBudget: true, budget: amount,
+                                  allowsDelete: false)
+            }
         }
         .sheet(item: $editing) { expense in
             ExpenseFormView(expense: expense)
@@ -167,10 +172,7 @@ struct CategoryDetailView: View {
                         .foregroundStyle(.secondary)
                     Spacer()
                     Button("Use") {
-                        PeriodManager.setBudget(suggestion.amount, for: category, in: period, context: context)
-                        for later in periods where later.startDate > period.startDate {
-                            PeriodManager.setBudget(suggestion.amount, for: category, in: later, context: context)
-                        }
+                        editor = .suggestion(suggestion.amount)
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)

@@ -55,7 +55,7 @@ struct CategoryHistorySection: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(row.range.title)
                             if row.total.toCheckCount > 0 {
-                                Text("+ \(row.total.toCheck.asCurrency) to check")
+                                Text("+ \(row.total.toCheck.asCurrency) uncertain")
                                     .font(.caption)
                                     .foregroundStyle(.orange)
                             } else if !row.range.isCurrent && !isComplete(row.range) {
@@ -109,7 +109,7 @@ struct CategoryPeriodPaymentsView: View {
                                         suggested: entry.category, categories: categories)
                     }
                 } header: {
-                    Text("To check")
+                    Text("Uncertain")
                 } footer: {
                     Text("Your choice counts for every payment to that shop, also later ones.")
                 }
@@ -141,7 +141,7 @@ struct CategoryPeriodPaymentsView: View {
                     }
                 }
             } header: {
-                Text("Counted · " + counted.reduce(Decimal(0)) { $0 + $1.amount }.asCurrency)
+                Text("Payments · " + counted.reduce(Decimal(0)) { $0 + $1.amount }.asCurrency)
             } footer: {
                 Text("Tap an expense to change it. Touch and hold a payment from your bank's history to put that shop in another category.")
             }
@@ -219,7 +219,7 @@ struct CategoryChoiceMenu: View {
         Button(role: .destructive) {
             SpendingAnalysis.exclude(merchant: merchantKey, context: context)
         } label: {
-            Label("Not spending (don't count)", systemImage: "nosign")
+            Label("Not spending", systemImage: "nosign")
         }
     }
 }
@@ -256,7 +256,7 @@ struct CheckPaymentsView: View {
         List {
             if shops.isEmpty {
                 Section {
-                    Label("Nothing to check", systemImage: "checkmark.circle")
+                    Label("No uncertain shops", systemImage: "checkmark.circle")
                         .foregroundStyle(.green)
                 } footer: {
                     Text("Every payment of the past year has a category Budget is sure about.")
@@ -276,7 +276,7 @@ struct CheckPaymentsView: View {
                 }
             }
         }
-        .navigationTitle(category.map { "Check · " + $0.name } ?? "Check payments")
+        .navigationTitle(category.map { "Uncertain · " + $0.name } ?? "Uncertain shops")
         .navigationBarTitleDisplayMode(.inline)
     }
 
@@ -351,7 +351,7 @@ struct SuggestBudgetsView: View {
                                         .font(.subheadline.weight(.medium))
                                         .monospacedDigit()
                                     Text("Spent \(suggestion.low.asCurrency) – \(suggestion.high.asCurrency) per period"
-                                         + (suggestion.toCheckCount > 0 ? " · \(suggestion.toCheckCount) to check" : ""))
+                                         + (suggestion.toCheckCount > 0 ? " · \(suggestion.toCheckCount) uncertain" : ""))
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }
@@ -361,21 +361,17 @@ struct SuggestBudgetsView: View {
                 } header: {
                     Text("Suggested for " + AppFormat.periodTitle(start: period.startDate, lastDay: period.lastDay))
                 } footer: {
-                    Text("Each suggestion is the middle of what you spent in your last full periods, rounded up. Check uncertain payments first for better suggestions.")
+                    Text("Each suggestion is the middle of what you spent in your last full periods, rounded up. Settle uncertain shops first for better suggestions.")
                 }
 
-                if !later.isEmpty {
-                    Section {
-                        Toggle("Also for later periods", isOn: $alsoLater)
-                    }
-                }
+                ChangeScopePicker(fromNowOn: $alsoLater, isNew: false)
             }
 
             Section {
                 NavigationLink {
                     CheckPaymentsView()
                 } label: {
-                    Label("Check uncertain payments", systemImage: "checklist")
+                    Label("Uncertain shops", systemImage: "questionmark.circle")
                 }
             }
         }
@@ -463,7 +459,7 @@ struct SpendingHistoryView: View {
                         Text(toCheck == 0 ? "None" : "\(toCheck)")
                             .foregroundStyle(toCheck == 0 ? Color.secondary : Color.orange)
                     } label: {
-                        Label("Shops to check", systemImage: "checklist")
+                        Label("Uncertain shops", systemImage: "questionmark.circle")
                     }
                 }
                 if let current {

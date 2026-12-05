@@ -1,6 +1,118 @@
 import SwiftUI
 import SwiftData
 
+// MARK: - Shared payment actions
+
+/// "Always put Albert Heijn in Groceries?": offered whenever you give a bank payment another category.
+struct RuleOffer: Identifiable {
+    let id = UUID()
+    let pattern: String
+    let merchant: String
+    let category: BudgetCategory
+}
+
+/// One way to delete a payment, change its category or make a shop rule, used on every screen.
+@MainActor
+enum PaymentActions {
+    /// Deletes a payment. A bank payment is remembered, so the next sync doesn't add it again.
+    static func delete(_ expense: Expense, context: ModelContext) {
+        BankSync.dismiss(expense)
+        context.delete(expense)
+        context.saveOrReport()
+    }
+
+    /// The rule to offer after a bank payment got `category`, or nil (not from the bank, no shop
+    /// name, or a rule already does this).
+    static func ruleOffer(for expense: Expense, category: BudgetCategory, context: ModelContext) -> RuleOffer? {
+        guard expense.source == "bank" else { return nil }
+        let pattern = MerchantKey.make(expense.note)
+        guard !pattern.isEmpty else { return nil }
+        let rules = (try? context.fetch(FetchDescriptor<CategoryRule>())) ?? []
+        if rules.contains(where: { $0.pattern == pattern && $0.category?.persistentModelID == category.persistentModelID }) {
+            return nil
+        }
+        return RuleOffer(pattern: pattern, merchant: expense.note, category: category)
+    }
+
+    /// Makes the rule, and puts the other payments to that shop that are still to check in it too.
+    static func addRule(_ offer: RuleOffer, context: ModelContext) {
+        let rules = (try? context.fetch(FetchDescriptor<CategoryRule>())) ?? []
+        for rule in rules where rule.pattern == offer.pattern {
+            context.delete(rule)
+        }
+        let rule = CategoryRule(pattern: offer.pattern)
+        context.insert(rule)
+        rule.category = offer.category
+        let toCheck = (try? context.fetch(FetchDescriptor<Expense>(predicate: #Predicate { $0.needsReview == true }))) ?? []
+        for expense in toCheck where MerchantKey.make(expense.note) == offer.pattern {
+            expense.category = offer.category
+        }
+        context.saveOrReport()
+        SpendingHistory.shared.touch()
+    }
+}
+
+extension View {
+    /// Asks "Always put X in Y?" with "Always" and "Only this one". `onDone` runs after either.
+    func ruleOfferDialog(_ offer: Binding<RuleOffer?>, onDone: (() -> Void)? = nil) -> some View {
+        modifier(RuleOfferDialog(offer: offer, onDone: onDone))
+    }
+
+    /// Asks before deleting a payment (the same everywhere).
+    func deletePaymentDialog(_ expense: Binding<Expense?>, onDeleted: (() -> Void)? = nil) -> some View {
+        modifier(DeletePaymentDialog(expense: expense, onDeleted: onDeleted))
+    }
+}
+
+@MainActor
+struct RuleOfferDialog: ViewModifier {
+    @Binding var offer: RuleOffer?
+    let onDone: (() -> Void)?
+    @Environment(\.modelContext) private var context
+
+    func body(content: Content) -> some View {
+        content.confirmationDialog(offer.map { "Always put \($0.merchant) in \($0.category.name)?" } ?? "",
+                                   isPresented: Binding(get: { offer != nil }, set: { if !$0 { offer = nil } }),
+                                   titleVisibility: .visible, presenting: offer) { item in
+            Button("Always") {
+                PaymentActions.addRule(item, context: context)
+                offer = nil
+                onDone?()
+            }
+            Button("Only this one", role: .cancel) {
+                offer = nil
+                onDone?()
+            }
+        } message: { _ in
+            Text("Later payments to this shop get this category too.")
+        }
+    }
+}
+
+@MainActor
+struct DeletePaymentDialog: ViewModifier {
+    @Binding var expense: Expense?
+    let onDeleted: (() -> Void)?
+    @Environment(\.modelContext) private var context
+
+    func body(content: Content) -> some View {
+        content.confirmationDialog("Delete this payment?",
+                                   isPresented: Binding(get: { expense != nil }, set: { if !$0 { expense = nil } }),
+                                   titleVisibility: .visible, presenting: expense) { item in
+            Button("Delete payment", role: .destructive) {
+                expense = nil  // close the dialog first, then delete
+                PaymentActions.delete(item, context: context)
+                onDeleted?()
+            }
+            Button("Cancel", role: .cancel) { expense = nil }
+        } message: { item in
+            Text(item.source == "bank"
+                 ? "\(item.note) · \(item.money.asCurrency). It won't come back with the next sync."
+                 : "\(item.note.isEmpty ? "This payment" : item.note) · \(item.money.asCurrency)")
+        }
+    }
+}
+
 // MARK: - Transactions to check (added by the automatic sync)
 
 /// The list of new bank payments to check, as a section. Shown at the top of Transactions.
@@ -14,15 +126,10 @@ struct ToCheckSection: View {
     @Query(sort: \BudgetCategory.sortOrder) private var categories: [BudgetCategory]
     @Query private var rules: [CategoryRule]
 
-    private struct RuleOffer: Identifiable {
-        let id = UUID()
-        let pattern: String
-        let merchant: String
-        let category: BudgetCategory
-    }
-
     @State private var ruleOffer: RuleOffer?
     @State private var newCategoryFor: Expense?
+    @State private var deleting: Expense?
+    @State private var confirmingAll = false
 
     private var headerTitle: String {
         "To check (\(items.count))"
@@ -35,28 +142,32 @@ struct ToCheckSection: View {
                     row(for: expense)
                 }
                 .onDelete { offsets in
-                    for index in offsets {
-                        let expense = items[index]
-                        BankSync.dismiss(expense)
-                        context.delete(expense)
+                    deleting = offsets.first.map { items[$0] }
+                }
+                if items.count > 1 {
+                    Button {
+                        confirmingAll = true
+                    } label: {
+                        Label("Confirm all \(items.count)", systemImage: "checkmark.circle")
+                    }
+                }
+            } header: {
+                Text(headerTitle)
+            } footer: {
+                Text("New payments from your bank. Check the category and tap ✓.")
+            }
+            .deletePaymentDialog($deleting)
+            .confirmationDialog("Confirm all \(items.count) payments?", isPresented: $confirmingAll,
+                                titleVisibility: .visible) {
+                Button("Confirm all") {
+                    for expense in items {
+                        expense.needsReview = false
                     }
                     context.saveOrReport()
                 }
-            } header: {
-                HStack {
-                    Text(headerTitle)
-                    Spacer()
-                    Button("Confirm all") {
-                        for expense in items {
-                            expense.needsReview = false
-                        }
-                        context.saveOrReport()
-                    }
-                    .font(.caption.weight(.semibold))
-                    .textCase(nil)
-                }
-            } footer: {
-                Text("New payments from your bank. Check the category and tap ✓. Swipe right if it's a fixed cost, planned payment, ATM withdrawal or not an expense at all.")
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("They keep the categories shown. \(items.filter { $0.category == nil }.count) have no category.")
             }
             .newCategorySheet(isPresented: Binding(get: { newCategoryFor != nil },
                                                    set: { if !$0 { newCategoryFor = nil } })) { category in
@@ -64,24 +175,14 @@ struct ToCheckSection: View {
                     change(expense, to: category)
                 }
             }
-            .confirmationDialog(ruleOffer.map { "Always put \($0.merchant) in \($0.category.name)?" } ?? "",
-                                isPresented: Binding(get: { ruleOffer != nil }, set: { if !$0 { ruleOffer = nil } }),
-                                titleVisibility: .visible,
-                                presenting: ruleOffer) { offer in
-                Button("Always") {
-                    addRule(offer)
-                }
-                Button("Only this one", role: .cancel) {
-                    ruleOffer = nil
-                }
-            }
+            .ruleOfferDialog($ruleOffer)
         }
     }
 
     private func row(for expense: Expense) -> some View {
         HStack(alignment: .top, spacing: 10) {
             VStack(alignment: .leading, spacing: 6) {
-                Text(expense.note.isEmpty ? "Bank payment" : expense.note)
+                Text(expense.note.isEmpty ? "Payment" : expense.note)
                     .lineLimit(1)
                 Text("\(expense.date.dayTitle) · \(expense.money.asCurrency)")
                     .font(.caption)
@@ -104,7 +205,7 @@ struct ToCheckSection: View {
             Button {
                 classifying = expense
             } label: {
-                Label("What is this?", systemImage: "questionmark.circle")
+                Label("What is it?", systemImage: "questionmark.circle")
             }
             .tint(.blue)
         }
@@ -148,10 +249,8 @@ struct ToCheckSection: View {
         let previous = expense.category?.persistentModelID
         expense.category = category
         context.saveOrReport()
-        let pattern = MerchantKey.make(expense.note)
-        let alreadyRule = rules.contains { $0.pattern == pattern && $0.category?.persistentModelID == category.persistentModelID }
-        if previous != category.persistentModelID, !pattern.isEmpty, !alreadyRule {
-            ruleOffer = RuleOffer(pattern: pattern, merchant: expense.note, category: category)
+        if previous != category.persistentModelID {
+            ruleOffer = PaymentActions.ruleOffer(for: expense, category: category, context: context)
         }
     }
 
@@ -160,21 +259,6 @@ struct ToCheckSection: View {
         context.saveOrReport()
     }
 
-    private func addRule(_ offer: RuleOffer) {
-        for rule in rules where rule.pattern == offer.pattern {
-            context.delete(rule)
-        }
-        let rule = CategoryRule(pattern: offer.pattern)
-        context.insert(rule)
-        rule.category = offer.category
-
-        // Apply it to the other payments in this list too.
-        for expense in items where MerchantKey.make(expense.note) == offer.pattern {
-            expense.category = offer.category
-        }
-        context.saveOrReport()
-        ruleOffer = nil
-    }
 }
 
 /// The "to check" list on its own screen (opened from the banner on Home).
@@ -208,6 +292,8 @@ struct ReviewView: View {
 @MainActor
 struct TransactionKindActions: ViewModifier {
     @Binding var expense: Expense?
+    /// Runs when the payment was handled (e.g. to close the screen that showed it).
+    var onDone: (() -> Void)? = nil
 
     @Environment(\.modelContext) private var context
     @State private var markingFixed: Expense?
@@ -227,28 +313,28 @@ struct TransactionKindActions: ViewModifier {
                 }
                 Button("Cash from an ATM") {
                     CashWallet.convertToWithdrawal(item, context: context)
+                    onDone?()
                 }
-                Button("Not an expense (e.g. a transfer)", role: .destructive) {
-                    BankSync.dismiss(item)
-                    context.delete(item)
-                    context.saveOrReport()
+                Button("Not spending (e.g. a transfer)", role: .destructive) {
+                    PaymentActions.delete(item, context: context)
+                    onDone?()
                 }
                 Button("Cancel", role: .cancel) {}
             } message: { item in
                 Text(item.note + " · " + item.money.asCurrency + ". It won't be counted as an expense.")
             }
-            .sheet(item: $markingFixed) { item in
+            .sheet(item: $markingFixed, onDismiss: { onDone?() }) { item in
                 MarkFixedCostView(expense: item)
             }
-            .sheet(item: $linkingPlanned) { item in
+            .sheet(item: $linkingPlanned, onDismiss: { onDone?() }) { item in
                 LinkPlannedPaymentView(expense: item)
             }
     }
 }
 
 extension View {
-    func transactionKindActions(for expense: Binding<Expense?>) -> some View {
-        modifier(TransactionKindActions(expense: expense))
+    func transactionKindActions(for expense: Binding<Expense?>, onDone: (() -> Void)? = nil) -> some View {
+        modifier(TransactionKindActions(expense: expense, onDone: onDone))
     }
 }
 

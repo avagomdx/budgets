@@ -129,6 +129,8 @@ struct FixedCostCheckView: View {
     @State private var isChecking = false
     @State private var hasChecked = false
     @State private var errorMessage: String?
+    @State private var updatedMessage: String?
+    @State private var editing: FixedCostTemplate?
 
     private var hasBank: Bool { connections.contains { $0.isValid } }
 
@@ -200,17 +202,23 @@ struct FixedCostCheckView: View {
 
             Section {
                 ForEach(sorted) { template in
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(template.name)
-                            Text("\(template.money.asCurrency) \(template.frequency.perLabel)")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                    Button {
+                        editing = template
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(template.name)
+                                Text("\(template.money.asCurrency) \(template.frequency.perLabel)")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Text(FixedCostMonitor.yearlyAmount(template).asCurrency)
+                                .monospacedDigit()
                         }
-                        Spacer()
-                        Text(FixedCostMonitor.yearlyAmount(template).asCurrency)
-                            .monospacedDigit()
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
                 }
             } header: {
                 Text("Per year")
@@ -219,6 +227,16 @@ struct FixedCostCheckView: View {
             }
         }
         .navigationTitle("Fixed costs check")
+        .alert("Updated", isPresented: Binding(get: { updatedMessage != nil }, set: { if !$0 { updatedMessage = nil } })) {
+            Button("OK", role: .cancel) { updatedMessage = nil }
+        } message: {
+            Text(updatedMessage ?? "")
+        }
+        .sheet(item: $editing) { template in
+            if let period = periods.last(where: { $0.isCurrent }) ?? periods.last {
+                FixedCostEditView(period: period, target: .template(template))
+            }
+        }
         .navigationBarTitleDisplayMode(.inline)
     }
 
@@ -238,15 +256,15 @@ struct FixedCostCheckView: View {
         }
     }
 
+    /// Same as changing the amount "from now on" in the fixed cost screen.
     private func update(_ change: FixedCostChange) {
         change.template.money = change.newAmount
-        if let current = periods.last(where: { $0.isCurrent }), change.template.frequency == .monthly {
-            for cost in current.fixedCosts ?? [] where cost.templateKey == change.template.key {
-                cost.money = change.newAmount
-            }
+        if let current = periods.last(where: { $0.isCurrent }) ?? periods.last {
+            PeriodManager.applyFromNowOn(change.template, startingAt: current, context: context)
         }
         context.saveOrReport()
         changes.removeAll { $0.id == change.id }
+        updatedMessage = "\(change.template.name) is now \(change.newAmount.asCurrency), from this period on."
     }
 
     private func add(_ suggestion: RecurringSuggestion) {

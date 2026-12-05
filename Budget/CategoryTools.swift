@@ -70,6 +70,17 @@ enum CategoryFactory {
         return category
     }
 
+    /// Deletes a category. Its payments stay, without a category; fixed costs too.
+    static func delete(_ category: BudgetCategory, context: ModelContext) {
+        for expense in category.expenses ?? [] {
+            expense.category = nil
+        }
+        MerchantCodes.choices = MerchantCodes.choices.filter { $0.value != "category:" + category.name }
+        context.delete(category)
+        context.saveOrReport()
+        SpendingHistory.shared.touch()
+    }
+
     static func icon(for name: String) -> String {
         let lower = name.lowercased()
         let rules: [(keywords: [String], icon: String)] = [

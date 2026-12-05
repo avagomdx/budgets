@@ -374,6 +374,51 @@ enum PeriodManager {
         }
     }
 
+    // MARK: - Changing a fixed cost "from now on"
+
+    /// After changing a default fixed cost: every period from `period` on gets it again as the
+    /// default says (amount worked out per period). A period in which it isn't charged loses it.
+    /// What the bank already paid stays with the period.
+    static func applyFromNowOn(_ template: FixedCostTemplate, startingAt period: BudgetPeriod, context: ModelContext) {
+        let periods = (try? context.fetch(FetchDescriptor<BudgetPeriod>(sortBy: [SortDescriptor(\.startDate)]))) ?? []
+        for item in periods where item.startDate >= period.startDate {
+            let copies = (item.fixedCosts ?? []).filter { $0.templateKey == template.key }
+            let charge = template.spec.charge(start: item.startDate, end: item.endDate)
+            if charge.amount > 0 {
+                if let copy = copies.first {
+                    copy.name = template.name
+                    copy.money = charge.amount
+                    copy.detail = charge.detail
+                    copy.isSavings = template.isSavings
+                } else {
+                    let order = ((item.fixedCosts ?? []).map(\.sortOrder).max() ?? -1) + 1
+                    let copy = PeriodFixedCost(name: template.name, amount: charge.amount, isSavings: template.isSavings,
+                                               sortOrder: order, templateKey: template.key, detail: charge.detail)
+                    context.insert(copy)
+                    copy.period = item
+                }
+            } else {
+                copies.forEach { context.delete($0) }
+            }
+        }
+        syncCategory(of: template, context: context)
+        FixedCostMatcher.requestLearning()
+        context.saveOrReport()
+    }
+
+    /// Stops a fixed cost from `period` on: the default goes, and so do its copies from then on.
+    /// Earlier periods keep theirs.
+    static func removeFromNowOn(_ template: FixedCostTemplate, startingAt period: BudgetPeriod, context: ModelContext) {
+        let periods = (try? context.fetch(FetchDescriptor<BudgetPeriod>())) ?? []
+        for item in periods where item.startDate >= period.startDate {
+            for copy in item.fixedCosts ?? [] where copy.templateKey == template.key {
+                context.delete(copy)
+            }
+        }
+        context.delete(template)
+        context.saveOrReport()
+    }
+
     /// Gives every period copy of a default fixed cost the same category as the default.
     static func syncCategory(of template: FixedCostTemplate, context: ModelContext) {
         let key = template.key

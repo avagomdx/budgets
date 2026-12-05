@@ -24,10 +24,17 @@ struct CategoryEditView: View {
     /// Picked by you: then typing a name no longer changes the icon.
     @State private var iconChosen: Bool
     @FocusState private var budgetFocused: Bool
+    @State private var confirmingDelete = false
     private let focusBudget: Bool
+    private let allowsDelete: Bool
+
+    /// Filled into the budget field instead of the current budget (e.g. a suggestion).
+    private let startBudget: Decimal?
 
     init(category: BudgetCategory?, period: BudgetPeriod? = nil, name: String = "", focusBudget: Bool = false,
-         onSave: ((BudgetCategory) -> Void)? = nil) {
+         budget: Decimal? = nil, allowsDelete: Bool = true, onSave: ((BudgetCategory) -> Void)? = nil) {
+        self.startBudget = budget
+        self.allowsDelete = allowsDelete
         self.category = category
         self.period = period
         self.onSave = onSave
@@ -92,8 +99,27 @@ struct CategoryEditView: View {
 
             budgetSection
 
+            ChangeScopePicker(fromNowOn: $alsoLater, isNew: category == nil)
+
             CategoryStylePicker(icon: Binding(get: { icon }, set: { icon = $0; iconChosen = true }),
                                 colorName: $colorName)
+
+            if category != nil && allowsDelete {
+                Section {
+                    Button("Delete category", role: .destructive) { confirmingDelete = true }
+                }
+            }
+        }
+        .confirmationDialog("Delete \(category?.name ?? "")?", isPresented: $confirmingDelete, titleVisibility: .visible) {
+            Button("Delete category", role: .destructive) {
+                if let category {
+                    dismiss()
+                    CategoryFactory.delete(category, context: context)
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Its payments and fixed costs stay, without a category.")
         }
         .navigationTitle(category == nil ? "New category" : "Edit category")
         .navigationBarTitleDisplayMode(.inline)
@@ -113,7 +139,8 @@ struct CategoryEditView: View {
                 colorName = CategoryPalette.colors.first { !used.contains($0.name) }?.name ?? "teal"
             }
             if budgetText == nil {
-                budgetText = currentBudget > 0 ? currentBudget.editableAmount : ""
+                let start = startBudget ?? currentBudget
+                budgetText = start > 0 ? start.editableAmount : ""
             }
             if focusBudget {
                 budgetFocused = true
@@ -149,9 +176,6 @@ struct CategoryEditView: View {
                     .buttonStyle(.bordered)
                 }
             }
-            if !laterPeriods.isEmpty {
-                Toggle("Also for later periods", isOn: $alsoLater)
-            }
         } header: {
             if let targetPeriod {
                 Text("Budget · " + AppFormat.periodTitle(start: targetPeriod.startDate, lastDay: targetPeriod.lastDay))
@@ -159,7 +183,7 @@ struct CategoryEditView: View {
                 Text("Budget")
             }
         } footer: {
-            Text("What you want to spend on this per period. Leave it empty for no budget. A new period starts with the budgets of the period before it.")
+            Text("Leave it empty for no budget.")
         }
     }
 
@@ -199,11 +223,15 @@ struct CategoryEditSheet: View {
     var period: BudgetPeriod? = nil
     var name: String = ""
     var focusBudget = false
+    var budget: Decimal? = nil
+    /// Off where the screen behind it shows this category (it would be gone).
+    var allowsDelete = true
     var onSave: ((BudgetCategory) -> Void)? = nil
 
     var body: some View {
         NavigationStack {
-            CategoryEditView(category: category, period: period, name: name, focusBudget: focusBudget, onSave: onSave)
+            CategoryEditView(category: category, period: period, name: name, focusBudget: focusBudget,
+                             budget: budget, allowsDelete: allowsDelete, onSave: onSave)
         }
     }
 }
