@@ -57,13 +57,29 @@ struct HistoryView: View {
             if block.carried != 0 {
                 AmountRow(title: "From last period", amount: block.carried)
             }
-            AmountRow(title: "Income", amount: period.totalIncome, sign: "+ ")
-            AmountRow(title: "Fixed costs", subtitle: savingsNote(for: period),
-                      amount: period.totalFixedCosts, sign: "− ")
-            if period.totalPlanned > 0 {
-                AmountRow(title: "Planned payments", amount: period.totalPlanned, sign: "− ")
+            NavigationLink {
+                PeriodIncomeView(period: period)
+            } label: {
+                AmountRow(title: "Income", amount: period.totalIncome, sign: "+ ")
             }
-            AmountRow(title: "Spent", amount: block.spent, sign: "− ")
+            NavigationLink {
+                PeriodFixedCostsView(period: period)
+            } label: {
+                AmountRow(title: "Fixed costs", subtitle: savingsNote(for: period),
+                          amount: period.totalFixedCosts, sign: "− ")
+            }
+            if period.totalPlanned > 0 {
+                NavigationLink {
+                    PlannedPaymentsView(period: period)
+                } label: {
+                    AmountRow(title: "Planned payments", amount: period.totalPlanned, sign: "− ")
+                }
+            }
+            NavigationLink {
+                PeriodPaymentsView(period: period)
+            } label: {
+                AmountRow(title: "Spent", amount: block.spent, sign: "− ")
+            }
             AmountRow(title: leftTitle(for: period), amount: block.left,
                       color: block.left < 0 ? Color.red : Color.primary)
                 .fontWeight(.semibold)
@@ -88,5 +104,40 @@ struct HistoryView: View {
 
     private func savingsNote(for period: BudgetPeriod) -> String? {
         period.totalSavings > 0 ? "incl. " + period.totalSavings.asCurrency + " savings" : nil
+    }
+}
+
+/// Every payment of one period, newest first. Tap to change, swipe to delete.
+struct PeriodPaymentsView: View {
+    let period: BudgetPeriod
+
+    @Query(sort: \Expense.date, order: .reverse) private var expenses: [Expense]
+    @State private var editing: Expense?
+    @State private var deleting: Expense?
+
+    var body: some View {
+        let items = expenses.filter { period.contains($0.date) }
+        List {
+            if items.isEmpty {
+                Text("No payments in this period").foregroundStyle(.secondary)
+            }
+            ForEach(items) { expense in
+                Button {
+                    editing = expense
+                } label: {
+                    ExpenseRow(expense: expense, showDate: true)
+                }
+                .buttonStyle(.plain)
+            }
+            .onDelete { offsets in
+                deleting = offsets.first.map { items[$0] }
+            }
+        }
+        .navigationTitle(AppFormat.periodTitle(start: period.startDate, lastDay: period.lastDay))
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(item: $editing) { expense in
+            ExpenseFormView(expense: expense)
+        }
+        .deletePaymentDialog($deleting)
     }
 }
