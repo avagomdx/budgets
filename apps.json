@@ -10,6 +10,15 @@
       "bundleIdentifier": "com.anthony.budget",
       "versions": [
         {
+          "version": "1.12.0",
+          "buildVersion": "37",
+          "date": "2026-12-06T12:26:42Z",
+          "localizedDescription": "Home Assistant: show your budget on a dashboard or Tessera screen",
+          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.12.0/Budget.ipa",
+          "size": 2457332,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.11.1",
           "buildVersion": "36",
           "date": "2026-12-06T12:17:08Z",
@@ -88,15 +97,6 @@
           "localizedDescription": "Settings: Check for updates",
           "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.8.3/Budget.ipa",
           "size": 2053217,
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.8.2",
-          "buildVersion": "27",
-          "date": "2026-12-01T10:14:12Z",
-          "localizedDescription": "Home shows when a new version is available in AltStore",
-          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.8.2/Budget.ipa",
-          "size": 2048631,
           "minOSVersion": "17.0"
         }
       ],
