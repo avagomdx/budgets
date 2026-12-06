@@ -85,7 +85,7 @@ Access to a bank ends after a while (often 90–180 days). Budget then shows "Ex
 
 Budget can send your numbers to [Home Assistant](https://www.home-assistant.io), for a dashboard or a touch screen like [Tessera](https://github.com/MaxGramser/homeassistant_espscreen). Set it up in **Settings → Home Assistant**.
 
-**Step-by-step guide (Dutch), with what the cards look like: [HOME_ASSISTANT.md](HOME_ASSISTANT.md)**
+**Step-by-step guide, with what the cards look like: [HOME_ASSISTANT.md](HOME_ASSISTANT.md)**
 
 <img src="docs/home-assistant/dashboard.png" width="240" alt="Budget on a Tessera screen (illustration)">
 
