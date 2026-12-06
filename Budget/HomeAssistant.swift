@@ -49,7 +49,10 @@ enum HomeAssistant {
         return "budget_" + bytes.map { String(format: "%02x", $0) }.joined()
     }
 
-    static var localURL: String { UserDefaults.standard.string(forKey: localURLKey) ?? "" }
+    /// Home Assistant's own address on most home networks.
+    nonisolated static let defaultLocalURL = "http://homeassistant.local:8123"
+
+    static var localURL: String { UserDefaults.standard.string(forKey: localURLKey) ?? defaultLocalURL }
     static var remoteURL: String { UserDefaults.standard.string(forKey: remoteURLKey) ?? "" }
 
     static var lastSent: Date? {

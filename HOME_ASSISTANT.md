@@ -28,23 +28,24 @@ Home Assistant bewaart de laatste stand, ook na een herstart. Het scherm laat du
 
 ## Wat je nodig hebt
 
-- Budget 1.12 of nieuwer op je iPhone
+- Budget 1.12.1 of nieuwer op je iPhone
 - Home Assistant 2024.10 of nieuwer
 - Tessera op je scherm, met de plugin [**Custom card**](https://github.com/StofLE/tessera-plugin-custom-card) (voor **Whole page**: Tessera 0.4.98 of nieuwer)
 - Op de iPhone: **Instellingen → Algemeen → Ververs op achtergrond** aan voor Budget
 
 ## Stap 1: Budget koppelen
 
-1. Open Budget en ga naar **Settings → Home Assistant**.
-2. Vul bij **Address** het adres van Home Assistant thuis in, bijvoorbeeld `http://homeassistant.local:8123` of `http://192.168.1.10:8123`.
-3. Optioneel: vul een tweede adres in voor als je niet thuis bent, zoals je Nabu Casa-adres (`https://….ui.nabu.casa`). Dit moet met `https://` beginnen.
-4. Er staat al een **Webhook ID** klaar. Die werkt als een wachtwoord: deel hem niet.
+Open Budget en ga naar **Settings → Home Assistant**. Bovenaan staan dezelfde stappen als hier.
+
+- **Address at home** staat al op `http://homeassistant.local:8123`. Dat werkt in de meeste huizen. Werkt het niet, vul dan het IP-adres van Home Assistant in met de poort, bijvoorbeeld `http://192.168.1.10:8123`. Het IP-adres vind je in Home Assistant onder **Instellingen → Systeem → Netwerk**.
+- **Address away from home** is optioneel. Vul het alleen in als je Home Assistant ook buitenshuis bereikt, bijvoorbeeld met Nabu Casa (`https://….ui.nabu.casa`). Laat je het leeg, dan stuurt Budget alleen als je thuis bent.
+- **Webhook ID**: hier hoef je niets mee te doen. Budget maakt hem zelf aan en hij zit al in de configuratie die je in stap 2 kopieert. Het is een geheime code waarmee Budget naar jouw Home Assistant mag sturen, net als een wachtwoord.
 
 De eerste keer vraagt iOS of Budget apparaten in je lokale netwerk mag vinden. Kies **Sta toe**, anders kan Budget Home Assistant thuis niet bereiken.
 
 ## Stap 2: Home Assistant instellen
 
-1. Tik in Budget op **Copy configuration for Home Assistant**.
+1. Tik in Budget op **Copy configuration**.
 2. Plak het in `configuration.yaml` van Home Assistant (bijvoorbeeld met de File editor- of Studio Code Server-add-on).
    - Heb je al een `template:`-blok? Zet dan alles vanaf `- trigger:` onder je bestaande `template:`.
 3. Ga in Home Assistant naar **Ontwikkelaarshulpmiddelen → YAML** en klik op **Template-entiteiten** (of herstart Home Assistant).
