@@ -1,4 +1,5 @@
 import SwiftUI
+import SwiftData
 import UIKit
 import AuthenticationServices
 
@@ -38,6 +39,8 @@ struct HomeAssistantSettingsView: View {
     @AppStorage(HomeAssistant.lastErrorKey) private var lastError = ""
     @AppStorage(HomeAssistant.connectionChangedKey) private var connectionChanged: Double = 0
     @Environment(\.webAuthenticationSession) private var webAuthenticationSession
+    @AppStorage(HomeAssistant.splitMoneyKey) private var splitMoney = true
+    @AppStorage(HomeAssistant.hiddenCategoriesKey) private var hiddenCategories = ""
     @State private var token = ""
     @State private var showingToken = false
     @State private var working = false
@@ -71,6 +74,7 @@ struct HomeAssistantSettingsView: View {
         }
         .navigationTitle("Home Assistant")
         .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: splitMoney) { _, _ in HomeAssistant.dataChanged() }
         .onChange(of: enabled) { _, on in
             // Not while connecting: that sends by itself.
             if on && !working {
@@ -185,6 +189,19 @@ struct HomeAssistantSettingsView: View {
         }
 
         Section {
+            Toggle("Bank and cash separately", isOn: $splitMoney)
+            NavigationLink {
+                TesseraCategoriesView()
+            } label: {
+                LabeledContent("Budgets on the card", value: shownCategoriesText)
+            }
+        } header: {
+            Text("On the screen")
+        } footer: {
+            Text("The overview card shows what Home shows: left at payday, per day, days to payday, your money, what's still going out and the rest of your budgets.")
+        }
+
+        Section {
             ForEach(HomeAssistantSensors.entityIDs(), id: \.self) { id in
                 Text(id)
                     .font(.footnote.monospaced())
@@ -226,6 +243,10 @@ struct HomeAssistantSettingsView: View {
         } footer: {
             Text("Only if you reach Home Assistant outside your home without Home Assistant Cloud (with Home Assistant Cloud, Budget finds the way by itself). For Tailscale: the address of Home Assistant in the Tailscale app, with its port, like http://100.101.102.103:8123. Tailscale has to be on on your iPhone.")
         }
+    }
+
+    private var shownCategoriesText: String {
+        hiddenCategories.isEmpty ? "All" : "Your choice"
     }
 
     private func step(_ number: Int, _ text: String) -> some View {
@@ -294,5 +315,56 @@ struct HomeAssistantSettingsView: View {
             working = false
             result = problem ?? "Sent."
         }
+    }
+}
+
+/// Which categories the budgets card on the screen shows.
+struct TesseraCategoriesView: View {
+    @Query(sort: \BudgetCategory.sortOrder) private var categories: [BudgetCategory]
+    @AppStorage(HomeAssistant.hiddenCategoriesKey) private var hiddenText = ""
+
+    private var hidden: Set<String> {
+        Set(hiddenText.split(separator: "\n").map(String.init))
+    }
+
+    private var shownCount: Int {
+        categories.filter { !hidden.contains($0.name) }.count
+    }
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(categories) { category in
+                    let isShown = !hidden.contains(category.name)
+                    Button {
+                        toggle(category.name)
+                    } label: {
+                        HStack {
+                            Label(category.name, systemImage: category.icon)
+                                .foregroundStyle(.primary)
+                            Spacer()
+                            Image(systemName: isShown ? "checkmark.circle.fill" : "circle")
+                                .foregroundStyle(isShown ? Color.accentColor : Color.secondary)
+                        }
+                    }
+                    .disabled(!isShown && shownCount >= TesseraCard.maxParts)
+                }
+            } footer: {
+                Text("At most \(TesseraCard.maxParts) fit on the card, in the order of your categories on Home. A category only shows when it has a budget this period.")
+            }
+        }
+        .navigationTitle("Budgets on the card")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func toggle(_ name: String) {
+        var set = hidden
+        if set.contains(name) {
+            set.remove(name)
+        } else {
+            set.insert(name)
+        }
+        hiddenText = set.sorted().joined(separator: "\n")
+        HomeAssistant.dataChanged()
     }
 }

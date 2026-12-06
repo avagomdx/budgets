@@ -32,6 +32,20 @@ enum HomeAssistant {
     private static let registrationAccount = "home-assistant-registration"
     nonisolated static let refreshTaskID = "com.anthony.budget.home-assistant-refresh"
 
+    /// The choice on Home: "Use my budgets" (true) or "Spend nothing more" for this period.
+    nonisolated static let homeUsesBudgetsKey = "surviveCurrentUsesBudgets"
+    /// Overview card: bank and cash as two values (default) or one "Money now".
+    nonisolated static let splitMoneyKey = "homeAssistantSplitMoney"
+    /// Budgets card: names of the categories you don't want on it, one per line.
+    nonisolated static let hiddenCategoriesKey = "homeAssistantHiddenCategories"
+
+    static var splitMoney: Bool { UserDefaults.standard.object(forKey: splitMoneyKey) as? Bool ?? true }
+
+    static var hiddenCategories: Set<String> {
+        Set((UserDefaults.standard.string(forKey: hiddenCategoriesKey) ?? "")
+            .split(separator: "\n").map(String.init))
+    }
+
     /// Home Assistant's own address on most home networks.
     nonisolated static let defaultLocalURL = "http://homeassistant.local:8123"
     /// Name of the device in Home Assistant; sensors are called "Budget Left to spend" and so on.
@@ -467,7 +481,7 @@ enum HomeAssistant {
 /// The sensors of the "Budget" device, made from the summary (snake_case keys, as sent).
 enum HomeAssistantSensors {
     /// Raise when a sensor is added or its name, unit or icon changes: they're registered again.
-    static let version = 1
+    static let version = 2
 
     struct Definition {
         let id: String
@@ -487,9 +501,19 @@ enum HomeAssistantSensors {
                        unit: currency, deviceClass: "monetary"),
             Definition(id: "spent", name: "Spent", key: "spent", icon: "cart",
                        unit: currency, deviceClass: "monetary"),
-            Definition(id: "left_at_payday", name: "Left at payday", key: "forecast_left", icon: "chart-line",
+            Definition(id: "left_at_payday", name: "Left at payday", key: "left_at_payday", icon: "check-circle",
+                       unit: currency, deviceClass: "monetary"),
+            Definition(id: "free_to_spend", name: "Free to spend", key: "free_to_spend", icon: "wallet-outline",
+                       unit: currency, deviceClass: "monetary"),
+            Definition(id: "still_going_out", name: "Still going out", key: "still_going_out",
+                       icon: "arrow-up-circle", unit: currency, deviceClass: "monetary"),
+            Definition(id: "rest_of_budgets", name: "Rest of budgets", key: "rest_of_budgets", icon: "chart-donut",
                        unit: currency, deviceClass: "monetary"),
             Definition(id: "money_now", name: "Money now", key: "money_now", icon: "bank",
+                       unit: currency, deviceClass: "monetary"),
+            Definition(id: "bank", name: "Bank", key: "bank_balance", icon: "bank",
+                       unit: currency, deviceClass: "monetary"),
+            Definition(id: "cash", name: "Cash", key: "cash", icon: "cash",
                        unit: currency, deviceClass: "monetary"),
             Definition(id: "days_to_payday", name: "Days to payday", key: "days_left", icon: "calendar-clock",
                        unit: "d", deviceClass: "duration", stateClass: "measurement"),
@@ -533,7 +557,7 @@ enum HomeAssistantSensors {
                     var attributes: [String: Any] = [:]
                     for key in ["period", "period_start", "period_end", "next_payday", "income", "fixed_costs",
                                 "planned", "carried_over", "budgets_total", "budgets_left", "categories",
-                                "goals", "updated", "has_period"] {
+                                "goals", "updated", "has_period", "uses_budgets", "forecast_left"] {
                         if let value = summary[key] { attributes[key] = value }
                     }
                     sensor["attributes"] = attributes
@@ -609,7 +633,19 @@ struct HomeAssistantSnapshot: Encodable, Equatable {
     var carriedOver: Double
     var spent: Double
     var leftToSpend: Double
+    /// Free to spend per day until payday, as on Home ("Can I make it?").
     var perDay: Double
+    /// As on Home: money now − still going out − (rest of your budgets, if you chose "Use my budgets").
+    /// Nil while Budget doesn't know your money.
+    var leftAtPayday: Double?
+    /// Money now − still going out: what you can spend before payday if you don't use your budgets.
+    var freeToSpend: Double?
+    /// Fixed costs and planned payments that still have to go out this period.
+    var stillGoingOut: Double
+    /// What's left of this period's budgets.
+    var restOfBudgets: Double
+    /// Whether "Left at payday" counts your budgets (the choice on Home).
+    var usesBudgets: Bool
     /// Left at payday if you keep spending like this; nil early in the period.
     var forecastLeft: Double?
     var budgetsTotal: Double
@@ -663,8 +699,8 @@ struct HomeAssistantSnapshot: Encodable, Equatable {
             let bankTotal = Money.bankTotal(connections: connections)
             let cashTotal = CashWallet.balance(expenses: expenses, withdrawals: withdrawals)
             bank = bankTotal?.double
-            cash = CashWallet.countedAt == nil ? nil : cashTotal.double
-            moneyNow = ((bankTotal ?? 0) + (CashWallet.countedAt == nil ? 0 : cashTotal)).double
+            cash = cashTotal.double
+            moneyNow = ((bankTotal ?? 0) + cashTotal).double
         }
 
         let goalItems: [Goal] = goals.map { goal in
@@ -678,7 +714,8 @@ struct HomeAssistantSnapshot: Encodable, Equatable {
             return HomeAssistantSnapshot(
                 hasPeriod: false, currency: AppFormat.currencyCode, period: "", periodStart: "", periodEnd: "",
                 nextPayday: "", daysLeft: 0, daysTotal: 0, income: 0, fixedCosts: 0, planned: 0, carriedOver: 0,
-                spent: 0, leftToSpend: 0, perDay: 0, forecastLeft: nil, budgetsTotal: 0, budgetsLeft: 0,
+                spent: 0, leftToSpend: 0, perDay: 0, leftAtPayday: nil, freeToSpend: nil, stillGoingOut: 0,
+                restOfBudgets: 0, usesBudgets: true, forecastLeft: nil, budgetsTotal: 0, budgetsLeft: 0,
                 toCheck: toCheck, bankBalance: bank, cash: cash, moneyNow: moneyNow, categories: [],
                 goals: goalItems,
                 tessera: Tessera(overview: [], budgets: [], goals: TesseraCard.goals(goalItems, currency: currency)),
@@ -692,8 +729,22 @@ struct HomeAssistantSnapshot: Encodable, Equatable {
         let daysLeft = max(calendar.dateComponents([.day], from: calendar.startOfDay(for: now),
                                                    to: current.endDate).day ?? 0, 1)
         let daysTotal = max(calendar.dateComponents([.day], from: current.startDate, to: current.endDate).day ?? 0, 1)
-        let perDay = left > 0 ? (left / Decimal(daysLeft)).roundedToCents : 0
         let forecast = Insights.forecast(period: current, spent: spent, carried: carried)
+
+        // The numbers of "Can I make it?" on Home.
+        let planned = (try? context.fetch(FetchDescriptor<PlannedPayment>(sortBy: [SortDescriptor(\.date)]))) ?? []
+        let templates = (try? context.fetch(FetchDescriptor<FixedCostTemplate>())) ?? []
+        let next = periods.first { $0.startDate >= current.endDate }
+        let survival = SurvivalNumbers.make(current: current, next: next, expenses: expenses, planned: planned,
+                                            templates: templates, categories: categories,
+                                            withdrawals: withdrawals, connections: connections)
+        let usesBudgets = UserDefaults.standard.object(forKey: HomeAssistant.homeUsesBudgetsKey) as? Bool ?? true
+        let moneyKnown = Money.isKnown(connections: connections)
+        let leftAtPayday = moneyKnown ? survival.leftAtPayday(useBudgets: usesBudgets) : nil
+        let free = moneyKnown ? survival.leftAtPayday(useBudgets: false) : nil
+        // Per day: from what's free (as on Home), or from what's left to spend while your money isn't known.
+        let perDayBase = free ?? left
+        let perDay = perDayBase > 0 ? (perDayBase / Decimal(daysLeft)).roundedToCents : 0
 
         var categoryItems: [Category] = []
         for category in categories {
@@ -708,9 +759,12 @@ struct HomeAssistantSnapshot: Encodable, Equatable {
         let budgetsTotal = categoryItems.reduce(0) { $0 + $1.budget }
         let budgetsLeft = categoryItems.reduce(0) { $0 + max(0, $1.left) }
 
-        let numbers = TesseraCard.Overview(left: left.double, perDay: perDay.double, daysLeft: daysLeft,
-                                           daysTotal: daysTotal, spent: spent.double, toCheck: toCheck,
-                                           forecastLeft: forecast?.left.double, moneyNow: moneyNow)
+        let shownCategories = categoryItems.filter { !HomeAssistant.hiddenCategories.contains($0.name) }
+        let numbers = TesseraCard.Overview(
+            leftAtPayday: leftAtPayday?.double, leftToSpend: left.double, perDay: perDay.double,
+            daysLeft: daysLeft, daysTotal: daysTotal, bank: bank, cash: cash, moneyNow: moneyNow,
+            splitMoney: HomeAssistant.splitMoney, stillGoingOut: survival.stillGoingOut.double,
+            restOfBudgets: usesBudgets ? survival.restOfBudgets.double : nil, toCheck: toCheck)
         return HomeAssistantSnapshot(
             hasPeriod: true,
             currency: AppFormat.currencyCode,
@@ -727,6 +781,11 @@ struct HomeAssistantSnapshot: Encodable, Equatable {
             spent: spent.double,
             leftToSpend: left.double,
             perDay: perDay.double,
+            leftAtPayday: leftAtPayday?.double,
+            freeToSpend: free?.double,
+            stillGoingOut: survival.stillGoingOut.double,
+            restOfBudgets: survival.restOfBudgets.double,
+            usesBudgets: usesBudgets,
             forecastLeft: forecast?.left.double,
             budgetsTotal: budgetsTotal,
             budgetsLeft: budgetsLeft,
@@ -737,7 +796,7 @@ struct HomeAssistantSnapshot: Encodable, Equatable {
             categories: categoryItems,
             goals: goalItems,
             tessera: Tessera(overview: TesseraCard.overview(numbers, currency: currency),
-                             budgets: TesseraCard.budgets(categoryItems, currency: currency),
+                             budgets: TesseraCard.budgets(shownCategories, currency: currency),
                              goals: TesseraCard.goals(goalItems, currency: currency)),
             updated: updated)
     }
@@ -802,39 +861,64 @@ enum TesseraCard {
         percent > 100 ? "red" : (percent >= 80 ? "orange" : "green")
     }
 
+    /// The numbers of Home's "Can I make it?" for the overview card.
     struct Overview {
-        var left: Double
+        /// Nil while Budget doesn't know your money: then "Left to spend" is shown instead.
+        var leftAtPayday: Double?
+        var leftToSpend: Double
         var perDay: Double
         var daysLeft: Int
         var daysTotal: Int
-        var spent: Double
-        var toCheck: Int
-        var forecastLeft: Double?
+        var bank: Double?
+        var cash: Double?
         var moneyNow: Double?
+        /// Bank and cash as two values, or one "Money now".
+        var splitMoney: Bool
+        var stillGoingOut: Double
+        /// Nil when Home is set to "Spend nothing more".
+        var restOfBudgets: Double?
+        var toCheck: Int
     }
 
     static func overview(_ numbers: Overview, currency: String) -> [String] {
-        var parts = [
-            part("value", value: amount(numbers.left), unit: currency, label: "Left to spend",
-                 colour: numbers.left >= 0 ? "green" : "red", icon: "wallet"),
-            part("value", value: amount(numbers.perDay), unit: currency, label: "Per day",
-                 colour: "blue", icon: "calendar-today"),
-            part("ring", value: String(numbers.daysLeft), unit: numbers.daysLeft == 1 ? "day" : "days",
-                 label: "To payday", colour: "blue", icon: "calendar-clock", range: (0, numbers.daysTotal)),
-            part("value", value: amount(numbers.spent), unit: currency, label: "Spent",
-                 colour: "gray", icon: "cart"),
-        ]
-        if let forecast = numbers.forecastLeft {
-            parts.append(part("value", value: amount(forecast), unit: currency, label: "At payday",
-                              colour: forecast >= 0 ? "green" : "orange", icon: "chart-line"))
+        var parts: [String] = []
+        if let left = numbers.leftAtPayday {
+            parts.append(part("value", value: amount(left), unit: currency, label: "Left at payday",
+                              colour: left >= 0 ? "green" : "red",
+                              icon: left >= 0 ? "check-circle" : "alert"))
+        } else {
+            parts.append(part("value", value: amount(numbers.leftToSpend), unit: currency, label: "Left to spend",
+                              colour: numbers.leftToSpend >= 0 ? "green" : "red", icon: "wallet"))
         }
-        if let money = numbers.moneyNow {
+        parts.append(part("value", value: amount(numbers.perDay), unit: currency, label: "Per day",
+                          colour: "blue", icon: "calendar-today"))
+        parts.append(part("ring", value: String(numbers.daysLeft), unit: numbers.daysLeft == 1 ? "day" : "days",
+                          label: "To payday", colour: "blue", icon: "calendar-clock", range: (0, numbers.daysTotal)))
+        if numbers.splitMoney {
+            if let bank = numbers.bank {
+                parts.append(part("value", value: amount(bank), unit: currency, label: "Bank",
+                                  colour: "blue", icon: "bank"))
+            }
+            if let cash = numbers.cash {
+                parts.append(part("value", value: amount(cash), unit: currency, label: "Cash",
+                                  colour: "mint", icon: "cash"))
+            }
+        } else if let money = numbers.moneyNow {
             parts.append(part("value", value: amount(money), unit: currency, label: "Money now",
                               colour: "blue", icon: "bank"))
         }
-        parts.append(part("value", value: String(numbers.toCheck), label: "To check",
-                          colour: numbers.toCheck > 0 ? "orange" : "green",
-                          icon: numbers.toCheck > 0 ? "alert-circle-outline" : "check-circle-outline"))
+        if numbers.leftAtPayday != nil {
+            parts.append(part("value", value: amount(numbers.stillGoingOut), unit: currency, label: "Still going out",
+                              colour: "orange", icon: "arrow-up-circle"))
+            if let rest = numbers.restOfBudgets {
+                parts.append(part("value", value: amount(rest), unit: currency, label: "Rest of budgets",
+                                  colour: "purple", icon: "chart-donut"))
+            }
+        }
+        if numbers.toCheck > 0 {
+            parts.append(part("value", value: String(numbers.toCheck), label: "To check",
+                              colour: "orange", icon: "alert-circle-outline"))
+        }
         return Array(parts.prefix(maxParts))
     }
 
@@ -844,7 +928,9 @@ enum TesseraCard {
             ? Set(categories.sorted { $0.budget > $1.budget }.prefix(maxParts).map(\.name))
             : Set(categories.map(\.name))
         return categories.filter { shown.contains($0.name) }.prefix(maxParts).map { category in
-            part("bar", value: amount(category.spent), unit: currency, label: category.name,
+            // "212 / 300 €": spent, then the budget.
+            part("bar", value: amount(category.spent), unit: "/ " + amount(category.budget) + " " + currency,
+                 label: category.name,
                  colour: colour(used: category.percent), icon: category.icon,
                  range: (0, max(Int(category.budget.rounded()), 1)))
         }

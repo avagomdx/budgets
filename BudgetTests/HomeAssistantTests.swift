@@ -38,6 +38,33 @@ final class HomeAssistantTests: XCTestCase {
         XCTAssertFalse(parts.contains { $0.contains("|C1|") || $0.contains("|C2|") })
     }
 
+    func testOverviewShowsWhatHomeShows() {
+        let numbers = TesseraCard.Overview(leftAtPayday: 412, leftToSpend: 533, perDay: 36, daysLeft: 15, daysTotal: 31,
+                                           bank: 600, cash: 29, moneyNow: 629, splitMoney: true,
+                                           stillGoingOut: 120, restOfBudgets: 97, toCheck: 0)
+        let parts = TesseraCard.overview(numbers, currency: "€")
+        XCTAssertEqual(parts.first, "value|412|€|Left at payday|green|check-circle")
+        XCTAssertTrue(parts.contains("value|600|€|Bank|blue|bank"))
+        XCTAssertTrue(parts.contains("value|29|€|Cash|mint|cash"))
+        XCTAssertTrue(parts.contains("value|120|€|Still going out|orange|arrow-up-circle"))
+        XCTAssertTrue(parts.contains("value|97|€|Rest of budgets|purple|chart-donut"))
+        XCTAssertFalse(parts.contains { $0.contains("To check") })  // only when there's something to check
+        XCTAssertFalse(parts.contains { $0.contains("Money now") })
+
+        var together = numbers
+        together.splitMoney = false
+        together.toCheck = 2
+        let other = TesseraCard.overview(together, currency: "€")
+        XCTAssertTrue(other.contains("value|629|€|Money now|blue|bank"))
+        XCTAssertTrue(other.contains { $0.hasPrefix("value|2||To check") })
+        XCTAssertLessThanOrEqual(other.count, TesseraCard.maxParts)
+
+        // Money not known yet: what's left to spend instead.
+        var unknown = numbers
+        unknown.leftAtPayday = nil
+        XCTAssertEqual(TesseraCard.overview(unknown, currency: "€").first, "value|533|€|Left to spend|green|wallet")
+    }
+
     func testColourFollowsHowMuchIsUsed() {
         XCTAssertEqual(TesseraCard.colour(used: 50), "green")
         XCTAssertEqual(TesseraCard.colour(used: 80), "orange")
@@ -172,7 +199,7 @@ final class HomeAssistantTests: XCTestCase {
         XCTAssertEqual(snapshot.categories.count, 1)
         XCTAssertEqual(snapshot.categories.first?.left, 300)
         XCTAssertEqual(snapshot.categories.first?.percent, 25)
-        XCTAssertEqual(snapshot.tessera.budgets, ["bar|100|\(AppFormat.currencySymbol)|Groceries|green|cart|0|400"])
+        XCTAssertEqual(snapshot.tessera.budgets, ["bar|100|/ 400 \(AppFormat.currencySymbol)|Groceries|green|cart|0|400"])
         XCTAssertLessThanOrEqual(snapshot.tessera.overview.count, TesseraCard.maxParts)
         XCTAssertTrue(snapshot.tessera.overview.allSatisfy { $0.utf8.count <= TesseraCard.maxBytes })
 

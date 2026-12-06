@@ -59,11 +59,16 @@ Home Assistant names them after the device, so they usually get these IDs. If no
 | Sensor | What |
 |---|---|
 | `sensor.budget_left_to_spend` | Left to spend this period. As attributes: the period, income, fixed costs, every budget and savings goal |
-| `sensor.budget_per_day` | Per day until payday |
+| `sensor.budget_left_at_payday` | Left at payday, as on Home (unavailable until Budget knows your money) |
+| `sensor.budget_free_to_spend` | Money now minus what's still going out |
+| `sensor.budget_per_day` | Free to spend per day until payday |
 | `sensor.budget_days_to_payday` | Days until payday |
+| `sensor.budget_still_going_out` | Fixed costs and planned payments not paid yet |
+| `sensor.budget_rest_of_budgets` | What's left of this period's budgets |
 | `sensor.budget_spent` | Spent this period |
-| `sensor.budget_left_at_payday` | What's left at payday if you keep spending like this (unavailable early in the period) |
-| `sensor.budget_money_now` | Money now (bank + cash; unavailable when Budget doesn't know it) |
+| `sensor.budget_money_now` | Money now (bank + cash) |
+| `sensor.budget_bank` | Bank balance |
+| `sensor.budget_cash` | Cash |
 | `sensor.budget_to_check` | Number of expenses under "To check" |
 | `sensor.budget_card_overview` | Card for Tessera: overview |
 | `sensor.budget_card_budgets` | Card for Tessera: budgets |
@@ -85,17 +90,25 @@ The card sensors have an `elements` attribute that's already in Custom card's fo
 
 <img src="docs/home-assistant/overview.png" width="320" alt="Overview card">
 
-- **Left to spend**: green, or red when you're over
-- **Per day**: what you can spend per day until payday
+The same numbers as **Can I make it?** on Budget's Home tab:
+
+- **Left at payday**: your money now, minus what's still going out, minus the rest of your budgets (if Home is set to **Use my budgets**). Green when you make it, red when you don't
+- **Per day**: what's free to spend per day until payday
 - **To payday**: a ring with the days until payday
-- **Spent**, **At payday** (forecast) and **Money now** (bank + cash, when Budget knows it)
-- **To check**: orange when there are bank expenses waiting to be checked
+- **Bank** and **Cash**, or together as **Money now** (in Budget: **Settings → Home Assistant → Bank and cash separately**)
+- **Still going out**: fixed costs and planned payments that haven't been paid yet
+- **Rest of budgets**: what's left of this period's budgets
+- **To check**: only when there are bank expenses waiting to be checked
+
+Until Budget knows your money (a connected bank, or a balance you filled in), the card shows **Left to spend** instead of **Left at payday**.
 
 ### Budgets: `sensor.budget_card_budgets`
 
 <img src="docs/home-assistant/budgets.png" width="320" alt="Budgets card with a bar per category">
 
-A bar per category, from 0 to its budget: **green**, **orange** from 80% and **red** when you're over. With more than 8 categories you see the 8 largest budgets (a card has at most 8 parts).
+A bar per category with what you spent and its budget (`212 / 300 €`): **green**, **orange** from 80% and **red** when you're over.
+
+Choose which categories are on it in Budget: **Settings → Home Assistant → Budgets on the card**. At most 8 fit on a card; a category only shows when it has a budget this period.
 
 ### Savings goals: `sensor.budget_card_goals`
 
