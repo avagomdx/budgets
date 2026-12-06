@@ -24,7 +24,7 @@ Home Assistant can't ask your iPhone for data (iOS freezes apps in the backgroun
 - and now and then in the background, when iOS allows it.
 
 **Sent:** totals for the current period, your budget per category and your savings goals.
-**Not sent:** transactions, shops or bank details.
+**Not sent:** bank details. Transactions (shop and amount) only when you turn on **Send transactions**.
 
 ## What you need
 
@@ -70,9 +70,11 @@ Home Assistant names them after the device, so they usually get these IDs. If no
 | `sensor.budget_bank` | Bank balance |
 | `sensor.budget_cash` | Cash |
 | `sensor.budget_to_check` | Number of expenses under "To check" |
+| `sensor.budget_transactions` | Number of expenses this period; all of them in the `items` attribute (with **Send transactions** on) |
 | `sensor.budget_card_overview` | Card for Tessera: overview |
 | `sensor.budget_card_budgets` | Card for Tessera: budgets |
 | `sensor.budget_card_goals` | Card for Tessera: savings goals |
+| `sensor.budget_card_transactions_1` to `_3` | Cards for Tessera: your 24 newest expenses (with **Send transactions** on) |
 
 ## Step 2: The card on your Tessera screen
 
@@ -115,6 +117,16 @@ Choose which categories are on it in Budget: **Settings → Home Assistant → B
 <img src="docs/home-assistant/goals.png" width="320" alt="Savings goals card with a ring per goal">
 
 A ring per savings goal with how far along it is. Green when the goal is reached.
+
+### Transactions: `sensor.budget_card_transactions_1` to `_3`
+
+<img src="docs/home-assistant/transactions.png" width="320" alt="Transactions card with a row per expense">
+
+Your newest expenses of this period, 8 per card: the date and shop at the left, the amount at the right, in the colour and with the icon of its category. Orange while it still has to be checked. Put the three cards on three pages and swipe through your 24 newest expenses.
+
+Turn this on in Budget: **Settings → Home Assistant → Send transactions** (off by default, since it sends shop names to Home Assistant). `sensor.budget_transactions` has all of this period's expenses (up to 100) in its `items` attribute, for a Home Assistant dashboard.
+
+A card can't scroll, so a full list like in the app doesn't fit on a Tessera tile.
 
 ### A page with three tiles
 

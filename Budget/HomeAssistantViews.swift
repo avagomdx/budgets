@@ -40,6 +40,7 @@ struct HomeAssistantSettingsView: View {
     @AppStorage(HomeAssistant.connectionChangedKey) private var connectionChanged: Double = 0
     @Environment(\.webAuthenticationSession) private var webAuthenticationSession
     @AppStorage(HomeAssistant.splitMoneyKey) private var splitMoney = true
+    @AppStorage(HomeAssistant.sendTransactionsKey) private var sendTransactions = false
     @AppStorage(HomeAssistant.hiddenCategoriesKey) private var hiddenCategories = ""
     @State private var token = ""
     @State private var showingToken = false
@@ -75,6 +76,7 @@ struct HomeAssistantSettingsView: View {
         .navigationTitle("Home Assistant")
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: splitMoney) { _, _ in HomeAssistant.dataChanged() }
+        .onChange(of: sendTransactions) { _, _ in HomeAssistant.dataChanged() }
         .onChange(of: enabled) { _, on in
             // Not while connecting: that sends by itself.
             if on && !working {
@@ -102,7 +104,7 @@ struct HomeAssistantSettingsView: View {
         } header: {
             Text("How it works")
         } footer: {
-            Text("Budget adds itself to Home Assistant as a device called Budget, with sensors for what's left to spend, your budgets and your savings goals. Sent: totals for this period, your budgets and your savings goals. Not sent: transactions, shops or bank details.")
+            Text("Budget adds itself to Home Assistant as a device called Budget, with sensors for what's left to spend, your budgets and your savings goals. Sent: totals for this period, your budgets and your savings goals. Transactions only if you turn on Send transactions. Never sent: bank details.")
         }
     }
 
@@ -190,6 +192,7 @@ struct HomeAssistantSettingsView: View {
 
         Section {
             Toggle("Bank and cash separately", isOn: $splitMoney)
+            Toggle("Send transactions", isOn: $sendTransactions)
             NavigationLink {
                 TesseraCategoriesView()
             } label: {
@@ -198,7 +201,7 @@ struct HomeAssistantSettingsView: View {
         } header: {
             Text("On the screen")
         } footer: {
-            Text("The overview card shows what Home shows: left at payday, per day, days to payday, your money, what's still going out and the rest of your budgets.")
+            Text("The overview card shows what Home shows: left at payday, per day, days to payday, your money, what's still going out and the rest of your budgets. With Send transactions on, this period's expenses (shop and amount) go to Home Assistant too: the 24 newest on three cards for Tessera, all of them in sensor.budget_transactions.")
         }
 
         Section {

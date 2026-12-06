@@ -39,6 +39,11 @@ enum HomeAssistant {
     /// Budgets card: names of the categories you don't want on it, one per line.
     nonisolated static let hiddenCategoriesKey = "homeAssistantHiddenCategories"
 
+    /// Send this period's transactions (shop names and amounts) too. Off unless you turn it on.
+    nonisolated static let sendTransactionsKey = "homeAssistantSendTransactions"
+
+    static var sendTransactions: Bool { UserDefaults.standard.bool(forKey: sendTransactionsKey) }
+
     static var splitMoney: Bool { UserDefaults.standard.object(forKey: splitMoneyKey) as? Bool ?? true }
 
     static var hiddenCategories: Set<String> {
@@ -481,7 +486,7 @@ enum HomeAssistant {
 /// The sensors of the "Budget" device, made from the summary (snake_case keys, as sent).
 enum HomeAssistantSensors {
     /// Raise when a sensor is added or its name, unit or icon changes: they're registered again.
-    static let version = 2
+    static let version = 3
 
     struct Definition {
         let id: String
@@ -522,6 +527,14 @@ enum HomeAssistantSensors {
             Definition(id: "card_overview", name: "Card overview", key: "overview", icon: "view-dashboard"),
             Definition(id: "card_budgets", name: "Card budgets", key: "budgets", icon: "chart-bar"),
             Definition(id: "card_goals", name: "Card goals", key: "goals", icon: "piggy-bank"),
+            Definition(id: "card_transactions_1", name: "Card transactions 1", key: "transactions1",
+                       icon: "format-list-bulleted"),
+            Definition(id: "card_transactions_2", name: "Card transactions 2", key: "transactions2",
+                       icon: "format-list-bulleted"),
+            Definition(id: "card_transactions_3", name: "Card transactions 3", key: "transactions3",
+                       icon: "format-list-bulleted"),
+            Definition(id: "transactions", name: "Transactions", key: "transactions", icon: "receipt-text",
+                       stateClass: "measurement"),
         ]
     }
 
@@ -546,7 +559,12 @@ enum HomeAssistantSensors {
             if let deviceClass = definition.deviceClass { sensor["device_class"] = deviceClass }
             if let stateClass = definition.stateClass { sensor["state_class"] = stateClass }
 
-            if definition.id.hasPrefix("card_") {
+            if definition.id == "transactions" {
+                // How many this period; the list itself as an attribute (for a Home Assistant dashboard).
+                let items = summary["transactions"] as? [[String: Any]] ?? []
+                sensor["state"] = items.count
+                sensor["attributes"] = ["items": items]
+            } else if definition.id.hasPrefix("card_") {
                 // Tessera's Custom card reads its parts from the "elements" attribute.
                 sensor["state"] = updated
                 sensor["attributes"] = ["elements": tessera[definition.key] as? [String] ?? []]
@@ -612,10 +630,24 @@ struct HomeAssistantSnapshot: Encodable, Equatable {
         var deadline: String?
     }
 
+    struct Transaction: Encodable, Equatable {
+        var date: String
+        var name: String
+        var amount: Double
+        var category: String
+        var icon: String
+        var cash: Bool
+        var toCheck: Bool
+    }
+
     struct Tessera: Encodable, Equatable {
         var overview: [String]
         var budgets: [String]
         var goals: [String]
+        /// The newest transactions, 8 per card (empty unless you send transactions).
+        var transactions1: [String] = []
+        var transactions2: [String] = []
+        var transactions3: [String] = []
     }
 
     /// False until there's a current period (before the setup, for example).
@@ -656,6 +688,8 @@ struct HomeAssistantSnapshot: Encodable, Equatable {
     var moneyNow: Double?
     var categories: [Category]
     var goals: [Goal]
+    /// This period's expenses, newest first (at most 100). Nil unless you send transactions.
+    var transactions: [Transaction]?
     var tessera: Tessera
     /// When this summary was made (not part of `contentHash`).
     var updated: String
@@ -717,7 +751,7 @@ struct HomeAssistantSnapshot: Encodable, Equatable {
                 spent: 0, leftToSpend: 0, perDay: 0, leftAtPayday: nil, freeToSpend: nil, stillGoingOut: 0,
                 restOfBudgets: 0, usesBudgets: true, forecastLeft: nil, budgetsTotal: 0, budgetsLeft: 0,
                 toCheck: toCheck, bankBalance: bank, cash: cash, moneyNow: moneyNow, categories: [],
-                goals: goalItems,
+                goals: goalItems, transactions: nil,
                 tessera: Tessera(overview: [], budgets: [], goals: TesseraCard.goals(goalItems, currency: currency)),
                 updated: updated)
         }
@@ -759,6 +793,29 @@ struct HomeAssistantSnapshot: Encodable, Equatable {
         let budgetsTotal = categoryItems.reduce(0) { $0 + $1.budget }
         let budgetsLeft = categoryItems.reduce(0) { $0 + max(0, $1.left) }
 
+        var transactionItems: [Transaction]?
+        var tessera = Tessera(overview: [], budgets: [], goals: [])
+        if HomeAssistant.sendTransactions {
+            let items = expenses
+                .filter { current.contains($0.date) }
+                .sorted { ($0.date, $0.createdAt) > ($1.date, $1.createdAt) }
+                .prefix(100)
+                .map { expense in
+                    Transaction(date: day(expense.date),
+                                name: expense.note.isEmpty ? (expense.category?.name ?? "Expense") : expense.note,
+                                amount: expense.money.double,
+                                category: expense.category?.name ?? "",
+                                icon: TesseraCard.icon(for: expense.category?.icon ?? "tag"),
+                                cash: expense.isCash, toCheck: expense.needsReview)
+                }
+            transactionItems = Array(items)
+            let colours = Dictionary(categories.map { ($0.name, $0.colorName) }, uniquingKeysWith: { first, _ in first })
+            let rows = TesseraCard.transactions(Array(items.prefix(24)), colours: colours, currency: currency)
+            tessera.transactions1 = Array(rows.prefix(8))
+            tessera.transactions2 = Array(rows.dropFirst(8).prefix(8))
+            tessera.transactions3 = Array(rows.dropFirst(16).prefix(8))
+        }
+
         let shownCategories = categoryItems.filter { !HomeAssistant.hiddenCategories.contains($0.name) }
         let numbers = TesseraCard.Overview(
             leftAtPayday: leftAtPayday?.double, leftToSpend: left.double, perDay: perDay.double,
@@ -795,9 +852,12 @@ struct HomeAssistantSnapshot: Encodable, Equatable {
             moneyNow: moneyNow,
             categories: categoryItems,
             goals: goalItems,
+            transactions: transactionItems,
             tessera: Tessera(overview: TesseraCard.overview(numbers, currency: currency),
                              budgets: TesseraCard.budgets(shownCategories, currency: currency),
-                             goals: TesseraCard.goals(goalItems, currency: currency)),
+                             goals: TesseraCard.goals(goalItems, currency: currency),
+                             transactions1: tessera.transactions1, transactions2: tessera.transactions2,
+                             transactions3: tessera.transactions3),
             updated: updated)
     }
 
@@ -936,6 +996,29 @@ enum TesseraCard {
         }
     }
 
+    /// A row per transaction: "6 Dec Albert Heijn" at the left, the amount at the right.
+    /// In the colour of its category; orange while it still has to be checked.
+    static func transactions(_ items: [HomeAssistantSnapshot.Transaction], colours: [String: String],
+                             currency: String) -> [String] {
+        items.map { item in
+            let date = DateFormatting.shortDay(item.date)
+            let tint = item.toCheck ? "orange" : colour(forCategoryColour: colours[item.category] ?? "gray")
+            return part("row", value: amount(item.amount), unit: currency, label: date + " " + item.name,
+                        colour: tint, icon: item.icon)
+        }
+    }
+
+    /// Tessera's colour for a category colour of the app.
+    static func colour(forCategoryColour name: String) -> String {
+        switch name {
+        case "green", "mint", "blue", "purple", "pink", "red", "orange", "yellow", "gray": return name
+        case "teal": return "mint"
+        case "indigo": return "blue"
+        case "brown": return "orange"
+        default: return "gray"
+        }
+    }
+
     /// A ring per savings goal: how far along it is.
     static func goals(_ goals: [HomeAssistantSnapshot.Goal], currency: String) -> [String] {
         goals.prefix(maxParts).map { goal in
@@ -1002,5 +1085,15 @@ extension Data {
             .replacingOccurrences(of: "+", with: "-")
             .replacingOccurrences(of: "/", with: "_")
             .replacingOccurrences(of: "=", with: "")
+    }
+}
+
+/// "2026-12-06" → "6 Dec" (in English, like the rest of the screen).
+enum DateFormatting {
+    static func shortDay(_ isoDay: String) -> String {
+        let parts = isoDay.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3, (1...12).contains(parts[1]) else { return isoDay }
+        let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+        return "\(parts[2]) \(months[parts[1] - 1])"
     }
 }

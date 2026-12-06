@@ -67,6 +67,23 @@ final class HomeAssistantTests: XCTestCase {
         XCTAssertEqual(TesseraCard.overview(unknown, currency: "€").first, "value|533|€|Left to spend|green|wallet")
     }
 
+    func testTransactionRows() {
+        let items = [
+            HomeAssistantSnapshot.Transaction(date: "2026-12-06", name: "Albert Heijn", amount: 23.45,
+                                              category: "Groceries", icon: "cart", cash: false, toCheck: false),
+            HomeAssistantSnapshot.Transaction(date: "2026-12-05", name: "Shell Station Amsterdam Zuidas Noord",
+                                              amount: 61, category: "Fuel", icon: "gas-station", cash: false,
+                                              toCheck: true),
+        ]
+        let rows = TesseraCard.transactions(items, colours: ["Groceries": "teal"], currency: "€")
+        XCTAssertEqual(rows.first, "row|23|€|6 Dec Albert Heijn|mint|cart")
+        XCTAssertTrue(rows[1].hasPrefix("row|61|€|5 Dec Shell"))
+        XCTAssertTrue(rows[1].contains("|orange"))  // still to check
+        XCTAssertTrue(rows.allSatisfy { $0.utf8.count <= TesseraCard.maxBytes })
+        XCTAssertEqual(DateFormatting.shortDay("2026-01-31"), "31 Jan")
+        XCTAssertEqual(DateFormatting.shortDay("nonsense"), "nonsense")
+    }
+
     func testColourFollowsHowMuchIsUsed() {
         XCTAssertEqual(TesseraCard.colour(used: 50), "green")
         XCTAssertEqual(TesseraCard.colour(used: 80), "orange")
