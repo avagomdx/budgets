@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import AuthenticationServices
 
 /// Row in Settings that opens the Home Assistant settings.
 struct HomeAssistantSection: View {
@@ -36,7 +37,9 @@ struct HomeAssistantSettingsView: View {
     @AppStorage(HomeAssistant.lastSentKey) private var lastSent: Double = 0
     @AppStorage(HomeAssistant.lastErrorKey) private var lastError = ""
     @AppStorage(HomeAssistant.connectionChangedKey) private var connectionChanged: Double = 0
+    @Environment(\.webAuthenticationSession) private var webAuthenticationSession
     @State private var token = ""
+    @State private var showingToken = false
     @State private var working = false
     @State private var result: String?
     @State private var confirmingDisconnect = false
@@ -50,10 +53,12 @@ struct HomeAssistantSettingsView: View {
         List {
             if isConnected {
                 connectedSections
+                addressSections
             } else {
-                connectSections
+                stepsSection
+                addressSections
+                loginSection
             }
-            addressSections
             if isConnected {
                 Section {
                     Button("Disconnect", role: .destructive) {
@@ -85,42 +90,57 @@ struct HomeAssistantSettingsView: View {
 
     // MARK: Not connected yet
 
-    @ViewBuilder private var connectSections: some View {
+    private var stepsSection: some View {
         Section {
-            step(1, "In Home Assistant, click your name at the bottom left, open the Security tab, and under Long-lived access tokens tap Create token. Name it Budget and copy it.")
-            step(2, "Paste it below and tap Connect.")
+            step(1, "Check the address of Home Assistant below.")
+            step(2, "Tap Log in to Home Assistant, and log in with your Home Assistant username and password.")
             step(3, "In Tessera: add a Custom card tile with sensor.budget_card_overview.")
         } header: {
             Text("How it works")
         } footer: {
             Text("Budget adds itself to Home Assistant as a device called Budget, with sensors for what's left to spend, your budgets and your savings goals. Sent: totals for this period, your budgets and your savings goals. Not sent: transactions, shops or bank details.")
         }
+    }
 
+    @ViewBuilder private var loginSection: some View {
         Section {
-            SecureField("Paste the token here", text: $token)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
             Button {
-                connect()
+                logIn()
             } label: {
                 HStack {
-                    Label("Connect", systemImage: "link")
+                    Label("Log in to Home Assistant", systemImage: "person.badge.key")
+                        .font(.headline)
                     if working {
                         Spacer()
                         ProgressView()
                     }
                 }
             }
-            .disabled(token.trimmingCharacters(in: .whitespaces).isEmpty || working)
+            .disabled(working)
             if let result {
                 Text(result)
                     .font(.footnote)
                     .foregroundStyle(.red)
             }
-        } header: {
-            Text("Long-lived access token")
         } footer: {
-            Text("Budget uses the token once, to connect, and doesn't keep it. Once connected you can delete the token in Home Assistant.")
+            Text("You log in on Home Assistant's own page: Budget never sees your password. Budget only keeps what it needs to send its numbers.")
+        }
+
+        Section {
+            DisclosureGroup("Use a token instead", isExpanded: $showingToken) {
+                Text("In Home Assistant: click your name at the bottom left → Security → Long-lived access tokens → Create token. Copy it and paste it here.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                SecureField("Paste the token here", text: $token)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                Button("Connect") {
+                    connect()
+                }
+                .disabled(token.trimmingCharacters(in: .whitespaces).isEmpty || working)
+            }
+        } footer: {
+            Text("Only if logging in doesn't work. Budget uses the token once and doesn't keep it.")
         }
     }
 
@@ -217,6 +237,32 @@ struct HomeAssistantSettingsView: View {
                 .background(Circle().fill(Color.accentColor))
             Text(text)
                 .font(.subheadline)
+        }
+    }
+
+    private func logIn() {
+        working = true
+        result = nil
+        Task {
+            defer { working = false }
+            guard let base = await HomeAssistant.reachableBase() else {
+                result = "Budget can't reach Home Assistant. Check the address, that your iPhone is on your Wi-Fi, and that Budget may use the local network (iPhone Settings → Privacy & Security → Local Network)."
+                return
+            }
+            guard let login = HomeAssistant.login(base: base) else {
+                result = "Check the address of Home Assistant."
+                return
+            }
+            do {
+                let callback = try await webAuthenticationSession.authenticate(
+                    using: login.url, callbackURLScheme: HomeAssistant.callbackScheme,
+                    preferredBrowserSession: .ephemeral)
+                result = await HomeAssistant.finishLogin(callback, login)
+            } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
+                result = nil
+            } catch {
+                result = error.localizedDescription
+            }
         }
     }
 

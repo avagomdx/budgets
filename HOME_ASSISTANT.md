@@ -33,30 +33,24 @@ Home Assistant can't ask your iPhone for data (iOS freezes apps in the backgroun
 - Tessera on your screen, with the [**Custom card**](https://github.com/StofLE/tessera-plugin-custom-card) plugin (for **Whole page**: Tessera 0.4.98 or later)
 - On the iPhone: **Settings → General → Background App Refresh** turned on for Budget
 
-## Step 1: Make a token in Home Assistant
-
-A long-lived access token lets Budget add itself to Home Assistant once.
-
-1. In Home Assistant, click **your name** at the bottom left of the sidebar.
-2. Open the **Security** tab at the top.
-3. Scroll down to **Long-lived access tokens** and click **Create token**.
-4. Name it `Budget` and click **OK**.
-5. **Copy** the token. Home Assistant shows it only once.
-
-You can do this in the Home Assistant app on your iPhone, so you can paste the token straight into Budget.
-
-## Step 2: Connect Budget
+## Step 1: Connect Budget
 
 1. Open Budget and go to **Settings → Home Assistant**.
 2. Check **Address at home**. It's already `http://homeassistant.local:8123`, which works in most homes. If it doesn't, use the IP address of Home Assistant with its port, like `http://192.168.1.10:8123` (in Home Assistant: **Settings → System → Network**).
-3. Paste the token and tap **Connect**.
+3. Tap **Log in to Home Assistant**.
 4. The first time, iOS asks whether Budget may find devices on your local network. Tap **Allow**.
+5. Home Assistant's own login page opens. Log in with your Home Assistant username and password.
 
-Budget now shows **Connected** and sends its numbers right away. Budget doesn't keep the token: you can delete it in Home Assistant (same **Security** tab).
+That's it: Budget shows **Connected** and sends its numbers right away.
+
+- You log in on Home Assistant's page, so Budget never sees your password.
+- Budget only keeps what it needs to send its numbers. It doesn't keep anything that can control your Home Assistant.
 
 To check: in Home Assistant go to **Settings → Devices & services → Mobile App**. There's a device called **Budget** with its sensors.
 
 **Away from home:** with Home Assistant Cloud (Nabu Casa), Budget also sends when you're out, without extra settings. Without it, fill in **Address away from home** (an `https://` address), or Budget only sends while you're at home.
+
+**If logging in doesn't work:** open **Use a token instead** in Budget. In Home Assistant, click your name at the bottom left → **Security** → **Long-lived access tokens** → **Create token**, copy it, paste it in Budget and tap **Connect**. Budget uses the token once and doesn't keep it, so you can delete it afterwards.
 
 ### The sensors
 
@@ -75,7 +69,7 @@ Home Assistant names them after the device, so they usually get these IDs. If no
 | `sensor.budget_card_budgets` | Card for Tessera: budgets |
 | `sensor.budget_card_goals` | Card for Tessera: savings goals |
 
-## Step 3: The card on your Tessera screen
+## Step 2: The card on your Tessera screen
 
 1. In Home Assistant, open the **Tessera** editor and pick your screen.
 2. Add a **Custom card** tile (or turn on **Whole page** for a card that fills the page).
@@ -119,10 +113,10 @@ This fits a 4-inch screen well: a wide overview tile at the top, budgets and sav
 
 | Problem | Solution |
 |---|---|
+| The login page doesn't open, or Budget says it can't reach Home Assistant | Check that the iPhone is on your Wi-Fi, and that Budget may use the local network (iPhone **Settings → Privacy & Security → Local Network**). Try the IP address instead of homeassistant.local. |
 | "Home Assistant didn't accept the token" | Make a new token and copy all of it (it's long). |
-| Can't connect at home | Check that the iPhone is on your Wi-Fi, and that Budget may use the local network (iPhone **Settings → Privacy & Security → Local Network**). Try the IP address instead of homeassistant.local. |
 | "The Mobile App integration isn't on" | Add `default_config:` back to `configuration.yaml`, or add the Mobile App integration. |
 | "Last sent" doesn't change | Read the red message under **Send now** in Budget. |
 | Numbers lag behind | iOS decides when Budget may run in the background. Open the app for a moment and the numbers are sent right away. |
 | Different icon or no icon | Budget uses [Material Design Icons](https://pictogrammers.com/library/mdi/) names. Tessera probably leaves out icons it doesn't know. |
-| Start over | In Budget: **Disconnect**. In Home Assistant: **Settings → Devices & services → Mobile App → Budget → Delete**. Then connect again with a new token. |
+| Start over | In Budget: **Disconnect**. In Home Assistant: **Settings → Devices & services → Mobile App → Budget → Delete**. Then log in again. |

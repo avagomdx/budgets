@@ -83,7 +83,7 @@ Access to a bank ends after a while (often 90–180 days). Budget then shows "Ex
 
 ## Home Assistant
 
-Budget can send your numbers to [Home Assistant](https://www.home-assistant.io), for a dashboard or a touch screen like [Tessera](https://github.com/MaxGramser/homeassistant_espscreen). Budget adds itself to Home Assistant as a device (like Home Assistant's own app does), so there's no YAML to edit: make a long-lived access token in Home Assistant and paste it in **Settings → Home Assistant**.
+Budget can send your numbers to [Home Assistant](https://www.home-assistant.io), for a dashboard or a touch screen like [Tessera](https://github.com/MaxGramser/homeassistant_espscreen). Budget adds itself to Home Assistant as a device (like Home Assistant's own app does), so there's no YAML to edit: in **Settings → Home Assistant**, tap **Log in to Home Assistant** and log in.
 
 **Step-by-step guide, with what the cards look like: [HOME_ASSISTANT.md](HOME_ASSISTANT.md)**
 

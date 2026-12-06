@@ -57,6 +57,29 @@ final class HomeAssistantTests: XCTestCase {
         XCTAssertNil(HomeAssistant.url(base: "ftp://example.com", path: "/x"))
     }
 
+    // MARK: Logging in
+
+    func testLoginURL() throws {
+        let login = try XCTUnwrap(HomeAssistant.login(base: "http://homeassistant.local:8123"))
+        XCTAssertEqual(login.url.host, "homeassistant.local")
+        XCTAssertEqual(login.url.path, "/auth/authorize")
+        let items = URLComponents(url: login.url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        func value(_ name: String) -> String? { items.first { $0.name == name }?.value }
+        XCTAssertEqual(value("client_id"), HomeAssistant.clientID)
+        XCTAssertEqual(value("redirect_uri"), HomeAssistant.redirectURI)
+        XCTAssertEqual(value("state"), login.state)
+        XCTAssertEqual(value("code_challenge_method"), "S256")
+        XCTAssertFalse(value("code_challenge")?.isEmpty ?? true)
+        // Home Assistant accepts the callback page without looking it up: same host as the client ID.
+        XCTAssertEqual(URL(string: HomeAssistant.clientID)?.host, URL(string: HomeAssistant.redirectURI)?.host)
+        XCTAssertNotEqual(login.state, HomeAssistant.login(base: "http://homeassistant.local:8123")?.state)
+    }
+
+    func testBase64URL() {
+        XCTAssertEqual(Data([0xfb, 0xff, 0xfe]).base64URLEncoded, "-__-")
+        XCTAssertEqual(Data([0x61]).base64URLEncoded, "YQ")
+    }
+
     // MARK: Sensors
 
     func testSensorsFromSummary() {

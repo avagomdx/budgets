@@ -102,12 +102,21 @@ enum HomeAssistant {
         return URL(string: text + path)
     }
 
+    /// The addresses filled in: at home first, then away from home.
+    static var bases: [String] {
+        [localURL, remoteURL].filter { url(base: $0, path: "") != nil }
+    }
+
     /// Registers Budget in Home Assistant with a long-lived access token.
     /// Returns nil when connected, otherwise what went wrong. The token isn't stored.
     static func connect(token: String) async -> String? {
         let token = token.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !token.isEmpty else { return "Paste a long-lived access token first." }
-        let bases = [localURL, remoteURL].filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+        return await register(token: token, bases: bases)
+    }
+
+    /// Adds Budget as a device (Mobile App integration), then sends the numbers for the first time.
+    private static func register(token: String, bases: [String]) async -> String? {
         let urls = bases.compactMap { url(base: $0, path: "/api/mobile_app/registrations") }
         guard !urls.isEmpty else { return "Fill in the address of Home Assistant." }
 
@@ -164,6 +173,109 @@ enum HomeAssistant {
             }
         }
         return problems.joined(separator: "\n")
+    }
+
+    // MARK: Logging in
+
+    /// Budget's identity for Home Assistant's login (IndieAuth). The page that sends the answer back
+    /// to the app is on the same host, so Home Assistant accepts it without looking anything up.
+    nonisolated static let clientID = "https://avagomdx.github.io/budgets/"
+    nonisolated static let redirectURI = "https://avagomdx.github.io/budgets/ha-callback.html"
+    nonisolated static let callbackScheme = "budgetapp"
+
+    /// One login attempt: where to log in, and what's needed to check and finish it.
+    struct Login {
+        let url: URL
+        let base: String
+        let state: String
+        let verifier: String
+    }
+
+    /// The first address that answers like Home Assistant (at home first). Also makes iOS ask for
+    /// access to the local network before the login screen opens.
+    static func reachableBase() async -> String? {
+        for (index, base) in bases.enumerated() {
+            guard let probe = url(base: base, path: "/api/") else { continue }
+            var request = URLRequest(url: probe)
+            request.timeoutInterval = index == 0 ? 6 : 12
+            // 401 is the normal answer without a token: Home Assistant is there.
+            if let (_, response) = try? await URLSession.shared.data(for: request),
+               let status = (response as? HTTPURLResponse)?.statusCode, status == 401 || status == 200 {
+                return base
+            }
+        }
+        return nil
+    }
+
+    /// Home Assistant's own login page, with PKCE so the code is useless to anyone else.
+    nonisolated static func login(base: String) -> Login? {
+        let state = randomString()
+        let verifier = randomString() + randomString()
+        let challenge = Data(SHA256.hash(data: Data(verifier.utf8))).base64URLEncoded
+        guard let authorize = url(base: base, path: "/auth/authorize"),
+              var components = URLComponents(url: authorize, resolvingAgainstBaseURL: false) else { return nil }
+        components.queryItems = [
+            URLQueryItem(name: "response_type", value: "code"),
+            URLQueryItem(name: "client_id", value: clientID),
+            URLQueryItem(name: "redirect_uri", value: redirectURI),
+            URLQueryItem(name: "state", value: state),
+            URLQueryItem(name: "code_challenge", value: challenge),
+            URLQueryItem(name: "code_challenge_method", value: "S256"),
+        ]
+        guard let url = components.url else { return nil }
+        return Login(url: url, base: base, state: state, verifier: verifier)
+    }
+
+    /// After logging in: trades the code for a token, adds Budget as a device, and throws the token away.
+    static func finishLogin(_ callback: URL, _ login: Login) async -> String? {
+        let items = URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        func value(_ name: String) -> String? { items.first { $0.name == name }?.value }
+        if let error = value("error") {
+            return error == "access_denied" ? "Logging in was cancelled." : "Home Assistant said: \(error)."
+        }
+        guard value("state") == login.state, let code = value("code"), !code.isEmpty else {
+            return "The answer from Home Assistant didn't match. Try again."
+        }
+
+        guard let tokenURL = url(base: login.base, path: "/auth/token") else { return "Couldn't log in." }
+        let form = ["grant_type": "authorization_code", "code": code, "client_id": clientID,
+                    "code_verifier": login.verifier]
+        guard let answer = try? await postForm(form, to: tokenURL),
+              let json = try? JSONSerialization.jsonObject(with: answer.data) as? [String: Any],
+              let accessToken = json["access_token"] as? String else {
+            return "Home Assistant didn't give Budget access. Try logging in again."
+        }
+        let refreshToken = json["refresh_token"] as? String
+
+        // Log in at the address that worked, then try the others.
+        let problem = await register(token: accessToken, bases: [login.base] + bases.filter { $0 != login.base })
+
+        // The webhook needs no token: revoke it, so nothing that can control Home Assistant is left behind.
+        if let refreshToken, let revokeURL = url(base: login.base, path: "/auth/revoke") {
+            _ = try? await postForm(["token": refreshToken], to: revokeURL)
+        }
+        return problem
+    }
+
+    private static func postForm(_ fields: [String: String], to url: URL) async throws -> (data: Data, status: Int) {
+        var allowed = CharacterSet.alphanumerics
+        allowed.insert(charactersIn: "-._~")
+        let body = fields.map { key, value in
+            key + "=" + (value.addingPercentEncoding(withAllowedCharacters: allowed) ?? "")
+        }.joined(separator: "&")
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        request.httpBody = Data(body.utf8)
+        request.timeoutInterval = 15
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(status) else { throw URLError(.userAuthenticationRequired) }
+        return (data, status)
+    }
+
+    nonisolated private static func randomString() -> String {
+        Data((0..<32).map { _ in UInt8.random(in: 0...255) }).base64URLEncoded
     }
 
     /// Forgets the connection. The device stays in Home Assistant until you delete it there.
@@ -795,4 +907,14 @@ enum TesseraCard {
         "globe": "earth", "map": "map", "suitcase": "bag-suitcase", "calendar": "calendar", "clock": "clock",
         "crown": "crown", "flag": "flag", "ellipsis.circle": "dots-horizontal-circle",
     ]
+}
+
+extension Data {
+    /// Base64 without padding, with - and _ (for URLs, like PKCE needs).
+    var base64URLEncoded: String {
+        base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+    }
 }
