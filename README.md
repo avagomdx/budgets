@@ -83,21 +83,11 @@ Access to a bank ends after a while (often 90–180 days). Budget then shows "Ex
 
 ## Home Assistant
 
-Budget can send a summary to [Home Assistant](https://www.home-assistant.io), for a dashboard or a touch screen like [Tessera](https://github.com/MaxGramser/homeassistant_espscreen). Home Assistant can't fetch it from the iPhone (iOS freezes apps in the background), so Budget sends it to a webhook: after every change, when you open or leave the app, and now and then in the background when iOS allows it (Background App Refresh must be on).
+Budget can send your numbers to [Home Assistant](https://www.home-assistant.io), for a dashboard or a touch screen like [Tessera](https://github.com/MaxGramser/homeassistant_espscreen). Set it up in **Settings → Home Assistant**.
 
-1. In Budget: **Settings → Home Assistant**. Fill in the address at home (e.g. `http://homeassistant.local:8123`) and, optionally, one away from home (`https://…`, such as Nabu Casa). A webhook ID is made for you.
-2. Tap **Copy configuration for Home Assistant**, paste it into `configuration.yaml`, and reload Template entities (Developer tools → YAML).
-3. Turn on **Send to Home Assistant** and tap **Send now**.
+**Step-by-step guide (Dutch), with what the cards look like: [HOME_ASSISTANT.md](HOME_ASSISTANT.md)**
 
-You get sensors such as `sensor.budget_left_to_spend` (with the period, income, fixed costs and every budget as attributes), `sensor.budget_per_day`, `sensor.budget_days_to_payday`, `sensor.budget_spent`, `sensor.budget_to_check` and `sensor.budget_money_now`.
-
-For Tessera, add the [Custom card](https://github.com/StofLE/tessera-plugin-custom-card) tile and pick one of these sensors as its entity. Its `elements` attribute is already in the card's format:
-
-- `sensor.budget_card_overview`: left to spend, per day, days to payday, spent, left at payday, money now, to check
-- `sensor.budget_card_budgets`: a bar per budget (green, orange from 80%, red when over)
-- `sensor.budget_card_goals`: a ring per savings goal
-
-Sent: totals for the current period, budgets per category and savings goals. Not sent: transactions, shops, or bank details. The webhook ID works like a password; keep `local_only: true` in the configuration unless you use an address away from home.
+<img src="docs/home-assistant/dashboard.png" width="240" alt="Budget on a Tessera screen (illustration)">
 
 ## Build locally
 
