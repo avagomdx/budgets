@@ -10,6 +10,15 @@
       "bundleIdentifier": "com.anthony.budget",
       "versions": [
         {
+          "version": "1.13.2",
+          "buildVersion": "41",
+          "date": "2026-12-06T21:19:43Z",
+          "localizedDescription": "Home: swipe a category to delete it, touch and hold to reorder",
+          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.13.2/Budget.ipa",
+          "size": 2511076,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.13.1",
           "buildVersion": "40",
           "date": "2026-12-06T15:06:32Z",
@@ -88,15 +97,6 @@
           "localizedDescription": "Category budgets with suggestions, spending history and payments to check",
           "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.10.0/Budget.ipa",
           "size": 2245480,
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.8.6",
-          "buildVersion": "31",
-          "date": "2026-12-03T18:48:21Z",
-          "localizedDescription": "Fix Money now: only count accounts of your current bank connections",
-          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.8.6/Budget.ipa",
-          "size": 2059708,
           "minOSVersion": "17.0"
         }
       ],
