@@ -127,7 +127,6 @@ struct ToCheckSection: View {
     @Query private var rules: [CategoryRule]
 
     @State private var ruleOffer: RuleOffer?
-    @State private var newCategoryFor: Expense?
     @State private var deleting: Expense?
     @State private var confirmingAll = false
 
@@ -169,12 +168,6 @@ struct ToCheckSection: View {
             } message: {
                 Text("They keep the categories shown. \(items.filter { $0.category == nil }.count) have no category.")
             }
-            .newCategorySheet(isPresented: Binding(get: { newCategoryFor != nil },
-                                                   set: { if !$0 { newCategoryFor = nil } })) { category in
-                if let expense = newCategoryFor {
-                    change(expense, to: category)
-                }
-            }
             .ruleOfferDialog($ruleOffer)
         }
     }
@@ -211,38 +204,18 @@ struct ToCheckSection: View {
         }
     }
 
+    /// The same category menu as everywhere else (imports, fixed costs, uncertain shops).
     private func categoryMenu(for expense: Expense) -> some View {
-        Menu {
-            Button("None") {
-                expense.category = nil
-                context.saveOrReport()
-            }
-            ForEach(categories) { category in
-                Button {
-                    change(expense, to: category)
-                } label: {
-                    Label(category.name, systemImage: category.icon)
-                }
-            }
-            Divider()
-            Button {
-                newCategoryFor = expense
-            } label: {
-                Label("New category…", systemImage: "plus")
-            }
-        } label: {
-            HStack(spacing: 4) {
-                if let category = expense.category {
-                    CategoryIcon(category: category, size: 20)
-                    Text(category.name)
+        CategoryMenu(categories: categories, selection: Binding(
+            get: { expense.category },
+            set: { newValue in
+                if let newValue {
+                    change(expense, to: newValue)
                 } else {
-                    Text("Choose category")
+                    expense.category = nil
+                    context.saveOrReport()
                 }
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.caption2)
-            }
-            .font(.caption)
-        }
+            }))
     }
 
     private func change(_ expense: Expense, to category: BudgetCategory) {
