@@ -46,32 +46,68 @@ final class HomeAssistantTests: XCTestCase {
         XCTAssertEqual(TesseraCard.icon(for: "unknown.symbol"), "tag")
     }
 
-    // MARK: Webhook address
+    // MARK: Addresses
 
-    func testWebhookURL() {
-        XCTAssertEqual(HomeAssistant.webhookURL(base: "http://homeassistant.local:8123/", id: "budget_ab")?.absoluteString,
-                       "http://homeassistant.local:8123/api/webhook/budget_ab")
-        XCTAssertEqual(HomeAssistant.webhookURL(base: " 192.168.1.10:8123 ", id: "x")?.absoluteString,
-                       "http://192.168.1.10:8123/api/webhook/x")
-        XCTAssertNil(HomeAssistant.webhookURL(base: "", id: "x"))
-        XCTAssertNil(HomeAssistant.webhookURL(base: "ftp://example.com", id: "x"))
-        XCTAssertNil(HomeAssistant.webhookURL(base: "http://example.com", id: ""))
+    func testURL() {
+        XCTAssertEqual(HomeAssistant.url(base: "http://homeassistant.local:8123/", path: "/api/webhook/ab")?.absoluteString,
+                       "http://homeassistant.local:8123/api/webhook/ab")
+        XCTAssertEqual(HomeAssistant.url(base: " 192.168.1.10:8123 ", path: "/api/mobile_app/registrations")?.absoluteString,
+                       "http://192.168.1.10:8123/api/mobile_app/registrations")
+        XCTAssertNil(HomeAssistant.url(base: "", path: "/x"))
+        XCTAssertNil(HomeAssistant.url(base: "ftp://example.com", path: "/x"))
     }
 
-    func testMadeWebhookIDsDiffer() {
-        let first = HomeAssistant.makeWebhookID()
-        XCTAssertTrue(first.hasPrefix("budget_"))
-        XCTAssertEqual(first.count, 7 + 32)
-        XCTAssertNotEqual(first, HomeAssistant.makeWebhookID())
+    // MARK: Sensors
+
+    func testSensorsFromSummary() {
+        let summary: [String: Any] = [
+            "currency": "EUR", "left_to_spend": 612.5, "per_day": 41, "spent": 1288, "days_left": 15,
+            "to_check": 3, "period": "20 Nov – 19 Dec", "updated": "2026-12-06T12:00:00+01:00",
+            "categories": [["name": "Groceries"]],
+            "tessera": ["overview": ["value|612|€|Left to spend|green|wallet"], "budgets": [String](), "goals": [String]()],
+        ]
+        let sensors = HomeAssistantSensors.make(from: summary)
+        XCTAssertEqual(sensors.count, HomeAssistantSensors.entityIDs().count)
+        func sensor(_ id: String) -> [String: Any]? { sensors.first { $0["unique_id"] as? String == id } }
+
+        let left = sensor("left_to_spend")
+        XCTAssertEqual(left?["state"] as? Double, 612.5)
+        XCTAssertEqual(left?["unit_of_measurement"] as? String, "EUR")
+        XCTAssertEqual(left?["device_class"] as? String, "monetary")
+        XCTAssertEqual((left?["attributes"] as? [String: Any])?["period"] as? String, "20 Nov – 19 Dec")
+        XCTAssertNotNil((left?["attributes"] as? [String: Any])?["categories"] as? [[String: Any]])
+
+        // Not known (no bank, too early for a forecast): unavailable instead of 0.
+        XCTAssertEqual(sensor("money_now")?["state"] as? String, "unavailable")
+        XCTAssertEqual(sensor("left_at_payday")?["state"] as? String, "unavailable")
+
+        let card = sensor("card_overview")
+        XCTAssertEqual((card?["attributes"] as? [String: Any])?["elements"] as? [String],
+                       ["value|612|€|Left to spend|green|wallet"])
+        XCTAssertEqual(card?["state"] as? String, "2026-12-06T12:00:00+01:00")
+
+        // An update carries no name or unit (Home Assistant rejects those there).
+        let update = HomeAssistantSensors.update(left ?? [:])
+        XCTAssertNil(update["name"])
+        XCTAssertNil(update["unit_of_measurement"])
+        XCTAssertEqual(update["unique_id"] as? String, "left_to_spend")
+        XCTAssertTrue(JSONSerialization.isValidJSONObject(["type": "update_sensor_states",
+                                                           "data": sensors.map(HomeAssistantSensors.update)]))
     }
 
-    func testConfigurationContainsWebhookAndSensors() {
-        let yaml = HomeAssistantSnapshot.configurationYAML(webhookID: "budget_123", localOnly: false, currency: "EUR")
-        XCTAssertTrue(yaml.contains("webhook_id: budget_123"))
-        XCTAssertTrue(yaml.contains("local_only: false"))
-        XCTAssertTrue(yaml.contains("unique_id: budget_left_to_spend\n"))
-        XCTAssertTrue(yaml.contains("elements: \"{{ trigger.json.tessera.budgets }}\""))
-        XCTAssertTrue(yaml.contains("\n      - name: Budget per day\n"))
+    func testNotRegisteredSensorsAreFound() {
+        let answer: [String: Any] = [
+            "spent": ["success": true],
+            "per_day": ["success": false, "error": ["code": "not_registered", "message": "not registered"]],
+            "to_check": ["success": false, "error": ["code": "invalid_format", "message": "bad"]],
+        ]
+        XCTAssertEqual(HomeAssistantSensors.notRegistered(in: answer), ["per_day"])
+        XCTAssertEqual(HomeAssistantSensors.notRegistered(in: nil), [])
+    }
+
+    func testEntityIDs() {
+        XCTAssertTrue(HomeAssistantSensors.entityIDs().contains("sensor.budget_card_overview"))
+        XCTAssertTrue(HomeAssistantSensors.entityIDs().contains("sensor.budget_left_to_spend"))
     }
 
     // MARK: The summary

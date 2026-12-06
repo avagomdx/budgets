@@ -12,49 +12,55 @@ This guide shows your Budget numbers on a touch screen running [Tessera](https:/
 ## How it works
 
 ```
-iPhone (Budget)  ──sends──▶  Home Assistant (sensors)  ──▶  Tessera screen
+iPhone (Budget)  ──sends──▶  Home Assistant (device "Budget")  ──▶  Tessera screen
 ```
 
-Home Assistant can't ask your iPhone for data: iOS freezes apps in the background. So **Budget sends** a summary to Home Assistant itself:
+Budget connects to Home Assistant the same way Home Assistant's own iPhone app does: it adds itself as a **device called Budget**, with a sensor for each number. You don't edit any YAML.
+
+Home Assistant can't ask your iPhone for data (iOS freezes apps in the background), so **Budget sends** its numbers:
 
 - after every change (an expense, a bank sync, payday),
 - when you open or leave the app,
 - and now and then in the background, when iOS allows it.
-
-Home Assistant keeps the latest numbers, also after a restart, so the screen always shows the most recent ones.
 
 **Sent:** totals for the current period, your budget per category and your savings goals.
 **Not sent:** transactions, shops or bank details.
 
 ## What you need
 
-- Budget 1.12.1 or later on your iPhone
-- Home Assistant 2024.10 or later
+- Budget 1.13 or later on your iPhone
+- Home Assistant with the Mobile App integration (it's on by default, through `default_config`)
 - Tessera on your screen, with the [**Custom card**](https://github.com/StofLE/tessera-plugin-custom-card) plugin (for **Whole page**: Tessera 0.4.98 or later)
 - On the iPhone: **Settings → General → Background App Refresh** turned on for Budget
 
-## Step 1: Connect Budget
+## Step 1: Make a token in Home Assistant
 
-Open Budget and go to **Settings → Home Assistant**. The same steps are listed at the top.
+A long-lived access token lets Budget add itself to Home Assistant once.
 
-- **Address at home** is already set to `http://homeassistant.local:8123`, which works in most homes. If it doesn't, fill in the IP address of Home Assistant with its port, like `http://192.168.1.10:8123`. You find the IP address in Home Assistant under **Settings → System → Network**.
-- **Address away from home** is optional. Only fill it in if you also reach Home Assistant outside your home, like with Nabu Casa (`https://….ui.nabu.casa`). If you leave it empty, Budget only sends while you're at home.
-- **Webhook ID**: you don't have to do anything with it. Budget makes it, and it's already in the configuration you copy in step 2. It's the secret code that lets Budget send to your Home Assistant, like a password.
+1. In Home Assistant, click **your name** at the bottom left of the sidebar.
+2. Open the **Security** tab at the top.
+3. Scroll down to **Long-lived access tokens** and click **Create token**.
+4. Name it `Budget` and click **OK**.
+5. **Copy** the token. Home Assistant shows it only once.
 
-The first time, iOS asks whether Budget may find devices on your local network. Tap **Allow**, or Budget can't reach Home Assistant at home.
+You can do this in the Home Assistant app on your iPhone, so you can paste the token straight into Budget.
 
-## Step 2: Set up Home Assistant
+## Step 2: Connect Budget
 
-1. In Budget, tap **Copy configuration**.
-2. Paste it into Home Assistant's `configuration.yaml` (for example with the File editor or Studio Code Server add-on).
-   - Already have a `template:` section? Then put everything from `- trigger:` under your existing `template:`.
-3. In Home Assistant, go to **Developer tools → YAML** and click **Template entities** (or restart Home Assistant).
-4. In Budget, turn on **Send to Home Assistant**. Budget sends its numbers right away; you can also tap **Send now**.
-5. Check in Home Assistant (**Developer tools → States**) that `sensor.budget_left_to_spend` has an amount.
+1. Open Budget and go to **Settings → Home Assistant**.
+2. Check **Address at home**. It's already `http://homeassistant.local:8123`, which works in most homes. If it doesn't, use the IP address of Home Assistant with its port, like `http://192.168.1.10:8123` (in Home Assistant: **Settings → System → Network**).
+3. Paste the token and tap **Connect**.
+4. The first time, iOS asks whether Budget may find devices on your local network. Tap **Allow**.
 
-> Home Assistant always answers "OK", even with a wrong webhook ID. No sensors? Copy the configuration from Budget again. With only an address at home, the configuration has `local_only: true`, which keeps the webhook closed to the internet.
+Budget now shows **Connected** and sends its numbers right away. Budget doesn't keep the token: you can delete it in Home Assistant (same **Security** tab).
+
+To check: in Home Assistant go to **Settings → Devices & services → Mobile App**. There's a device called **Budget** with its sensors.
+
+**Away from home:** with Home Assistant Cloud (Nabu Casa), Budget also sends when you're out, without extra settings. Without it, fill in **Address away from home** (an `https://` address), or Budget only sends while you're at home.
 
 ### The sensors
+
+Home Assistant names them after the device, so they usually get these IDs. If not, open the **Budget** device to find them.
 
 | Sensor | What |
 |---|---|
@@ -62,8 +68,8 @@ The first time, iOS asks whether Budget may find devices on your local network. 
 | `sensor.budget_per_day` | Per day until payday |
 | `sensor.budget_days_to_payday` | Days until payday |
 | `sensor.budget_spent` | Spent this period |
-| `sensor.budget_left_at_payday` | What's left at payday if you keep spending like this |
-| `sensor.budget_money_now` | Money now (bank + cash) |
+| `sensor.budget_left_at_payday` | What's left at payday if you keep spending like this (unavailable early in the period) |
+| `sensor.budget_money_now` | Money now (bank + cash; unavailable when Budget doesn't know it) |
 | `sensor.budget_to_check` | Number of expenses under "To check" |
 | `sensor.budget_card_overview` | Card for Tessera: overview |
 | `sensor.budget_card_budgets` | Card for Tessera: budgets |
@@ -113,9 +119,10 @@ This fits a 4-inch screen well: a wide overview tile at the top, budgets and sav
 
 | Problem | Solution |
 |---|---|
-| The sensors don't exist | Reload Template entities, then tap **Send now** in Budget. The sensors only appear after the first message. |
-| "Last sent" doesn't change | Read the red message under **Send now** in Budget. Check the address, and that the iPhone is on your Wi-Fi. |
-| Works at home, not away | Fill in an `https://` address for away from home and copy the configuration again (it then has `local_only: false`). |
+| "Home Assistant didn't accept the token" | Make a new token and copy all of it (it's long). |
+| Can't connect at home | Check that the iPhone is on your Wi-Fi, and that Budget may use the local network (iPhone **Settings → Privacy & Security → Local Network**). Try the IP address instead of homeassistant.local. |
+| "The Mobile App integration isn't on" | Add `default_config:` back to `configuration.yaml`, or add the Mobile App integration. |
+| "Last sent" doesn't change | Read the red message under **Send now** in Budget. |
 | Numbers lag behind | iOS decides when Budget may run in the background. Open the app for a moment and the numbers are sent right away. |
 | Different icon or no icon | Budget uses [Material Design Icons](https://pictogrammers.com/library/mdi/) names. Tessera probably leaves out icons it doesn't know. |
-| Made a new webhook ID | Copy the configuration to Home Assistant again and reload Template entities. |
+| Start over | In Budget: **Disconnect**. In Home Assistant: **Settings → Devices & services → Mobile App → Budget → Delete**. Then connect again with a new token. |

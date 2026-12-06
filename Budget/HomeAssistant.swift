@@ -9,10 +9,14 @@ import CryptoKit
 /// Sends a summary of your budget to Home Assistant, so it can be shown on a dashboard
 /// (for example a Tessera touch screen).
 ///
+/// Budget connects the way Home Assistant's own phone app does (the Mobile App integration):
+/// with a long-lived access token it registers itself once as a device called "Budget",
+/// and from then on it sends its sensors to that device's webhook. The token is only used
+/// to connect and isn't kept.
+///
 /// The iPhone can't be asked for data (iOS freezes the app in the background), so Budget sends it:
-/// a POST to a Home Assistant webhook after every change, when you open or leave the app, and
-/// now and then in the background. Only totals per period, budget and savings goal are sent:
-/// no transactions, payees or bank details.
+/// after every change, when you open or leave the app, and now and then in the background.
+/// Only totals per period, budget and savings goal are sent: no transactions, payees or bank details.
 @MainActor
 enum HomeAssistant {
     nonisolated static let enabledKey = "homeAssistantEnabled"
@@ -20,37 +24,23 @@ enum HomeAssistant {
     nonisolated static let remoteURLKey = "homeAssistantRemoteURL"
     nonisolated static let lastSentKey = "homeAssistantLastSent"
     nonisolated static let lastErrorKey = "homeAssistantLastError"
+    /// Changes (with a date) when Budget connects or disconnects, so screens can update.
+    nonisolated static let connectionChangedKey = "homeAssistantConnectionChanged"
     private static let lastHashKey = "homeAssistantLastPayloadHash"
-    private static let webhookAccount = "home-assistant-webhook-id"
+    private static let deviceIDKey = "homeAssistantDeviceID"
+    private static let sensorsVersionKey = "homeAssistantSensorsVersion"
+    private static let registrationAccount = "home-assistant-registration"
     nonisolated static let refreshTaskID = "com.anthony.budget.home-assistant-refresh"
+
+    /// Home Assistant's own address on most home networks.
+    nonisolated static let defaultLocalURL = "http://homeassistant.local:8123"
+    /// Name of the device in Home Assistant; sensors are called "Budget Left to spend" and so on.
+    static let deviceName = "Budget"
 
     /// How long an unchanged summary isn't sent again.
     private static let resendAfter: TimeInterval = 15 * 60
 
     static var isEnabled: Bool { UserDefaults.standard.bool(forKey: enabledKey) }
-
-    static var webhookID: String {
-        get {
-            Keychain.load(account: webhookAccount).flatMap { String(data: $0, encoding: .utf8) } ?? ""
-        }
-        set {
-            let value = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            if value.isEmpty {
-                Keychain.delete(account: webhookAccount)
-            } else {
-                try? Keychain.save(Data(value.utf8), account: webhookAccount)
-            }
-        }
-    }
-
-    /// A new, hard to guess webhook ID (Home Assistant webhooks have no password: the ID is the secret).
-    static func makeWebhookID() -> String {
-        let bytes = (0..<16).map { _ in UInt8.random(in: 0...255) }
-        return "budget_" + bytes.map { String(format: "%02x", $0) }.joined()
-    }
-
-    /// Home Assistant's own address on most home networks.
-    nonisolated static let defaultLocalURL = "http://homeassistant.local:8123"
 
     static var localURL: String { UserDefaults.standard.string(forKey: localURLKey) ?? defaultLocalURL }
     static var remoteURL: String { UserDefaults.standard.string(forKey: remoteURLKey) ?? "" }
@@ -60,19 +50,47 @@ enum HomeAssistant {
         return value > 0 ? Date(timeIntervalSince1970: value) : nil
     }
 
-    static var isConfigured: Bool {
-        isEnabled && !webhookID.isEmpty && !webhookURLs(id: "x").isEmpty
+    // MARK: Registration
+
+    /// What Home Assistant gave Budget when it connected. The webhook ID works like a password.
+    struct Registration: Codable, Equatable {
+        var webhookID: String
+        var cloudhookURL: String?
+        var remoteUIURL: String?
     }
 
-    /// The webhook on the local address first, then on the remote one.
-    static func webhookURLs(id: String) -> [URL] {
-        [localURL, remoteURL].compactMap { webhookURL(base: $0, id: id) }
+    static var registration: Registration? {
+        get {
+            Keychain.load(account: registrationAccount).flatMap { try? JSONDecoder().decode(Registration.self, from: $0) }
+        }
+        set {
+            if let newValue, let data = try? JSONEncoder().encode(newValue) {
+                try? Keychain.save(data, account: registrationAccount)
+            } else {
+                Keychain.delete(account: registrationAccount)
+            }
+            UserDefaults.standard.removeObject(forKey: sensorsVersionKey)
+            UserDefaults.standard.removeObject(forKey: lastHashKey)
+            UserDefaults.standard.set(Date.now.timeIntervalSince1970, forKey: connectionChangedKey)
+        }
     }
 
-    /// `http://homeassistant.local:8123` + ID → `http://homeassistant.local:8123/api/webhook/<ID>`.
-    nonisolated static func webhookURL(base: String, id: String) -> URL? {
+    static var isConnected: Bool { registration != nil }
+
+    static var isConfigured: Bool { isEnabled && isConnected }
+
+    /// The same for every connection from this iPhone, so connecting again replaces the old device.
+    private static var deviceID: String {
+        if let id = UserDefaults.standard.string(forKey: deviceIDKey) { return id }
+        let id = UUID().uuidString
+        UserDefaults.standard.set(id, forKey: deviceIDKey)
+        return id
+    }
+
+    /// `http://homeassistant.local:8123` + path → `http://homeassistant.local:8123/<path>`.
+    nonisolated static func url(base: String, path: String) -> URL? {
         var text = base.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, !id.isEmpty else { return nil }
+        guard !text.isEmpty else { return nil }
         if !text.contains("://") {
             text = "http://" + text
         }
@@ -80,9 +98,81 @@ enum HomeAssistant {
             text.removeLast()
         }
         guard let url = URL(string: text), let scheme = url.scheme?.lowercased(),
-              scheme == "http" || scheme == "https", url.host?.isEmpty == false,
-              let encoded = id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) else { return nil }
-        return URL(string: text + "/api/webhook/" + encoded)
+              scheme == "http" || scheme == "https", url.host?.isEmpty == false else { return nil }
+        return URL(string: text + path)
+    }
+
+    /// Registers Budget in Home Assistant with a long-lived access token.
+    /// Returns nil when connected, otherwise what went wrong. The token isn't stored.
+    static func connect(token: String) async -> String? {
+        let token = token.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !token.isEmpty else { return "Paste a long-lived access token first." }
+        let bases = [localURL, remoteURL].filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+        let urls = bases.compactMap { url(base: $0, path: "/api/mobile_app/registrations") }
+        guard !urls.isEmpty else { return "Fill in the address of Home Assistant." }
+
+        let info = Bundle.main.infoDictionary
+        let body: [String: Any] = [
+            "device_id": deviceID,
+            "app_id": "com.anthony.budget",
+            "app_name": "Budget",
+            "app_version": info?["CFBundleShortVersionString"] as? String ?? "1",
+            "device_name": deviceName,
+            "manufacturer": "Apple",
+            "model": UIDevice.current.model,
+            "os_name": "iOS",
+            "os_version": UIDevice.current.systemVersion,
+            "supports_encryption": false,
+            "app_data": [String: Any](),
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: body) else { return "Couldn't connect." }
+
+        var problems: [String] = []
+        for (index, url) in urls.enumerated() {
+            var request = URLRequest(url: url)
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+            request.httpBody = data
+            request.timeoutInterval = index == 0 ? 8 : 15
+            let host = url.host ?? url.absoluteString
+            do {
+                let (answer, response) = try await URLSession.shared.data(for: request)
+                let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                switch status {
+                case 200, 201:
+                    guard let json = try? JSONSerialization.jsonObject(with: answer) as? [String: Any],
+                          let webhookID = json["webhook_id"] as? String, !webhookID.isEmpty else {
+                        return "\(host): Home Assistant gave an answer Budget doesn't understand."
+                    }
+                    registration = Registration(webhookID: webhookID,
+                                                cloudhookURL: json["cloudhook_url"] as? String,
+                                                remoteUIURL: json["remote_ui_url"] as? String)
+                    UserDefaults.standard.set(true, forKey: enabledKey)
+                    UserDefaults.standard.removeObject(forKey: lastErrorKey)
+                    scheduleBackgroundRefresh()
+                    return await send(force: true)
+                case 401, 403:
+                    return "Home Assistant didn't accept the token. Make a new long-lived access token and paste all of it."
+                case 404:
+                    return "\(host): the Mobile App integration isn't on. It's part of default_config in configuration.yaml."
+                default:
+                    problems.append("\(host): Home Assistant answered \(status).")
+                }
+            } catch {
+                problems.append("\(host): \(error.localizedDescription)")
+            }
+        }
+        return problems.joined(separator: "\n")
+    }
+
+    /// Forgets the connection. The device stays in Home Assistant until you delete it there.
+    static func disconnect() {
+        registration = nil
+        UserDefaults.standard.set(false, forKey: enabledKey)
+        UserDefaults.standard.removeObject(forKey: lastErrorKey)
+        UserDefaults.standard.removeObject(forKey: lastSentKey)
+        scheduleBackgroundRefresh()
     }
 
     // MARK: Sending
@@ -101,14 +191,12 @@ enum HomeAssistant {
         }
     }
 
-    /// Sends the summary now. Skipped when nothing changed since the last time (unless `force`).
+    /// Sends the sensors now. Skipped when nothing changed since the last time (unless `force`).
     /// Returns nil when it was sent (or didn't need to be), otherwise what went wrong.
     @discardableResult
     static func send(force: Bool = false) async -> String? {
         guard isEnabled || force else { return nil }
-        let id = webhookID
-        let urls = webhookURLs(id: id)
-        guard !id.isEmpty, !urls.isEmpty else { return "Fill in the address of Home Assistant and a webhook ID." }
+        guard let registration else { return "Connect Budget to Home Assistant first." }
         if let storeError = StoreSafety.openError { return storeError }
         if isSending && !force {
             // Try again once the summary on its way has been sent.
@@ -125,7 +213,11 @@ enum HomeAssistant {
            let lastSent, Date.now.timeIntervalSince(lastSent) < resendAfter {
             return nil
         }
-        guard let body = try? snapshot.json() else { return "The summary couldn't be made." }
+        guard let data = try? snapshot.json(),
+              let summary = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return "The summary couldn't be made."
+        }
+        let sensors = HomeAssistantSensors.make(from: summary)
 
         // Leaving the app gives only a few seconds; ask iOS for a little more to finish sending.
         let background = UIApplication.shared.beginBackgroundTask(withName: "Home Assistant")
@@ -135,40 +227,85 @@ enum HomeAssistant {
             }
         }
 
-        var problems: [String] = []
-        for url in urls {
-            if Task.isCancelled { return "Cancelled." }
-            // The local address doesn't answer away from home: don't wait long for it.
-            let isLocal = url == webhookURL(base: localURL, id: id)
-            if let problem = await post(body, to: url, timeout: isLocal ? 6 : 15) {
-                problems.append(problem)
-                continue
-            }
-            defaults.set(Date.now.timeIntervalSince1970, forKey: lastSentKey)
-            defaults.set(hash, forKey: lastHashKey)
-            defaults.removeObject(forKey: lastErrorKey)
-            return nil
+        let problem = await deliver(sensors, registration: registration)
+        if let problem {
+            defaults.set(problem, forKey: lastErrorKey)
+            return problem
         }
-        let message = problems.joined(separator: "\n")
-        defaults.set(message, forKey: lastErrorKey)
-        return message
+        defaults.set(Date.now.timeIntervalSince1970, forKey: lastSentKey)
+        defaults.set(hash, forKey: lastHashKey)
+        defaults.removeObject(forKey: lastErrorKey)
+        return nil
     }
 
-    private static func post(_ body: Data, to url: URL, timeout: TimeInterval) async -> String? {
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = body
-        request.timeoutInterval = timeout
-        let host = url.host ?? url.absoluteString
-        do {
-            let (_, response) = try await URLSession.shared.data(for: request)
-            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-            guard (200..<300).contains(status) else { return "\(host): Home Assistant answered \(status)." }
-            return nil
-        } catch {
-            return "\(host): \(error.localizedDescription)"
+    /// Registers the sensors when needed, then updates them all in one message.
+    private static func deliver(_ sensors: [[String: Any]], registration: Registration) async -> String? {
+        let defaults = UserDefaults.standard
+        if defaults.integer(forKey: sensorsVersionKey) < HomeAssistantSensors.version {
+            for sensor in sensors {
+                if let problem = await webhook(["type": "register_sensor", "data": sensor], registration).problem {
+                    return problem
+                }
+            }
+            defaults.set(HomeAssistantSensors.version, forKey: sensorsVersionKey)
         }
+
+        let update: [String: Any] = ["type": "update_sensor_states",
+                                     "data": sensors.map(HomeAssistantSensors.update)]
+        let result = await webhook(update, registration)
+        if let problem = result.problem { return problem }
+        // A sensor deleted in Home Assistant comes back as "not registered": register it again.
+        let missing = HomeAssistantSensors.notRegistered(in: result.json)
+        guard !missing.isEmpty else { return nil }
+        for sensor in sensors where missing.contains(sensor["unique_id"] as? String ?? "") {
+            if let problem = await webhook(["type": "register_sensor", "data": sensor], registration).problem {
+                return problem
+            }
+        }
+        return nil
+    }
+
+    /// Posts to the webhook: at home first, then through Home Assistant Cloud or the address away from home.
+    private static func webhook(_ message: [String: Any], _ registration: Registration)
+        async -> (problem: String?, json: [String: Any]?) {
+        guard let body = try? JSONSerialization.data(withJSONObject: message) else {
+            return ("The summary couldn't be made.", nil)
+        }
+        let path = "/api/webhook/" + registration.webhookID
+        var targets: [(url: URL, timeout: TimeInterval)] = []
+        if let local = url(base: localURL, path: path) { targets.append((local, 6)) }
+        if let cloud = registration.cloudhookURL.flatMap(URL.init(string:)) { targets.append((cloud, 15)) }
+        if let remote = registration.remoteUIURL.flatMap({ url(base: $0, path: path) }) { targets.append((remote, 15)) }
+        if let remote = url(base: remoteURL, path: path) { targets.append((remote, 15)) }
+
+        var problems: [String] = []
+        for target in targets {
+            if Task.isCancelled { return ("Cancelled.", nil) }
+            var request = URLRequest(url: target.url)
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = body
+            request.timeoutInterval = target.timeout
+            let host = target.url.host ?? "Home Assistant"
+            do {
+                let (data, response) = try await URLSession.shared.data(for: request)
+                let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                if status == 410 {
+                    // Budget was deleted from Home Assistant.
+                    self.registration = nil
+                    UserDefaults.standard.set(false, forKey: enabledKey)
+                    return ("Budget was removed from Home Assistant. Connect again with a new token.", nil)
+                }
+                guard (200..<300).contains(status) else {
+                    problems.append("\(host): Home Assistant answered \(status).")
+                    continue
+                }
+                return (nil, try? JSONSerialization.jsonObject(with: data) as? [String: Any])
+            } catch {
+                problems.append("\(host): \(error.localizedDescription)")
+            }
+        }
+        return (problems.joined(separator: "\n"), nil)
     }
 
     // MARK: Background refresh
@@ -211,16 +348,109 @@ enum HomeAssistant {
             work.cancel()
         }
     }
+}
 
-    // MARK: Configuration for Home Assistant
+// MARK: - Sensors in Home Assistant
 
-    /// YAML for Home Assistant's configuration.yaml: one sensor per number, and Tessera cards.
-    static func configurationYAML() -> String {
-        HomeAssistantSnapshot.configurationYAML(
-            webhookID: webhookID.isEmpty ? "<webhook ID>" : webhookID,
-            localOnly: remoteURL.trimmingCharacters(in: .whitespaces).isEmpty,
-            currency: AppFormat.currencyCode
-        )
+/// The sensors of the "Budget" device, made from the summary (snake_case keys, as sent).
+enum HomeAssistantSensors {
+    /// Raise when a sensor is added or its name, unit or icon changes: they're registered again.
+    static let version = 1
+
+    struct Definition {
+        let id: String
+        let name: String
+        let key: String
+        let icon: String
+        var unit: String? = nil
+        var deviceClass: String? = nil
+        var stateClass: String? = nil
+    }
+
+    static func definitions(currency: String) -> [Definition] {
+        [
+            Definition(id: "left_to_spend", name: "Left to spend", key: "left_to_spend", icon: "wallet",
+                       unit: currency, deviceClass: "monetary"),
+            Definition(id: "per_day", name: "Per day", key: "per_day", icon: "calendar-today",
+                       unit: currency, deviceClass: "monetary"),
+            Definition(id: "spent", name: "Spent", key: "spent", icon: "cart",
+                       unit: currency, deviceClass: "monetary"),
+            Definition(id: "left_at_payday", name: "Left at payday", key: "forecast_left", icon: "chart-line",
+                       unit: currency, deviceClass: "monetary"),
+            Definition(id: "money_now", name: "Money now", key: "money_now", icon: "bank",
+                       unit: currency, deviceClass: "monetary"),
+            Definition(id: "days_to_payday", name: "Days to payday", key: "days_left", icon: "calendar-clock",
+                       unit: "d", deviceClass: "duration", stateClass: "measurement"),
+            Definition(id: "to_check", name: "To check", key: "to_check", icon: "alert-circle-outline",
+                       stateClass: "measurement"),
+            Definition(id: "card_overview", name: "Card overview", key: "overview", icon: "view-dashboard"),
+            Definition(id: "card_budgets", name: "Card budgets", key: "budgets", icon: "chart-bar"),
+            Definition(id: "card_goals", name: "Card goals", key: "goals", icon: "piggy-bank"),
+        ]
+    }
+
+    /// Entity IDs as Home Assistant usually makes them from "Budget" + the sensor's name.
+    static func entityIDs(currency: String = "EUR") -> [String] {
+        definitions(currency: currency).map { "sensor.budget_" + $0.id }
+    }
+
+    /// Everything `register_sensor` needs, for every sensor.
+    static func make(from summary: [String: Any]) -> [[String: Any]] {
+        let currency = summary["currency"] as? String ?? "EUR"
+        let tessera = summary["tessera"] as? [String: Any] ?? [:]
+        let updated = summary["updated"] as? String ?? ""
+        return definitions(currency: currency).map { definition in
+            var sensor: [String: Any] = [
+                "type": "sensor",
+                "unique_id": definition.id,
+                "name": definition.name,
+                "icon": "mdi:" + definition.icon,
+            ]
+            if let unit = definition.unit { sensor["unit_of_measurement"] = unit }
+            if let deviceClass = definition.deviceClass { sensor["device_class"] = deviceClass }
+            if let stateClass = definition.stateClass { sensor["state_class"] = stateClass }
+
+            if definition.id.hasPrefix("card_") {
+                // Tessera's Custom card reads its parts from the "elements" attribute.
+                sensor["state"] = updated
+                sensor["attributes"] = ["elements": tessera[definition.key] as? [String] ?? []]
+            } else {
+                // A number, or "unavailable" when Budget doesn't know it (like money now without a bank).
+                sensor["state"] = summary[definition.key] ?? "unavailable"
+                if definition.id == "left_to_spend" {
+                    var attributes: [String: Any] = [:]
+                    for key in ["period", "period_start", "period_end", "next_payday", "income", "fixed_costs",
+                                "planned", "carried_over", "budgets_total", "budgets_left", "categories",
+                                "goals", "updated", "has_period"] {
+                        if let value = summary[key] { attributes[key] = value }
+                    }
+                    sensor["attributes"] = attributes
+                }
+            }
+            return sensor
+        }
+    }
+
+    /// The fields `update_sensor_states` takes from a sensor (name and unit aren't allowed there).
+    static func update(_ sensor: [String: Any]) -> [String: Any] {
+        var item: [String: Any] = [:]
+        for key in ["type", "unique_id", "state", "icon", "attributes"] {
+            if let value = sensor[key] { item[key] = value }
+        }
+        return item
+    }
+
+    /// IDs of the sensors Home Assistant says aren't registered.
+    static func notRegistered(in answer: [String: Any]?) -> Set<String> {
+        guard let answer else { return [] }
+        var ids: Set<String> = []
+        for (id, value) in answer {
+            guard let result = value as? [String: Any], result["success"] as? Bool == false,
+                  let error = result["error"] as? [String: Any],
+                  error["code"] as? String == "not_registered" else { continue }
+            ids.insert(id)
+        }
+        return ids
     }
 }
 
@@ -565,90 +795,4 @@ enum TesseraCard {
         "globe": "earth", "map": "map", "suitcase": "bag-suitcase", "calendar": "calendar", "clock": "clock",
         "crown": "crown", "flag": "flag", "ellipsis.circle": "dots-horizontal-circle",
     ]
-}
-
-// MARK: - YAML for Home Assistant
-
-extension HomeAssistantSnapshot {
-    /// Trigger-based template sensors fed by the webhook. Home Assistant keeps their last state
-    /// over a restart, so the screen shows the latest numbers until the iPhone sends new ones.
-    static func configurationYAML(webhookID: String, localOnly: Bool, currency: String) -> String {
-        func money(_ id: String, _ name: String, _ key: String, _ icon: String) -> String {
-            """
-                  - name: \(name)
-                    unique_id: \(id)
-                    icon: mdi:\(icon)
-                    unit_of_measurement: \(currency)
-                    device_class: monetary
-                    state: "{{ trigger.json.\(key) | float(0) }}"
-
-            """
-        }
-        func card(_ id: String, _ name: String, _ key: String, _ icon: String) -> String {
-            """
-                  - name: \(name)
-                    unique_id: \(id)
-                    icon: mdi:\(icon)
-                    state: "{{ trigger.json.updated }}"
-                    attributes:
-                      elements: "{{ trigger.json.tessera.\(key) }}"
-
-            """
-        }
-        var yaml = """
-        # Budget → Home Assistant
-        # Paste into configuration.yaml (merge with an existing "template:" section if there is one),
-        # then Developer tools → YAML → Template entities, or restart Home Assistant.
-        # The sensors appear after Budget has sent its numbers once (Settings → Home Assistant → Send now).
-        template:
-          - trigger:
-              - trigger: webhook
-                webhook_id: \(webhookID)
-                allowed_methods: [POST]
-                local_only: \(localOnly ? "true" : "false")
-            sensor:
-
-        """
-        yaml += """
-              - name: Budget left to spend
-                unique_id: budget_left_to_spend
-                icon: mdi:wallet
-                unit_of_measurement: \(currency)
-                device_class: monetary
-                state: "{{ trigger.json.left_to_spend | float(0) }}"
-                attributes:
-                  period: "{{ trigger.json.period }}"
-                  next_payday: "{{ trigger.json.next_payday }}"
-                  income: "{{ trigger.json.income }}"
-                  fixed_costs: "{{ trigger.json.fixed_costs }}"
-                  planned: "{{ trigger.json.planned }}"
-                  carried_over: "{{ trigger.json.carried_over }}"
-                  budgets_total: "{{ trigger.json.budgets_total }}"
-                  budgets_left: "{{ trigger.json.budgets_left }}"
-                  categories: "{{ trigger.json.categories }}"
-                  goals: "{{ trigger.json.goals }}"
-                  updated: "{{ trigger.json.updated }}"
-
-        """
-        yaml += money("budget_per_day", "Budget per day", "per_day", "calendar-today")
-        yaml += money("budget_spent", "Budget spent", "spent", "cart")
-        yaml += money("budget_forecast_left", "Budget left at payday", "forecast_left", "chart-line")
-        yaml += money("budget_money_now", "Budget money now", "money_now", "bank")
-        yaml += """
-              - name: Budget days to payday
-                unique_id: budget_days_left
-                icon: mdi:calendar-clock
-                unit_of_measurement: d
-                state: "{{ trigger.json.days_left | int(0) }}"
-              - name: Budget to check
-                unique_id: budget_to_check
-                icon: mdi:alert-circle-outline
-                state: "{{ trigger.json.to_check | int(0) }}"
-
-        """
-        yaml += card("budget_card_overview", "Budget card overview", "overview", "view-dashboard")
-        yaml += card("budget_card_budgets", "Budget card budgets", "budgets", "chart-bar")
-        yaml += card("budget_card_goals", "Budget card goals", "goals", "piggy-bank")
-        return yaml
-    }
 }
