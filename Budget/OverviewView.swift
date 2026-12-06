@@ -21,6 +21,7 @@ struct OverviewView: View {
     @State private var showingBankSetup = false
     @State private var showingMoneyCheck = false
     @State private var editingPlanned: PlannedPayment?
+    @State private var deletingCategory: BudgetCategory?
     @State private var updates = AppUpdates.shared
 
     private var hasBank: Bool {
@@ -87,6 +88,17 @@ struct OverviewView: View {
             }
             .sheet(item: $editingPlanned) { payment in
                 PlannedPaymentEditView(payment: payment, defaultDate: payment.date)
+            }
+            .confirmationDialog("Delete \(deletingCategory?.name ?? "")?",
+                                isPresented: Binding(get: { deletingCategory != nil }, set: { if !$0 { deletingCategory = nil } }),
+                                titleVisibility: .visible, presenting: deletingCategory) { category in
+                Button("Delete category", role: .destructive) {
+                    deletingCategory = nil
+                    CategoryFactory.delete(category, context: context)
+                }
+                Button("Cancel", role: .cancel) { deletingCategory = nil }
+            } message: { _ in
+                Text("Its payments and fixed costs stay, without a category.")
             }
             .sheet(isPresented: $showingBreakdown) {
                 if let period {
@@ -199,7 +211,17 @@ struct OverviewView: View {
                               spent: PeriodManager.spent(in: period, category: category, expenses: expenses),
                               fixed: PeriodManager.fixedCosts(in: period, category: category))
                 }
+                // Swipe left to delete (asks first).
+                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                    Button(role: .destructive) {
+                        deletingCategory = category
+                    } label: {
+                        Label("Delete", systemImage: "trash")
+                    }
+                }
             }
+            // Touch and hold a category, then drag it to reorder.
+            .onMove(perform: moveCategories)
             NavigationLink {
                 PeriodBudgetsView(period: period)
             } label: {
@@ -259,6 +281,15 @@ struct OverviewView: View {
         guard let period = PeriodManager.resolve(selectedPeriodID, in: periods), period.isUpcoming else { return }
         selectedPeriodID = nil
         PeriodManager.removePlannedPeriod(period, context: context)
+    }
+
+    private func moveCategories(from source: IndexSet, to destination: Int) {
+        var reordered = categories
+        reordered.move(fromOffsets: source, toOffset: destination)
+        for (index, category) in reordered.enumerated() {
+            category.sortOrder = index
+        }
+        context.saveOrReport()
     }
 
     private func startEarly() {
