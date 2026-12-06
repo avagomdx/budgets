@@ -10,6 +10,15 @@
       "bundleIdentifier": "com.anthony.budget",
       "versions": [
         {
+          "version": "1.13.3",
+          "buildVersion": "42",
+          "date": "2026-12-06T23:23:22Z",
+          "localizedDescription": "Screen: days to payday as a plain number, shorter icon so every part fits",
+          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.13.3/Budget.ipa",
+          "size": 2524487,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.13.2",
           "buildVersion": "41",
           "date": "2026-12-06T21:19:43Z",
@@ -88,15 +97,6 @@
           "localizedDescription": "Fuel and charging go to your Fuel category",
           "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.10.1/Budget.ipa",
           "size": 2245995,
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.10.0",
-          "buildVersion": "32",
-          "date": "2026-12-04T11:16:28Z",
-          "localizedDescription": "Category budgets with suggestions, spending history and payments to check",
-          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.10.0/Budget.ipa",
-          "size": 2245480,
           "minOSVersion": "17.0"
         }
       ],
