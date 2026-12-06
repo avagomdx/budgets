@@ -21,7 +21,12 @@ struct ExpenseFormView: View {
     @State private var confirmDelete = false
     @State private var addingCategory = false
     @State private var paymentMethod: String
+    @State private var classifying: Expense?
+    @State private var ruleOffer: RuleOffer?
     @FocusState private var amountFocused: Bool
+    /// Imported from the bank, so it was paid from a bank account. Kept here, so the screen
+    /// still works while the payment is being turned into something else (and deleted).
+    private let isFromBank: Bool
 
     init(expense: Expense? = nil) {
         self.expense = expense
@@ -31,10 +36,8 @@ struct ExpenseFormView: View {
         _selectedCategory = State(initialValue: expense?.category)
         let method = expense?.paymentMethod ?? ""
         _paymentMethod = State(initialValue: method == "cash" ? "cash" : "bank")
+        isFromBank = expense?.source == "bank"
     }
-
-    /// Imported from the bank, so it was paid from a bank account.
-    private var isFromBank: Bool { expense?.source == "bank" }
 
     private var isEditing: Bool { expense != nil }
     private var amount: Decimal? { amountText.parsedAmount }
@@ -70,7 +73,14 @@ struct ExpenseFormView: View {
 
                 if isEditing {
                     Section {
-                        Button(isFromBank ? "Not an expense, remove it" : "Delete expense", role: .destructive) {
+                        if isFromBank {
+                            Button {
+                                classifying = expense
+                            } label: {
+                                Label("Not spending? Fixed cost, planned payment, cash…", systemImage: "questionmark.circle")
+                            }
+                        }
+                        Button("Delete payment", role: .destructive) {
                             confirmDelete = true
                         }
                     }
@@ -89,13 +99,13 @@ struct ExpenseFormView: View {
                 }
             }
             .scrollDismissesKeyboard(.interactively)
-            .newCategoryAlert(isPresented: $addingCategory) { category in
+            .newCategorySheet(isPresented: $addingCategory) { category in
                 selectedCategory = category
             }
-            .confirmationDialog("Delete this expense?", isPresented: $confirmDelete, titleVisibility: .visible) {
-                Button("Delete", role: .destructive) { deleteExpense() }
-                Button("Cancel", role: .cancel) {}
-            }
+            .deletePaymentDialog(Binding(get: { confirmDelete ? expense : nil }, set: { if $0 == nil { confirmDelete = false } }),
+                                 onDeleted: { dismiss() })
+            .transactionKindActions(for: $classifying, onDone: { dismiss() })
+            .ruleOfferDialog($ruleOffer, onDone: { dismiss() })
             .onAppear {
                 if !didLoadReceipt {
                     didLoadReceipt = true
@@ -121,18 +131,18 @@ struct ExpenseFormView: View {
     }
 
     private var navigationTitle: String {
-        if isFromBank { return "Bank payment" }
-        return isEditing ? "Edit expense" : "New expense"
+        if isFromBank { return "Payment" }
+        return isEditing ? "Edit payment" : "New payment"
     }
 
     /// Name, amount and date come from the bank and can't be changed here.
     private var bankDetailsSection: some View {
         Section {
-            LabeledContent("Name", value: note.isEmpty ? "Bank payment" : note)
+            LabeledContent("Name", value: note.isEmpty ? "Payment" : note)
             LabeledContent("Amount", value: amount.map { $0.asCurrency } ?? "")
             LabeledContent("Date", value: date.dayTitle)
         } footer: {
-            Text("From your bank. Only the category can be changed. If it's a fixed cost or a transfer, swipe right on it in Transactions.")
+            Text("From your bank.")
         }
     }
 
@@ -269,7 +279,11 @@ struct ExpenseFormView: View {
         guard let amount, let selectedCategory else { return }
         let trimmedNote = note.trimmingCharacters(in: .whitespacesAndNewlines)
 
+        var offer: RuleOffer?
         if let expense {
+            if isFromBank, expense.category?.persistentModelID != selectedCategory.persistentModelID {
+                offer = PaymentActions.ruleOffer(for: expense, category: selectedCategory, context: context)
+            }
             expense.money = amount
             expense.date = date
             expense.note = trimmedNote
@@ -293,15 +307,10 @@ struct ExpenseFormView: View {
         Notifications.checkBudgets(context: context)
         lastCategoryName = selectedCategory.name
         UINotificationFeedbackGenerator().notificationOccurred(.success)
-        dismiss()
-    }
-
-    private func deleteExpense() {
-        if let expense {
-            BankSync.dismiss(expense)
-            context.delete(expense)
-            context.saveOrReport()
+        if let offer {
+            ruleOffer = offer  // closes the screen after you answer
+        } else {
+            dismiss()
         }
-        dismiss()
     }
 }

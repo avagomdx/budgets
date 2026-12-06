@@ -16,12 +16,16 @@ enum IncomeEditTarget: Identifiable {
 }
 
 enum FixedCostEditTarget: Identifiable {
+    /// A fixed cost in this period.
     case edit(PeriodFixedCost)
+    /// A fixed cost that isn't charged in this period (e.g. a yearly one).
+    case template(FixedCostTemplate)
     case add
 
     var id: String {
         switch self {
         case .edit(let cost): return "edit-\(cost.persistentModelID.hashValue)"
+        case .template(let template): return "template-" + template.key
         case .add: return "add"
         }
     }
@@ -109,7 +113,7 @@ struct PeriodFixedCostSections: View {
         } header: {
             Text("Fixed costs")
         } footer: {
-            Text("Tap a fixed cost to change it for this period only, or for every period from now on. \(Image(systemName: "building.columns")) = recognised at your bank.")
+            Text("\(Image(systemName: "building.columns")) Recognised at your bank.")
         }
 
         if !savings.isEmpty {
@@ -125,6 +129,26 @@ struct PeriodFixedCostSections: View {
         Section {
             AmountRow(title: "Total fixed costs", amount: period.totalFixedCosts)
                 .fontWeight(.semibold)
+        }
+
+        let keys = Set(costs.map(\.templateKey))
+        let notThisPeriod = templates.filter { !keys.contains($0.key) }.sorted { $0.sortOrder < $1.sortOrder }
+        if !notThisPeriod.isEmpty {
+            Section {
+                ForEach(notThisPeriod) { template in
+                    Button {
+                        onSelect(.template(template))
+                    } label: {
+                        AmountRow(title: template.name,
+                                  subtitle: template.frequency.title + " · " + template.frequency.perLabel,
+                                  amount: template.money, color: .secondary)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            } header: {
+                Text("Not charged this period")
+            }
         }
     }
 
@@ -191,52 +215,38 @@ struct PeriodIncomeView: View {
 }
 
 struct PeriodFixedCostsView: View {
-    @Environment(\.modelContext) private var context
     @Query private var connections: [BankConnection]
     let period: BudgetPeriod
     @State private var target: FixedCostEditTarget?
-    @State private var resultMessage: String?
 
     var body: some View {
         List {
-            if connections.contains(where: { $0.isValid }) {
-                Section {
+            PeriodFixedCostSections(period: period) { target = $0 }
+
+            Section {
+                if connections.contains(where: { $0.isValid }) {
                     NavigationLink {
                         FixedCostImportView()
                     } label: {
                         Label("Find fixed costs in your bank", systemImage: "building.columns")
                     }
-                } footer: {
-                    Text("Looks for payments that come back every week, month, quarter or year. You can change their names and amounts before adding them.")
+                    NavigationLink {
+                        FixedCostCheckView()
+                    } label: {
+                        Label("Check fixed costs with your bank", systemImage: "checklist")
+                    }
                 }
-            }
-
-            PeriodFixedCostSections(period: period) { target = $0 }
-
-            Section {
-                Button {
-                    let added = PeriodManager.addMissingDefaultFixedCosts(to: period, context: context)
-                    resultMessage = added == 0
-                        ? "All your default fixed costs are already in this period."
-                        : "Added \(added) fixed \(added == 1 ? "cost" : "costs") from your defaults."
+                NavigationLink {
+                    AssignCategoriesView()
                 } label: {
-                    Label("Add missing defaults", systemImage: "square.and.arrow.down")
+                    Label("Give fixed costs a category", systemImage: "tag")
                 }
-            } footer: {
-                Text("Adds default fixed costs that aren't in this period yet.")
             }
-        }
-        .alert("Fixed costs",
-               isPresented: Binding(get: { resultMessage != nil },
-                                    set: { if !$0 { resultMessage = nil } })) {
-            Button("OK", role: .cancel) { resultMessage = nil }
-        } message: {
-            Text(resultMessage ?? "")
         }
         .navigationTitle("Fixed costs")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $target) { target in
-            PeriodFixedCostEditView(period: period, target: target)
+            FixedCostEditView(period: period, target: target)
         }
     }
 }
@@ -285,7 +295,8 @@ struct IncomeEntryEditView: View {
     @State private var name: String
     @State private var amountText: String
     @State private var date: Date
-    @State private var fromNowOn = false
+    @State private var fromNowOn = true
+    @State private var confirmingDelete = false
 
     init(period: BudgetPeriod, target: IncomeEditTarget) {
         self.period = period
@@ -342,15 +353,34 @@ struct IncomeEntryEditView: View {
 
                 if entry != nil {
                     Section {
-                        Button("Delete from this period", role: .destructive) {
-                            if let entry {
-                                context.delete(entry)
-                                context.saveOrReport()
-                            }
-                            dismiss()
-                        }
+                        Button("Delete", role: .destructive) { confirmingDelete = true }
                     }
                 }
+            }
+            .confirmationDialog("Delete \(name)?", isPresented: $confirmingDelete, titleVisibility: .visible) {
+                if let source = linkedSource {
+                    Button("From now on", role: .destructive) {
+                        for later in laterPeriods {
+                            for copy in later.incomes ?? [] where copy.sourceKey == source.key {
+                                context.delete(copy)
+                            }
+                        }
+                        if let entry { context.delete(entry) }
+                        context.delete(source)
+                        context.saveOrReport()
+                        dismiss()
+                    }
+                }
+                Button(linkedSource == nil ? "Delete" : "Only this period", role: .destructive) {
+                    if let entry { context.delete(entry) }
+                    context.saveOrReport()
+                    dismiss()
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text(linkedSource == nil
+                     ? "It's removed from this period."
+                     : "From now on: it's removed from this and later periods, and new periods won't have it. Earlier periods keep it.")
             }
             .navigationTitle(isExtra ? "Extra income" : "Income")
             .navigationBarTitleDisplayMode(.inline)
@@ -410,58 +440,66 @@ struct IncomeEntryEditView: View {
     }
 }
 
-struct PeriodFixedCostEditView: View {
+/// The one screen to add or change a fixed cost (or savings): from Plan, the check-in, the
+/// fixed cost check, and Home. "From now on" changes it for good (with how often and when it's
+/// charged); "Only this period" changes just this period's amount.
+struct FixedCostEditView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
-    @Query private var templates: [FixedCostTemplate]
-    @Query(sort: \BudgetPeriod.startDate) private var periods: [BudgetPeriod]
+    @Query(sort: \FixedCostTemplate.sortOrder) private var templates: [FixedCostTemplate]
 
     let period: BudgetPeriod
     private let cost: PeriodFixedCost?
+    private let givenTemplate: FixedCostTemplate?
 
     @State private var name: String
     @State private var amountText: String
+    @State private var frequency: CostFrequency
+    @State private var mode: ChargeMode
+    @State private var anchorDate: Date
     @State private var isSavings: Bool
     @State private var category: BudgetCategory?
-    @State private var fromNowOn = false
+    @State private var fromNowOn: Bool
+    @State private var confirmingDelete = false
 
-    init(period: BudgetPeriod, target: FixedCostEditTarget) {
+    init(period: BudgetPeriod, target: FixedCostEditTarget, amount: Decimal? = nil) {
         self.period = period
+        var template: FixedCostTemplate?
         switch target {
         case .edit(let cost):
             self.cost = cost
-            _name = State(initialValue: cost.name)
-            _amountText = State(initialValue: cost.money.editableAmountOrEmpty)
-            _isSavings = State(initialValue: cost.isSavings)
-            _category = State(initialValue: cost.category)
+            template = nil
+        case .template(let item):
+            self.cost = nil
+            template = item
         case .add:
             self.cost = nil
-            _name = State(initialValue: "")
-            _amountText = State(initialValue: "")
-            _isSavings = State(initialValue: false)
-            _category = State(initialValue: nil)
+            template = nil
         }
+        self.givenTemplate = template
+        // Filled in below once the linked default is known (in onAppear); start with what we have.
+        _name = State(initialValue: template?.name ?? cost?.name ?? "")
+        let startAmount = amount ?? template?.money ?? cost?.money
+        _amountText = State(initialValue: startAmount?.editableAmountOrEmpty ?? "")
+        _frequency = State(initialValue: template?.frequency ?? .monthly)
+        _mode = State(initialValue: template?.mode ?? .whenDue)
+        _anchorDate = State(initialValue: template?.anchorDate ?? period.startDate)
+        _isSavings = State(initialValue: template?.isSavings ?? cost?.isSavings ?? false)
+        _category = State(initialValue: template?.category ?? cost?.category)
+        _fromNowOn = State(initialValue: true)
     }
 
-    /// The default this cost was copied from.
-    private var linkedTemplate: FixedCostTemplate? {
+    /// The default this cost belongs to.
+    private var template: FixedCostTemplate? {
+        if let givenTemplate { return givenTemplate }
         guard let key = cost?.templateKey, !key.isEmpty else { return nil }
         return templates.first { $0.key == key }
     }
 
-    /// New costs, and costs that come from a default, can apply to later periods.
-    private var canApplyLater: Bool {
-        cost == nil || linkedTemplate != nil
-    }
+    private var isNew: Bool { cost == nil && givenTemplate == nil }
 
-    /// Weekly, quarterly and yearly amounts are calculated per period, so only the name etc. carry on.
-    private var amountCarriesOn: Bool {
-        linkedTemplate.map { $0.frequency == .monthly } ?? true
-    }
-
-    private var laterPeriods: [BudgetPeriod] {
-        periods.filter { $0.startDate > period.startDate }
-    }
+    /// Only this period's copy can be changed on its own.
+    private var canChooseScope: Bool { cost != nil }
 
     private var amount: Decimal? { amountText.parsedAmount }
 
@@ -472,43 +510,40 @@ struct PeriodFixedCostEditView: View {
     var body: some View {
         NavigationStack {
             Form {
+                if canChooseScope {
+                    ChangeScopePicker(fromNowOn: $fromNowOn, isNew: false)
+                }
+
+                if fromNowOn || !canChooseScope {
+                    FixedCostFields(name: $name, amountText: $amountText, frequency: $frequency,
+                                    mode: $mode, anchorDate: $anchorDate, isSavings: $isSavings)
+                } else {
+                    Section {
+                        TextField("Name", text: $name)
+                        AmountField(placeholder: "0.00", text: $amountText)
+                        Toggle("This is savings", isOn: $isSavings)
+                    } footer: {
+                        Text("What's charged in " + AppFormat.periodTitle(start: period.startDate, lastDay: period.lastDay) + ".")
+                    }
+                }
+
                 Section {
-                    TextField("Name", text: $name)
-                    AmountField(placeholder: "0.00", text: $amountText)
-                    Toggle("This is savings", isOn: $isSavings)
                     CategoryPickerRow(selection: $category)
                 } footer: {
-                    if let detail = cost?.detail, !detail.isEmpty {
-                        Text(detail)
-                    }
+                    Text("The category counts for every period.")
                 }
 
-                if canApplyLater {
-                    ChangeScopePicker(fromNowOn: $fromNowOn, isNew: cost == nil)
-                    if fromNowOn && !amountCarriesOn {
-                        Text("The amount of a weekly, quarterly or yearly cost is worked out per period, so only the name, savings and category change in other periods.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-
-                if let template = linkedTemplate {
+                if let template {
                     FixedCostBankSection(template: template)
                 }
 
-                if cost != nil {
+                if !isNew {
                     Section {
-                        Button("Remove from this period", role: .destructive) {
-                            if let cost {
-                                context.delete(cost)
-                                context.saveOrReport()
-                            }
-                            dismiss()
-                        }
+                        Button("Delete", role: .destructive) { confirmingDelete = true }
                     }
                 }
             }
-            .navigationTitle(cost == nil ? "New fixed cost" : "Fixed cost")
+            .navigationTitle(isNew ? "New fixed cost" : "Fixed cost")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -520,61 +555,84 @@ struct PeriodFixedCostEditView: View {
                         .disabled(!canSave)
                 }
             }
+            .confirmationDialog("Delete \(name)?", isPresented: $confirmingDelete, titleVisibility: .visible) {
+                if let template {
+                    Button("From now on", role: .destructive) {
+                        PeriodManager.removeFromNowOn(template, startingAt: period, context: context)
+                        dismiss()
+                    }
+                }
+                if let cost {
+                    Button("Only this period", role: .destructive) {
+                        context.delete(cost)
+                        context.saveOrReport()
+                        dismiss()
+                    }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text(template == nil
+                     ? "It's removed from this period."
+                     : "From now on: it's removed from this and later periods, and new periods won't have it. Earlier periods keep it.")
+            }
+            .onAppear(perform: loadTemplate)
+            .onChange(of: fromNowOn) { _, forGood in
+                // From now on: the amount per week/quarter/year. Only this period: what's charged now.
+                guard let cost, let template, template.frequency != .monthly else { return }
+                amountText = (forGood ? template.money : cost.money).editableAmountOrEmpty
+            }
+        }
+    }
+
+    /// For a cost from a default: show the default's details (how often, per occurrence).
+    private func loadTemplate() {
+        guard cost != nil, let template else { return }
+        frequency = template.frequency
+        mode = template.mode
+        anchorDate = template.anchorDate
+        if frequency != .monthly {
+            amountText = template.money.editableAmountOrEmpty
         }
     }
 
     private func save() {
         guard let amount else { return }
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let cost {
+        let applyForGood = fromNowOn || !canChooseScope
+
+        if applyForGood {
+            let target: FixedCostTemplate
+            if let template {
+                target = template
+                target.rename(to: trimmed)
+            } else {
+                let order = (templates.map(\.sortOrder).max() ?? -1) + 1
+                target = FixedCostTemplate(name: trimmed, amount: amount, frequency: frequency, mode: mode,
+                                           anchorDate: anchorDate, isSavings: isSavings, sortOrder: order)
+                context.insert(target)
+                // A cost that was only in this period now belongs to the new default.
+                cost?.templateKey = target.key
+            }
+            target.money = amount
+            target.frequency = frequency
+            target.mode = mode
+            target.anchorDate = anchorDate
+            target.isSavings = isSavings
+            target.category = category
+            PeriodManager.applyFromNowOn(target, startingAt: period, context: context)
+        } else if let cost {
             cost.name = trimmed
             cost.money = amount
             cost.isSavings = isSavings
+            cost.detail = "Changed for this period"
             cost.category = category
-            if fromNowOn, let template = linkedTemplate {
-                template.rename(to: trimmed)
-                template.isSavings = isSavings
+            if let template {
                 template.category = category
-                if amountCarriesOn {
-                    template.money = amount
-                }
-                for later in laterPeriods {
-                    for copy in later.fixedCosts ?? [] where copy.templateKey == template.key {
-                        copy.name = trimmed
-                        copy.isSavings = isSavings
-                        copy.category = category
-                        if amountCarriesOn {
-                            copy.money = amount
-                        }
-                    }
-                }
-                FixedCostMatcher.requestLearning()
-            }
-        } else {
-            var templateKey = ""
-            if fromNowOn {
-                let order = (templates.map(\.sortOrder).max() ?? -1) + 1
-                let template = FixedCostTemplate(name: trimmed, amount: amount, frequency: .monthly, mode: .whenDue,
-                                                 anchorDate: period.startDate, isSavings: isSavings, sortOrder: order)
-                context.insert(template)
-                template.category = category
-                templateKey = template.key
-            }
-            let order = (period.fixedCosts ?? []).map(\.sortOrder).max() ?? 0
-            let newCost = PeriodFixedCost(name: trimmed, amount: amount, isSavings: isSavings,
-                                          sortOrder: order + 1, templateKey: templateKey,
-                                          detail: fromNowOn ? "Monthly" : "This period only")
-            context.insert(newCost)
-            newCost.period = period
-            newCost.category = category
-            if fromNowOn {
-                context.saveOrReport()
-                for later in laterPeriods {
-                    PeriodManager.addMissingDefaultFixedCosts(to: later, context: context)
-                }
+                PeriodManager.syncCategory(of: template, context: context)
             }
         }
         context.saveOrReport()
+        Notifications.rescheduleFixedCosts(context: context)
         dismiss()
     }
 }
@@ -663,7 +721,7 @@ struct CheckInView: View {
                 IncomeEntryEditView(period: period, target: target)
             }
             .sheet(item: $costTarget) { target in
-                PeriodFixedCostEditView(period: period, target: target)
+                FixedCostEditView(period: period, target: target)
             }
         }
     }

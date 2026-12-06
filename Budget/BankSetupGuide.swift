@@ -117,6 +117,10 @@ struct BankSetupGuideView: View {
                 navigationButtons
             }
             .navigationTitle("Connect your bank")
+            .onChange(of: BankConnectFlow.shared.continueCount) {
+                // "Continue" after connecting a bank: the guide is done.
+                dismiss()
+            }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

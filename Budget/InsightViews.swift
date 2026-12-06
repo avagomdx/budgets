@@ -129,6 +129,8 @@ struct FixedCostCheckView: View {
     @State private var isChecking = false
     @State private var hasChecked = false
     @State private var errorMessage: String?
+    @State private var updatedMessage: String?
+    @State private var editing: FixedCostTemplate?
 
     private var hasBank: Bool { connections.contains { $0.isValid } }
 
@@ -200,17 +202,23 @@ struct FixedCostCheckView: View {
 
             Section {
                 ForEach(sorted) { template in
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(template.name)
-                            Text("\(template.money.asCurrency) \(template.frequency.perLabel)")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                    Button {
+                        editing = template
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(template.name)
+                                Text("\(template.money.asCurrency) \(template.frequency.perLabel)")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Text(FixedCostMonitor.yearlyAmount(template).asCurrency)
+                                .monospacedDigit()
                         }
-                        Spacer()
-                        Text(FixedCostMonitor.yearlyAmount(template).asCurrency)
-                            .monospacedDigit()
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
                 }
             } header: {
                 Text("Per year")
@@ -219,6 +227,16 @@ struct FixedCostCheckView: View {
             }
         }
         .navigationTitle("Fixed costs check")
+        .alert("Updated", isPresented: Binding(get: { updatedMessage != nil }, set: { if !$0 { updatedMessage = nil } })) {
+            Button("OK", role: .cancel) { updatedMessage = nil }
+        } message: {
+            Text(updatedMessage ?? "")
+        }
+        .sheet(item: $editing) { template in
+            if let period = periods.last(where: { $0.isCurrent }) ?? periods.last {
+                FixedCostEditView(period: period, target: .template(template))
+            }
+        }
         .navigationBarTitleDisplayMode(.inline)
     }
 
@@ -238,15 +256,15 @@ struct FixedCostCheckView: View {
         }
     }
 
+    /// Same as changing the amount "from now on" in the fixed cost screen.
     private func update(_ change: FixedCostChange) {
         change.template.money = change.newAmount
-        if let current = periods.last(where: { $0.isCurrent }), change.template.frequency == .monthly {
-            for cost in current.fixedCosts ?? [] where cost.templateKey == change.template.key {
-                cost.money = change.newAmount
-            }
+        if let current = periods.last(where: { $0.isCurrent }) ?? periods.last {
+            PeriodManager.applyFromNowOn(change.template, startingAt: current, context: context)
         }
         context.saveOrReport()
         changes.removeAll { $0.id == change.id }
+        updatedMessage = "\(change.template.name) is now \(change.newAmount.asCurrency), from this period on."
     }
 
     private func add(_ suggestion: RecurringSuggestion) {
@@ -262,102 +280,5 @@ struct FixedCostCheckView: View {
             PeriodManager.addMissingDefaultFixedCosts(to: current, context: context)
         }
         newPayments.removeAll { $0.id == suggestion.id }
-    }
-}
-
-// MARK: - Bank balance check
-
-struct BalanceView: View {
-    @Environment(\.modelContext) private var context
-    @Query(sort: \BankConnection.createdAt) private var connections: [BankConnection]
-    @Query(sort: \BudgetPeriod.startDate) private var periods: [BudgetPeriod]
-    @Query private var expenses: [Expense]
-
-    private struct AccountBalance: Identifiable {
-        let id: String
-        let name: String
-        let amount: Decimal?
-        let currency: String
-    }
-
-    @State private var balances: [AccountBalance] = []
-    @State private var isLoading = false
-    @State private var errorMessage: String?
-
-    var body: some View {
-        let total = balances.compactMap(\.amount).reduce(0, +)
-        let current = periods.last { $0.isCurrent }
-        let left = current.map { PeriodManager.leftToSpend(in: $0, expenses: expenses) }
-
-        List {
-            Section {
-                if isLoading {
-                    HStack {
-                        ProgressView()
-                        Text("Loading balances…").foregroundStyle(.secondary)
-                    }
-                }
-                if let errorMessage {
-                    Text(errorMessage).foregroundStyle(.red)
-                }
-                ForEach(balances) { balance in
-                    HStack {
-                        Text(balance.name)
-                        Spacer()
-                        Text(balance.amount.map { $0.asCurrency } ?? "Not available")
-                            .monospacedDigit()
-                            .foregroundStyle(balance.amount == nil ? Color.secondary : Color.primary)
-                    }
-                }
-                if balances.count > 1 {
-                    AmountRow(title: "Total", amount: total)
-                        .fontWeight(.semibold)
-                }
-            } header: {
-                Text("At your bank")
-            }
-
-            if let left, !balances.isEmpty {
-                Section {
-                    AmountRow(title: "Left to spend in Budget", amount: left)
-                    AmountRow(title: "Bank balance minus left to spend", amount: total - left)
-                } footer: {
-                    Text("The difference is roughly what's reserved for fixed costs that haven't been charged yet, your savings, and money you didn't put in Budget. If it's much lower than you expect, an expense may be missing.")
-                }
-            }
-        }
-        .navigationTitle("Balance check")
-        .navigationBarTitleDisplayMode(.inline)
-        .refreshable {
-            await load()
-        }
-        .task {
-            await load()
-        }
-    }
-
-    private func load() async {
-        isLoading = true
-        errorMessage = nil
-        defer { isLoading = false }
-        do {
-            let client = try EnableBankingClient.fromSettings()
-            var result: [AccountBalance] = []
-            for connection in connections where connection.isValid {
-                for account in connection.accounts ?? [] where account.isEnabled {
-                    let money = try? await client.balance(accountUID: account.uid)
-                    result.append(AccountBalance(id: account.uid,
-                                                 name: "\(connection.bankName) · \(account.displayName)",
-                                                 amount: money?.amount,
-                                                 currency: money?.currency ?? account.currency))
-                }
-            }
-            balances = result
-            if result.isEmpty {
-                errorMessage = BankError.noConnections.localizedDescription
-            }
-        } catch {
-            errorMessage = error.localizedDescription
-        }
     }
 }

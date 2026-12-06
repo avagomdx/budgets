@@ -12,6 +12,22 @@ struct CategoryDetailView: View {
     @Query private var rules: [CategoryRule]
     @State private var history = SpendingHistory.shared
     @State private var editing: Expense?
+    @State private var editor: Editor?
+    @State private var deleting: Expense?
+    @State private var editingCost: PeriodFixedCost?
+
+    /// The category editor, opened at the top or at the budget.
+    private enum Editor: Identifiable {
+        case category, budget
+        case suggestion(Decimal)
+        var id: String {
+            switch self {
+            case .category: return "category"
+            case .budget: return "budget"
+            case .suggestion(let amount): return "suggestion-\(amount)"
+            }
+        }
+    }
 
     var body: some View {
         let id = category.persistentModelID
@@ -44,25 +60,23 @@ struct CategoryDetailView: View {
                             .monospacedDigit()
                     }
                 }
-                BudgetBar(spent: spent, budget: budget, color: category.color)
+
+                budgetCard(spent: spent, budget: budget, suggestion: suggestion)
             } header: {
                 Text(AppFormat.periodTitle(start: period.startDate, lastDay: period.lastDay))
             }
-
-            CategoryBudgetSection(category: category, period: period, suggestion: suggestion)
-                .id("\(period.persistentModelID.hashValue)-\(category.persistentModelID.hashValue)")
 
             if toCheck > 0 {
                 Section {
                     NavigationLink {
                         CheckPaymentsView(category: category)
                     } label: {
-                        Label(toCheck == 1 ? "1 payment to check" : "\(toCheck) payments to check",
-                              systemImage: "checklist")
+                        Label(toCheck == 1 ? "1 uncertain payment" : "\(toCheck) uncertain payments",
+                              systemImage: "questionmark.circle")
                             .foregroundStyle(.orange)
                     }
                 } footer: {
-                    Text("Payments from your bank's history that might be \(category.name). They count once you check them.")
+                    Text("Counted once you settle them.")
                 }
             }
 
@@ -72,7 +86,13 @@ struct CategoryDetailView: View {
             if !fixedItems.isEmpty {
                 Section {
                     ForEach(fixedItems) { cost in
-                        AmountRow(title: cost.name, subtitle: cost.detail, amount: cost.money)
+                        Button {
+                            editingCost = cost
+                        } label: {
+                            AmountRow(title: cost.name, subtitle: cost.detail, amount: cost.money)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
                     }
                 } header: {
                     Text("Fixed costs")
@@ -95,18 +115,86 @@ struct CategoryDetailView: View {
                     .buttonStyle(.plain)
                 }
                 .onDelete { offsets in
-                    for index in offsets {
-                        context.delete(items[index])
-                    }
+                    deleting = offsets.first.map { items[$0] }
                 }
             } header: {
-                Text("Your expenses")
+                Text("Payments")
             }
         }
         .navigationTitle(category.name)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button("Edit") { editor = .category }
+            }
+        }
+        .deletePaymentDialog($deleting)
+        .sheet(item: $editingCost) { cost in
+            FixedCostEditView(period: period, target: .edit(cost))
+        }
+        .sheet(item: $editor) { mode in
+            switch mode {
+            case .category:
+                CategoryEditSheet(category: category, period: period, allowsDelete: false)
+            case .budget:
+                CategoryEditSheet(category: category, period: period, focusBudget: true, allowsDelete: false)
+            case .suggestion(let amount):
+                CategoryEditSheet(category: category, period: period, focusBudget: true, budget: amount,
+                                  allowsDelete: false)
+            }
+        }
         .sheet(item: $editing) { expense in
             ExpenseFormView(expense: expense)
+        }
+    }
+
+    /// Spent against the budget, with a pencil on the budget, and the suggestion if it differs.
+    @ViewBuilder
+    private func budgetCard(spent: Decimal, budget: Decimal, suggestion: SpendingAnalysis.Suggestion?) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if budget > 0 {
+                ProgressView(value: min(max(spent, 0), budget).double, total: budget.double)
+                    .tint(spent > budget ? .red : category.color)
+            }
+            HStack {
+                if budget > 0 {
+                    Text(spent > budget ? "\((spent - budget).asCurrency) over" : "\((budget - spent).asCurrency) left")
+                        .foregroundStyle(spent > budget ? Color.red : Color.secondary)
+                }
+                Spacer()
+                Button {
+                    editor = .budget
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(budget > 0 ? "of \(budget.asCurrency)" : "Set a budget")
+                        Image(systemName: "pencil")
+                    }
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(budget > 0 ? "Budget \(budget.asCurrency), change" : "Set a budget")
+            }
+            .font(.caption)
+            .monospacedDigit()
+
+            if let suggestion, suggestion.amount != budget {
+                HStack {
+                    Label("Suggested: \(suggestion.amount.asCurrency)", systemImage: "wand.and.stars")
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Use") {
+                        editor = .suggestion(suggestion.amount)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
+                .font(.caption)
+                .padding(.top, 4)
+            } else if suggestion == nil {
+                Label("A suggested budget appears after two full periods of payments.", systemImage: "wand.and.stars")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.top, 4)
+            }
         }
     }
 }

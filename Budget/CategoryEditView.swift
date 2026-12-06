@@ -2,31 +2,81 @@ import SwiftUI
 import SwiftData
 import UIKit
 
-/// Create or edit a category (name, budget, color, icon).
+/// The one screen to create or change a category: name, icon, color and budget. Opened the same
+/// way everywhere (Home, Plan, Settings, and "New category…" in category menus), as a sheet.
 struct CategoryEditView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
     @Query(sort: \BudgetCategory.sortOrder) private var categories: [BudgetCategory]
+    @Query(sort: \BudgetPeriod.startDate) private var periods: [BudgetPeriod]
+    @Query private var expenses: [Expense]
 
     private let category: BudgetCategory?
+    /// The period whose budget is shown; nil = the current period.
+    private let period: BudgetPeriod?
+    private let onSave: ((BudgetCategory) -> Void)?
 
     @State private var name: String
     @State private var icon: String
     @State private var colorName: String
+    @State private var budgetText: String?
+    @State private var alsoLater = true
+    /// Picked by you: then typing a name no longer changes the icon.
+    @State private var iconChosen: Bool
+    @FocusState private var budgetFocused: Bool
+    @State private var confirmingDelete = false
+    private let focusBudget: Bool
+    private let allowsDelete: Bool
 
-    init(category: BudgetCategory?) {
+    /// Filled into the budget field instead of the current budget (e.g. a suggestion).
+    private let startBudget: Decimal?
+
+    init(category: BudgetCategory?, period: BudgetPeriod? = nil, name: String = "", focusBudget: Bool = false,
+         budget: Decimal? = nil, allowsDelete: Bool = true, onSave: ((BudgetCategory) -> Void)? = nil) {
+        self.startBudget = budget
+        self.allowsDelete = allowsDelete
         self.category = category
-        _name = State(initialValue: category?.name ?? "")
-        _icon = State(initialValue: category?.icon ?? "tag")
-        _colorName = State(initialValue: category?.colorName ?? "blue")
+        self.period = period
+        self.onSave = onSave
+        self.focusBudget = focusBudget
+        _name = State(initialValue: category?.name ?? name)
+        _icon = State(initialValue: category?.icon ?? CategoryFactory.icon(for: name))
+        _colorName = State(initialValue: category?.colorName ?? "")
+        _iconChosen = State(initialValue: category != nil)
     }
 
     private var trimmedName: String {
         name.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    private var targetPeriod: BudgetPeriod? {
+        period ?? periods.last(where: \.isCurrent) ?? periods.last
+    }
+
+    private var laterPeriods: [BudgetPeriod] {
+        guard let targetPeriod else { return [] }
+        return periods.filter { $0.startDate > targetPeriod.startDate }
+    }
+
+    private var currentBudget: Decimal {
+        guard let category, let targetPeriod else { return 0 }
+        return targetPeriod.budget(for: category)
+    }
+
+    private var budgetValue: Decimal? {
+        let text = (budgetText ?? "").trimmingCharacters(in: .whitespaces)
+        return text.isEmpty ? 0 : text.amountValue
+    }
+
+    private var nameTaken: Bool {
+        categories.contains {
+            $0.persistentModelID != category?.persistentModelID
+                && $0.name.localizedCaseInsensitiveCompare(trimmedName) == .orderedSame
+        }
+    }
+
     private var canSave: Bool {
-        !trimmedName.isEmpty
+        !trimmedName.isEmpty && !nameTaken && budgetValue != nil
     }
 
     var body: some View {
@@ -36,42 +86,153 @@ struct CategoryEditView: View {
                     CategoryIcon(icon: icon, color: CategoryPalette.color(named: colorName), size: 44)
                     TextField("Name", text: $name)
                         .font(.title3)
+                        .onChange(of: name) { _, newValue in
+                            if !iconChosen { icon = CategoryFactory.icon(for: newValue) }
+                        }
+                }
+            } footer: {
+                if nameTaken {
+                    Text("You already have a category with this name.")
+                        .foregroundStyle(.red)
                 }
             }
 
-            Section {
-                Text("Budgets are set per period: Home → Change budgets for this period, or Plan → Budgets this period.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
+            budgetSection
 
-            CategoryStylePicker(icon: $icon, colorName: $colorName)
+            ChangeScopePicker(fromNowOn: $alsoLater, isNew: category == nil)
+
+            CategoryStylePicker(icon: Binding(get: { icon }, set: { icon = $0; iconChosen = true }),
+                                colorName: $colorName)
+
+            if category != nil && allowsDelete {
+                Section {
+                    Button("Delete category", role: .destructive) { confirmingDelete = true }
+                }
+            }
+        }
+        .confirmationDialog("Delete \(category?.name ?? "")?", isPresented: $confirmingDelete, titleVisibility: .visible) {
+            Button("Delete category", role: .destructive) {
+                if let category {
+                    dismiss()
+                    CategoryFactory.delete(category, context: context)
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Its payments and fixed costs stay, without a category.")
         }
         .navigationTitle(category == nil ? "New category" : "Edit category")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Cancel") { dismiss() }
+            }
             ToolbarItem(placement: .confirmationAction) {
                 Button("Save") { save() }
                     .fontWeight(.semibold)
                     .disabled(!canSave)
             }
         }
+        .onAppear {
+            if colorName.isEmpty {
+                let used = Set(categories.map(\.colorName))
+                colorName = CategoryPalette.colors.first { !used.contains($0.name) }?.name ?? "teal"
+            }
+            if budgetText == nil {
+                let start = startBudget ?? currentBudget
+                budgetText = start > 0 ? start.editableAmount : ""
+            }
+            if focusBudget {
+                budgetFocused = true
+            }
+        }
+    }
+
+    private var budgetSection: some View {
+        let suggestion = category.flatMap { category -> SpendingAnalysis.Suggestion? in
+            let data = SpendingAnalysis.Inputs(context: context, expenses: expenses, categories: categories, periods: periods)
+            return SpendingAnalysis.suggestion(for: category, data: data, ranges: SpendingAnalysis.ranges(periods: periods))
+        }
+        return Section {
+            HStack {
+                Text("Budget")
+                Spacer()
+                AmountField(placeholder: "None", text: Binding(get: { budgetText ?? "" }, set: { budgetText = $0 }))
+                    .focused($budgetFocused)
+                    .frame(maxWidth: 150)
+            }
+            if let suggestion, suggestion.amount != budgetValue {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Label("Suggested: \(suggestion.amount.asCurrency)", systemImage: "wand.and.stars")
+                        Text("You spent \(suggestion.low.asCurrency) – \(suggestion.high.asCurrency) in your last \(suggestion.periodCount) periods.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("Use") {
+                        budgetText = suggestion.amount > 0 ? suggestion.amount.editableAmount : ""
+                    }
+                    .buttonStyle(.bordered)
+                }
+            }
+        } header: {
+            if let targetPeriod {
+                Text("Budget · " + AppFormat.periodTitle(start: targetPeriod.startDate, lastDay: targetPeriod.lastDay))
+            } else {
+                Text("Budget")
+            }
+        } footer: {
+            Text("Leave it empty for no budget.")
+        }
     }
 
     private func save() {
-        guard !trimmedName.isEmpty else { return }
+        guard canSave, let budget = budgetValue else { return }
+        let target: BudgetCategory
         if let category {
             MerchantCodes.renameCategory(from: category.name, to: trimmedName)
             category.name = trimmedName
             category.icon = icon
             category.colorName = colorName
+            target = category
         } else {
             let nextOrder = (categories.map(\.sortOrder).max() ?? -1) + 1
-            context.insert(BudgetCategory(name: trimmedName, icon: icon, colorName: colorName,
-                                          budget: 0, sortOrder: nextOrder))
+            target = BudgetCategory(name: trimmedName, icon: icon, colorName: colorName,
+                                    budget: budget, sortOrder: nextOrder)
+            context.insert(target)
+        }
+        if let targetPeriod, category == nil ? budget > 0 : budget != currentBudget {
+            PeriodManager.setBudget(budget, for: target, in: targetPeriod, context: context)
+            if alsoLater {
+                for later in laterPeriods {
+                    PeriodManager.setBudget(budget, for: target, in: later, context: context)
+                }
+            }
         }
         context.saveOrReport()
+        SpendingHistory.shared.touch()
+        onSave?(target)
         dismiss()
+    }
+}
+
+/// The category editor in its own navigation bar, for showing as a sheet.
+struct CategoryEditSheet: View {
+    let category: BudgetCategory?
+    var period: BudgetPeriod? = nil
+    var name: String = ""
+    var focusBudget = false
+    var budget: Decimal? = nil
+    /// Off where the screen behind it shows this category (it would be gone).
+    var allowsDelete = true
+    var onSave: ((BudgetCategory) -> Void)? = nil
+
+    var body: some View {
+        NavigationStack {
+            CategoryEditView(category: category, period: period, name: name, focusBudget: focusBudget,
+                             budget: budget, allowsDelete: allowsDelete, onSave: onSave)
+        }
     }
 }
 
@@ -108,26 +269,30 @@ struct CategoryStylePicker: View {
             Text("Color")
         }
 
-        Section {
-            LazyVGrid(columns: gridColumns, spacing: 10) {
-                ForEach(CategoryPalette.icons, id: \.self) { symbol in
-                    let isSelected = symbol == icon
-                    Button {
-                        icon = symbol
-                    } label: {
-                        Image(systemName: symbol)
-                            .font(.title3)
-                            .frame(width: 42, height: 42)
-                            .foregroundStyle(isSelected ? Color.white : Color.primary)
-                            .background(isSelected ? CategoryPalette.color(named: colorName) : Color(uiColor: .secondarySystemFill),
-                                        in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        ForEach(CategoryPalette.iconGroups, id: \.name) { group in
+            Section {
+                LazyVGrid(columns: gridColumns, spacing: 10) {
+                    // Only symbols this iOS version has (a few are newer than iOS 17).
+                    ForEach(group.icons.filter { UIImage(systemName: $0) != nil }, id: \.self) { symbol in
+                        let isSelected = symbol == icon
+                        Button {
+                            icon = symbol
+                        } label: {
+                            Image(systemName: symbol)
+                                .font(.title3)
+                                .frame(width: 42, height: 42)
+                                .foregroundStyle(isSelected ? Color.white : Color.primary)
+                                .background(isSelected ? CategoryPalette.color(named: colorName) : Color(uiColor: .secondarySystemFill),
+                                            in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(symbol)
                     }
-                    .buttonStyle(.plain)
                 }
+                .padding(.vertical, 4)
+            } header: {
+                Text(group.name == CategoryPalette.iconGroups.first?.name ? "Icon · " + group.name : group.name)
             }
-            .padding(.vertical, 4)
-        } header: {
-            Text("Icon")
         }
     }
 }

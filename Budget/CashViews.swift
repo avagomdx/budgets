@@ -114,33 +114,42 @@ struct CashWalletView: View {
 
     /// Read so the screen updates when the count changes.
     @AppStorage("cashOnHandUpdated") private var countedAtValue: Double = 0
-    @State private var countText = ""
+    @State private var counting = false
     @State private var addingWithdrawal = false
+    @State private var editingExpense: Expense?
+    @State private var deletingExpense: Expense?
+    @State private var deletingWithdrawal: CashWithdrawal?
+
+    private enum Source {
+        case expense(Expense)
+        case withdrawal(CashWithdrawal)
+    }
 
     private struct Movement: Identifiable {
         let id: String
         let title: String
         let date: Date
         let amount: Decimal
+        let source: Source
     }
 
     private var movements: [Movement] {
         let spent = CashWallet.cashExpensesSinceCount(expenses).map { expense in
             Movement(id: "e-\(expense.persistentModelID.hashValue)",
-                     title: expense.note.isEmpty ? (expense.category?.name ?? "Cash expense") : expense.note,
-                     date: expense.date, amount: -expense.money)
+                     title: expense.note.isEmpty ? (expense.category?.name ?? "Cash payment") : expense.note,
+                     date: expense.date, amount: -expense.money, source: .expense(expense))
         }
         let added = CashWallet.withdrawalsSinceCount(withdrawals).map { withdrawal in
             Movement(id: "w-\(withdrawal.persistentModelID.hashValue)",
-                     title: "Cash withdrawal",
-                     date: withdrawal.date, amount: withdrawal.money)
+                     title: withdrawal.externalID.isEmpty ? "Cash added" : "ATM withdrawal",
+                     date: withdrawal.date, amount: withdrawal.money, source: .withdrawal(withdrawal))
         }
         return (spent + added).sorted { $0.date > $1.date }
     }
 
     private var countedText: String {
         guard let countedAt = CashWallet.countedAt else {
-            return "You haven't counted your cash yet."
+            return "Not counted yet"
         }
         return "Counted " + CashWallet.counted.asCurrency + " on "
             + countedAt.formatted(.dateTime.day().month(.abbreviated).hour().minute())
@@ -148,11 +157,12 @@ struct CashWalletView: View {
 
     var body: some View {
         let balance = CashWallet.balance(expenses: expenses, withdrawals: withdrawals)
+        let items = movements
 
         List {
             Section {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Cash you have")
+                    Text("In your wallet")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                     Text(balance.asCurrency)
@@ -165,50 +175,52 @@ struct CashWalletView: View {
                 }
                 .padding(.vertical, 4)
                 .id(countedAtValue)
+                Button {
+                    counting = true
+                } label: {
+                    Label("Count your cash", systemImage: "banknote")
+                }
             } footer: {
-                Text("Your cash carries on from period to period. Expenses you add with \"Cash\" come off it, and ATM withdrawals from your bank are added to it (they're not counted as spending).")
+                Text("Cash payments come off it; ATM withdrawals are added (they're not spending).")
             }
 
             Section {
-                HStack {
-                    Text("Counted now")
-                    Spacer()
-                    AmountField(placeholder: "0.00", text: $countText)
-                }
-                Button("Save count") {
-                    saveCount()
-                }
-                .disabled(countText.amountValue == nil)
-            } header: {
-                Text("Count your cash")
-            } footer: {
-                Text("Count what's in your wallet now. Everything before this moment is then settled.")
-            }
-
-            Section {
-                if movements.isEmpty {
+                if items.isEmpty {
                     Text("Nothing since your last count.")
                         .foregroundStyle(.secondary)
                 }
-                ForEach(movements) { movement in
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(movement.title)
-                                .lineLimit(1)
-                            Text(movement.date.dayTitle)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                ForEach(items) { movement in
+                    Button {
+                        if case .expense(let expense) = movement.source { editingExpense = expense }
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(movement.title)
+                                    .lineLimit(1)
+                                Text(movement.date.dayTitle)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Text((movement.amount >= 0 ? "+ " : "− ") + abs(movement.amount).asCurrency)
+                                .monospacedDigit()
+                                .foregroundStyle(movement.amount >= 0 ? Color.green : Color.primary)
                         }
-                        Spacer()
-                        Text((movement.amount >= 0 ? "+ " : "− ") + abs(movement.amount).asCurrency)
-                            .monospacedDigit()
-                            .foregroundStyle(movement.amount >= 0 ? Color.green : Color.primary)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                .onDelete { offsets in
+                    guard let index = offsets.first else { return }
+                    switch items[index].source {
+                    case .expense(let expense): deletingExpense = expense
+                    case .withdrawal(let withdrawal): deletingWithdrawal = withdrawal
                     }
                 }
                 Button {
                     addingWithdrawal = true
                 } label: {
-                    Label("Add cash by hand", systemImage: "plus")
+                    Label("Add cash", systemImage: "plus")
                 }
             } header: {
                 Text("Since your last count")
@@ -219,13 +231,32 @@ struct CashWalletView: View {
         .sheet(isPresented: $addingWithdrawal) {
             AddWithdrawalView()
         }
-    }
-
-    private func saveCount() {
-        guard let value = countText.amountValue else { return }
-        CashWallet.setCounted(value)
-        countText = ""
-        Keyboard.dismiss()
+        .sheet(isPresented: $counting) {
+            AmountSheet(title: "Count your cash",
+                        message: "What's in your wallet now. Everything before this moment is then settled.",
+                        initial: CashWallet.countedAt == nil ? nil : balance) { value in
+                CashWallet.setCounted(value)
+            }
+        }
+        .sheet(item: $editingExpense) { expense in
+            ExpenseFormView(expense: expense)
+        }
+        .deletePaymentDialog($deletingExpense)
+        .confirmationDialog("Delete this cash?",
+                            isPresented: Binding(get: { deletingWithdrawal != nil }, set: { if !$0 { deletingWithdrawal = nil } }),
+                            titleVisibility: .visible, presenting: deletingWithdrawal) { withdrawal in
+            Button("Delete", role: .destructive) {
+                deletingWithdrawal = nil
+                if !withdrawal.externalID.isEmpty {
+                    BankSync.dismiss(externalID: withdrawal.externalID)
+                }
+                context.delete(withdrawal)
+                context.saveOrReport()
+            }
+            Button("Cancel", role: .cancel) { deletingWithdrawal = nil }
+        } message: { withdrawal in
+            Text(withdrawal.money.asCurrency + " comes off your cash.")
+        }
     }
 }
 

@@ -12,6 +12,7 @@ struct PlannedPaymentsView: View {
     @Query(sort: \PlannedPayment.date) private var payments: [PlannedPayment]
     @State private var editing: PlannedPayment?
     @State private var adding = false
+    @State private var deleting: PlannedPayment?
 
     private var inPeriod: [PlannedPayment] {
         payments.filter { period.contains($0.date) }
@@ -33,12 +34,6 @@ struct PlannedPaymentsView: View {
     var body: some View {
         List {
             Section {
-                Text("Payments you know are coming, like paying off your credit card or paying someone back. They're deducted from what you have left in the period they fall in. When the payment shows up at your bank, it's marked as paid and not counted again as an expense.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
-
-            Section {
                 if inPeriod.isEmpty {
                     Text("Nothing planned in this period.")
                         .foregroundStyle(.secondary)
@@ -47,7 +42,12 @@ struct PlannedPaymentsView: View {
                     row(payment)
                 }
                 .onDelete { offsets in
-                    delete(offsets.map { inPeriod[$0] })
+                    deleting = offsets.first.map { inPeriod[$0] }
+                }
+                Button {
+                    adding = true
+                } label: {
+                    Label("Add planned payment", systemImage: "plus")
                 }
                 if !inPeriod.isEmpty {
                     AmountRow(title: "Total", amount: inPeriod.reduce(Decimal(0)) { $0 + $1.money })
@@ -55,6 +55,8 @@ struct PlannedPaymentsView: View {
                 }
             } header: {
                 Text(periodTitle)
+            } footer: {
+                Text("A payment you know is coming, like paying off a credit card. It's taken off what you have left; when your bank shows it, it's marked as paid.")
             }
 
             if !later.isEmpty {
@@ -63,7 +65,7 @@ struct PlannedPaymentsView: View {
                         row(payment)
                     }
                     .onDelete { offsets in
-                        delete(offsets.map { later[$0] })
+                        deleting = offsets.first.map { later[$0] }
                     }
                 } header: {
                     Text("Later")
@@ -74,14 +76,14 @@ struct PlannedPaymentsView: View {
         }
         .navigationTitle("Planned payments")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button {
-                    adding = true
-                } label: {
-                    Label("Add", systemImage: "plus")
-                }
+        .confirmationDialog("Delete \(deleting?.name ?? "")?",
+                            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                            titleVisibility: .visible, presenting: deleting) { payment in
+            Button("Delete", role: .destructive) {
+                deleting = nil
+                delete([payment])
             }
+            Button("Cancel", role: .cancel) { deleting = nil }
         }
         .sheet(isPresented: $adding) {
             PlannedPaymentEditView(payment: nil, defaultDate: defaultDate)
@@ -359,368 +361,5 @@ struct LinkPlannedPaymentView: View {
                 }
             }
         }
-    }
-}
-
-// MARK: - Checking your money
-
-/// Compares the money you actually have with what Budget expects,
-/// and can book the difference so "left to spend" matches reality again.
-struct CashCheckView: View {
-    let period: BudgetPeriod
-
-    @Environment(\.modelContext) private var context
-    @Query private var expenses: [Expense]
-    @Query(sort: \PlannedPayment.date) private var plannedPayments: [PlannedPayment]
-    @Query private var templates: [FixedCostTemplate]
-    @Query(sort: \BankConnection.createdAt) private var connections: [BankConnection]
-
-    @Query private var withdrawals: [CashWithdrawal]
-
-    @State private var date: Date = .now
-    @State private var bankText = ""
-    @State private var cashText = ""
-    @State private var didLoadCash = false
-    /// The remembered cash as filled in on opening; not a change by you.
-    @State private var loadedCashText = ""
-    @State private var paidFixed: Set<PersistentIdentifier> = []
-    @State private var isLoadingBank = false
-    @State private var bankError: String?
-    @State private var confirmBooking = false
-    @State private var bookedMessage: String?
-
-    private var dateRange: ClosedRange<Date> {
-        let last = min(Date.now, period.lastDay)
-        return period.startDate...max(period.startDate, last)
-    }
-
-    private var endOfCheckDay: Date {
-        Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: date)) ?? date
-    }
-
-    private var dayText: String {
-        Calendar.current.isDateInToday(date) ? "today" : date.formatted(.dateTime.day().month(.abbreviated))
-    }
-
-    private var fixedCosts: [PeriodFixedCost] {
-        (period.fixedCosts ?? []).sorted { $0.sortOrder < $1.sortOrder }
-    }
-
-    /// Planned payments in this period that still have to go out after the check date.
-    private var plannedStillToPay: [PlannedPayment] {
-        plannedPayments.filter { payment in
-            guard period.contains(payment.date) else { return false }
-            if payment.isPaid, let paid = payment.paidDate, paid < endOfCheckDay { return false }
-            return payment.date >= endOfCheckDay || !payment.isPaid
-        }
-    }
-
-    private var unpaidFixedTotal: Decimal {
-        fixedCosts.filter { !paidFixed.contains($0.persistentModelID) }.reduce(0) { $0 + $1.money }
-    }
-
-    private var stillToPay: Decimal {
-        unpaidFixedTotal + plannedStillToPay.reduce(0) { $0 + $1.money }
-    }
-
-    /// What Budget says you can still spend on the check date.
-    private var budgetLeft: Decimal {
-        let spentSoFar = expenses
-            .filter { period.contains($0.date) && $0.date < endOfCheckDay }
-            .reduce(Decimal(0)) { $0 + $1.money }
-        let incomeLater = (period.incomes ?? [])
-            .filter { $0.date >= endOfCheckDay }
-            .reduce(Decimal(0)) { $0 + $1.money }
-        let carried = PeriodManager.carriedOver(into: period, expenses: expenses)
-        return carried + period.availableToSpend - incomeLater - spentSoFar
-    }
-
-    private var bankAmount: Decimal? { bankText.amountValue }
-    private var cashAmount: Decimal? { cashText.amountValue }
-
-    /// Bank accounts plus cash. Nil until at least one of them is filled in.
-    private var cash: Decimal? {
-        if bankAmount == nil && cashAmount == nil { return nil }
-        return (bankAmount ?? 0) + (cashAmount ?? 0)
-    }
-
-    private var cashFooter: String {
-        guard Calendar.current.isDateInToday(date) else {
-            return "For a check on an earlier day, enter the cash you had then. It isn't saved as your cash count."
-        }
-        guard CashWallet.countedAt != nil else {
-            return "Saved as your cash count, so Budget can keep track of it from now on."
-        }
-        return "Filled in from your last count, minus cash expenses and plus ATM withdrawals since. Change it if it's different; it's saved as your new count."
-    }
-
-    private var difference: Decimal? {
-        cash.map { $0 - stillToPay - budgetLeft }
-    }
-
-    private func differenceText(_ value: Decimal) -> String {
-        if value == 0 {
-            return "Budget matches your money."
-        }
-        return value > 0
-            ? "You have \(value.asCurrency) more than Budget expects, for example income you didn't enter."
-            : "You have \((-value).asCurrency) less than Budget expects, for example payments that aren't in Budget yet."
-    }
-
-    private func differenceColor(_ value: Decimal) -> Color {
-        if value == 0 { return Color.primary }
-        return value > 0 ? Color.green : Color.red
-    }
-
-    private func bookingTitle(_ value: Decimal) -> String {
-        value > 0
-            ? "Add \(value.asCurrency) as extra income"
-            : "Add \((-value).asCurrency) as an expense"
-    }
-
-    var body: some View {
-        List {
-            Section {
-                Text("Enter how much money you have in your bank accounts (without savings accounts) and in cash. Budget compares it with what it expects you to have.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
-
-            Section {
-                DatePicker("On", selection: $date, in: dateRange, displayedComponents: .date)
-            }
-
-            Section {
-                HStack {
-                    Text("Bank accounts")
-                    Spacer()
-                    AmountField(placeholder: "0.00", text: $bankText)
-                }
-                if hasBank && Calendar.current.isDateInToday(date) {
-                    Button {
-                        Task { await fillFromBank() }
-                    } label: {
-                        if isLoadingBank {
-                            ProgressView()
-                        } else {
-                            Label("Fill in from bank balance", systemImage: "building.columns")
-                        }
-                    }
-                    .disabled(isLoadingBank)
-                }
-                if let bankError {
-                    Text(bankError)
-                        .font(.caption)
-                        .foregroundStyle(.red)
-                }
-            } header: {
-                Text("Bank")
-            }
-
-            Section {
-                HStack {
-                    Text("Cash")
-                    Spacer()
-                    AmountField(placeholder: "0.00", text: $cashText)
-                }
-            } header: {
-                Text("Cash")
-            } footer: {
-                Text(cashFooter)
-            }
-
-            if !fixedCosts.isEmpty {
-                Section {
-                    ForEach(fixedCosts) { cost in
-                        Toggle(isOn: paidBinding(for: cost)) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(cost.name)
-                                Text(cost.money.asCurrency)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                } header: {
-                    Text("Fixed costs already paid by \(dayText)?")
-                } footer: {
-                    Text("Guessed from their usual dates; adjust if needed. Costs that aren't paid yet must still come out of your money.")
-                }
-            }
-
-            if !plannedStillToPay.isEmpty {
-                Section {
-                    ForEach(plannedStillToPay) { payment in
-                        PlannedPaymentRow(payment: payment)
-                    }
-                } header: {
-                    Text("Planned payments still to go")
-                }
-            }
-
-            if let cash, let difference {
-                Section {
-                    AmountRow(title: "Bank accounts", amount: bankAmount ?? 0)
-                    AmountRow(title: "Cash", amount: cashAmount ?? 0)
-                    AmountRow(title: "Money you have", amount: cash)
-                        .fontWeight(.semibold)
-                    AmountRow(title: "Still to pay this period", amount: stillToPay, sign: "− ")
-                    AmountRow(title: "Free to spend, by your money", amount: cash - stillToPay)
-                        .fontWeight(.semibold)
-                    AmountRow(title: "Left to spend in Budget", amount: budgetLeft)
-                    AmountRow(title: "Difference", amount: difference,
-                              color: differenceColor(difference))
-                        .fontWeight(.semibold)
-                } header: {
-                    Text("Result")
-                } footer: {
-                    Text(differenceText(difference))
-                }
-
-                if difference != 0 {
-                    Section {
-                        Button(bookingTitle(difference)) {
-                            confirmBooking = true
-                        }
-                    } footer: {
-                        Text("Booked as \"Money check\" on \(dayText), so \"left to spend\" matches your money again.")
-                    }
-                }
-            }
-        }
-        .navigationTitle("Check your money")
-        .navigationBarTitleDisplayMode(.inline)
-        .onAppear {
-            if !dateRange.contains(date) {
-                date = dateRange.upperBound
-            }
-            if !didLoadCash {
-                didLoadCash = true
-                if CashWallet.countedAt != nil && Calendar.current.isDateInToday(date) {
-                    loadedCashText = CashWallet.balance(expenses: expenses, withdrawals: withdrawals).editableAmount
-                    cashText = loadedCashText
-                }
-            }
-            guessPaidFixedCosts()
-        }
-        .onChange(of: cashText) { _, newValue in
-            guard didLoadCash, newValue != loadedCashText, Calendar.current.isDateInToday(date) else { return }
-            let trimmed = newValue.trimmingCharacters(in: .whitespaces)
-            if trimmed.isEmpty {
-                CashWallet.setCounted(0)
-            } else if let value = trimmed.amountValue {
-                CashWallet.setCounted(value)
-            }
-        }
-        .onChange(of: date) { _, _ in
-            guessPaidFixedCosts()
-        }
-        .confirmationDialog("Book the difference?", isPresented: $confirmBooking, titleVisibility: .visible) {
-            if let difference {
-                Button(bookingTitle(difference)) {
-                    book(difference)
-                }
-            }
-            Button("Cancel", role: .cancel) {}
-        }
-        .alert("Booked",
-               isPresented: Binding(get: { bookedMessage != nil }, set: { if !$0 { bookedMessage = nil } })) {
-            Button("OK") { bookedMessage = nil }
-        } message: {
-            Text(bookedMessage ?? "")
-        }
-    }
-
-    private var hasBank: Bool {
-        connections.contains { $0.isValid }
-    }
-
-    private func paidBinding(for cost: PeriodFixedCost) -> Binding<Bool> {
-        let id = cost.persistentModelID
-        return Binding(
-            get: { paidFixed.contains(id) },
-            set: { paid in
-                if paid {
-                    paidFixed.insert(id)
-                } else {
-                    paidFixed.remove(id)
-                }
-            }
-        )
-    }
-
-    /// Fixed costs charged "when due" whose usual day has passed count as paid.
-    /// Spread costs stay unpaid: that money is set aside for later.
-    private func guessPaidFixedCosts() {
-        var paid: Set<PersistentIdentifier> = []
-        for cost in fixedCosts {
-            guard let template = templates.first(where: { $0.key == cost.templateKey }),
-                  template.mode == .whenDue,
-                  template.frequency != .weekly,
-                  let due = dueDate(of: template) else { continue }
-            if due < endOfCheckDay {
-                paid.insert(cost.persistentModelID)
-            }
-        }
-        paidFixed = paid
-    }
-
-    /// The first day in this period with the same day of the month as the fixed cost's usual date.
-    private func dueDate(of template: FixedCostTemplate) -> Date? {
-        let calendar = Calendar.current
-        let wantedDay = calendar.component(.day, from: template.anchorDate)
-        var day = calendar.startOfDay(for: period.startDate)
-        while day < period.endDate {
-            let lastDayOfMonth = calendar.range(of: .day, in: .month, for: day)?.count ?? 31
-            if calendar.component(.day, from: day) == min(wantedDay, lastDayOfMonth) {
-                return day
-            }
-            guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
-            day = next
-        }
-        return nil
-    }
-
-    private func fillFromBank() async {
-        isLoadingBank = true
-        bankError = nil
-        defer { isLoadingBank = false }
-        do {
-            let client = try EnableBankingClient.fromSettings()
-            var total: Decimal = 0
-            var found = false
-            for connection in connections where connection.isValid {
-                for account in connection.accounts ?? [] where account.isEnabled {
-                    if let money = try? await client.balance(accountUID: account.uid) {
-                        total += money.amount
-                        found = true
-                    }
-                }
-            }
-            if found {
-                bankText = total.editableAmount
-            } else {
-                bankError = "Your bank didn't return a balance. Enter the amount yourself."
-            }
-        } catch {
-            bankError = error.localizedDescription
-        }
-    }
-
-    private func book(_ difference: Decimal) {
-        let bookingDate = Calendar.current.isDateInToday(date) ? Date.now : date
-        if difference > 0 {
-            let entry = IncomeEntry(name: "Money check", amount: difference, isExtra: true,
-                                    date: bookingDate, sortOrder: 3000, sourceKey: "money-check")
-            context.insert(entry)
-            entry.period = period
-            bookedMessage = "Added \(difference.asCurrency) as extra income."
-        } else {
-            let expense = Expense(amount: -difference, date: bookingDate, note: "Money check", category: nil)
-            expense.source = "money-check"
-            context.insert(expense)
-            bookedMessage = "Added \((-difference).asCurrency) as an expense without a category. You can give it a category in Transactions."
-        }
-        context.saveOrReport()
     }
 }

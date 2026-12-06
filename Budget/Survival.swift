@@ -424,9 +424,8 @@ struct MoneyNowView: View {
     @AppStorage("bankBalanceUpdated") private var bankUpdated: Double = 0
     @AppStorage("cashOnHandUpdated") private var cashCounted: Double = 0
 
-    @State private var cashText = ""
-    @State private var manualBankText = ""
-    @State private var didLoad = false
+    @State private var countingCash = false
+    @State private var editingManualBank = false
     @State private var isRefreshing = false
     @State private var refreshFailed = false
 
@@ -480,24 +479,36 @@ struct MoneyNowView: View {
                 }
             } else {
                 Section {
-                    HStack {
-                        Text("All bank accounts")
-                        Spacer()
-                        AmountField(placeholder: "0.00", text: $manualBankText)
+                    Button {
+                        editingManualBank = true
+                    } label: {
+                        LabeledContent("All bank accounts") {
+                            HStack(spacing: 6) {
+                                Text(Money.manualBank.map { $0.asCurrency } ?? "Not set").monospacedDigit()
+                                Image(systemName: "pencil").foregroundStyle(.secondary)
+                            }
+                        }
                     }
+                    .buttonStyle(.plain)
                 } header: {
                     Text("Bank")
                 } footer: {
-                    Text("What's on your bank accounts now, without savings. Kept until you change it. Connect your bank in Settings to have it update by itself.")
+                    Text("Connect your bank in Settings to have this update by itself.")
                 }
             }
 
             Section {
-                HStack {
-                    Text("In your wallet")
-                    Spacer()
-                    AmountField(placeholder: "0.00", text: $cashText)
+                Button {
+                    countingCash = true
+                } label: {
+                    LabeledContent("In your wallet") {
+                        HStack(spacing: 6) {
+                            Text(CashWallet.countedAt == nil ? "Not counted" : cash.asCurrency).monospacedDigit()
+                            Image(systemName: "pencil").foregroundStyle(.secondary)
+                        }
+                    }
                 }
+                .buttonStyle(.plain)
                 NavigationLink {
                     CashWalletView()
                 } label: {
@@ -505,8 +516,6 @@ struct MoneyNowView: View {
                 }
             } header: {
                 Text("Cash")
-            } footer: {
-                Text("Kept until you change it. Cash expenses come off it, ATM withdrawals are added.")
             }
 
             Section {
@@ -516,34 +525,17 @@ struct MoneyNowView: View {
         }
         .navigationTitle("Money now")
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear {
-            guard !didLoad else { return }
-            didLoad = true
-            if CashWallet.countedAt != nil {
-                cashText = cash.editableAmount
-            }
-            if let manual = Money.manualBank {
-                manualBankText = manual.editableAmount
-            }
-        }
-        .onChange(of: cashText) { _, newValue in
-            guard didLoad else { return }
-            let current = CashWallet.balance(expenses: expenses, withdrawals: withdrawals)
-            let trimmed = newValue.trimmingCharacters(in: .whitespaces)
-            if trimmed.isEmpty {
-                if CashWallet.countedAt != nil && current != 0 {
-                    CashWallet.setCounted(0)
-                }
-            } else if let value = trimmed.amountValue, value != current {
+        .sheet(isPresented: $countingCash) {
+            AmountSheet(title: "Count your cash",
+                        message: "From now on, cash payments come off it and ATM withdrawals are added.",
+                        initial: CashWallet.countedAt == nil ? nil : cash) { value in
                 CashWallet.setCounted(value)
             }
         }
-        .onChange(of: manualBankText) { _, newValue in
-            guard didLoad else { return }
-            let trimmed = newValue.trimmingCharacters(in: .whitespaces)
-            if trimmed.isEmpty {
-                Money.setManualBank(nil)
-            } else if let value = trimmed.amountValue {
+        .sheet(isPresented: $editingManualBank) {
+            AmountSheet(title: "Bank accounts",
+                        message: "What's on your bank accounts now, without savings.",
+                        initial: Money.manualBank) { value in
                 Money.setManualBank(value)
             }
         }
@@ -608,20 +600,22 @@ struct StillToPayView: View {
         let left = FixedCostStatus.stillToPay(cost, templates: templates, hasBank: hasBank)
         let paid = left <= 0
         return HStack(spacing: 12) {
-            Button {
-                if paid {
-                    // Paid by your own tick: undo it. Otherwise the guess or the bank was wrong.
-                    if cost.markedPaid {
-                        cost.markedPaid = false
-                    } else {
-                        cost.markedUnpaid = true
-                    }
-                } else {
-                    cost.markedPaid = true
-                    cost.markedUnpaid = false
+            Menu {
+                Button {
+                    setPaid(cost, paid: true, unpaid: false)
+                } label: {
+                    Label("Paid", systemImage: cost.markedPaid ? "checkmark" : "checkmark.circle")
                 }
-                context.saveOrReport()
-                Notifications.rescheduleFixedCosts(context: context)
+                Button {
+                    setPaid(cost, paid: false, unpaid: true)
+                } label: {
+                    Label("Not paid yet", systemImage: cost.markedUnpaid ? "checkmark" : "circle")
+                }
+                Button {
+                    setPaid(cost, paid: false, unpaid: false)
+                } label: {
+                    Label("Automatic (bank and date)", systemImage: !cost.markedPaid && !cost.markedUnpaid ? "checkmark" : "wand.and.stars")
+                }
             } label: {
                 Image(systemName: paid ? "checkmark.circle.fill" : "circle")
                     .font(.title3)
@@ -640,6 +634,13 @@ struct StillToPayView: View {
                 .monospacedDigit()
                 .foregroundStyle(paid ? Color.secondary : Color.primary)
         }
+    }
+
+    private func setPaid(_ cost: PeriodFixedCost, paid: Bool, unpaid: Bool) {
+        cost.markedPaid = paid
+        cost.markedUnpaid = unpaid
+        context.saveOrReport()
+        Notifications.rescheduleFixedCosts(context: context)
     }
 
     private func statusText(_ cost: PeriodFixedCost, left: Decimal) -> String {

@@ -25,7 +25,7 @@ struct CategoryPickerRow: View {
         } label: {
             Label("New category", systemImage: "plus")
         }
-        .newCategoryAlert(isPresented: $addingCategory) { category in
+        .newCategorySheet(isPresented: $addingCategory) { category in
             selection = category
         }
     }
@@ -33,48 +33,23 @@ struct CategoryPickerRow: View {
 
 // MARK: - Adding a category from anywhere
 
-/// Asks for a name and creates a category (or picks the existing one with that name).
-/// Budget, icon and color can be changed later in Settings.
-@MainActor
-struct NewCategoryAlert: ViewModifier {
+/// Opens the category editor (name, icon, color, budget) to create a category; `onCreate` gets it.
+struct NewCategorySheet: ViewModifier {
     @Binding var isPresented: Bool
     let onCreate: (BudgetCategory) -> Void
 
-    @Environment(\.modelContext) private var context
-    @State private var name = ""
-
     func body(content: Content) -> some View {
         content
-            .alert("New category", isPresented: $isPresented) {
-                TextField("Name", text: $name)
-                Button("Add") {
-                    add()
-                }
-                Button("Cancel", role: .cancel) {
-                    name = ""
-                }
-            } message: {
-                Text("You can set a budget, icon and color later in Plan → Categories & budgets.")
+            .sheet(isPresented: $isPresented) {
+                CategoryEditSheet(category: nil, onSave: onCreate)
             }
-    }
-
-    private func add() {
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        name = ""
-        guard !trimmed.isEmpty else { return }
-        let existing = (try? context.fetch(FetchDescriptor<BudgetCategory>())) ?? []
-        if let match = existing.first(where: { $0.name.localizedCaseInsensitiveCompare(trimmed) == .orderedSame }) {
-            onCreate(match)
-        } else {
-            onCreate(CategoryFactory.make(name: trimmed, context: context))
-        }
     }
 }
 
 extension View {
-    func newCategoryAlert(isPresented: Binding<Bool>,
+    func newCategorySheet(isPresented: Binding<Bool>,
                           onCreate: @escaping (BudgetCategory) -> Void) -> some View {
-        modifier(NewCategoryAlert(isPresented: isPresented, onCreate: onCreate))
+        modifier(NewCategorySheet(isPresented: isPresented, onCreate: onCreate))
     }
 }
 
@@ -93,6 +68,17 @@ enum CategoryFactory {
         context.insert(category)
         context.saveOrReport()
         return category
+    }
+
+    /// Deletes a category. Its payments stay, without a category; fixed costs too.
+    static func delete(_ category: BudgetCategory, context: ModelContext) {
+        for expense in category.expenses ?? [] {
+            expense.category = nil
+        }
+        MerchantCodes.choices = MerchantCodes.choices.filter { $0.value != "category:" + category.name }
+        context.delete(category)
+        context.saveOrReport()
+        SpendingHistory.shared.touch()
     }
 
     static func icon(for name: String) -> String {
@@ -126,7 +112,6 @@ struct AssignCategoriesView: View {
     @Query(sort: \BudgetCategory.sortOrder) private var categories: [BudgetCategory]
 
     @State private var newCategoryFor: FixedCostTemplate?
-    @State private var newCategoryName = ""
 
     var body: some View {
         List {
@@ -148,19 +133,15 @@ struct AssignCategoriesView: View {
                     }
                 }
             } footer: {
-                Text("The category is applied to every period, including earlier ones, so the breakdown by category is complete. Use \"New category…\" for things like Housing, Insurance or Subscriptions.")
+                Text("The category counts for every period.")
             }
         }
-        .navigationTitle("Assign categories")
+        .navigationTitle("Fixed cost categories")
         .navigationBarTitleDisplayMode(.inline)
-        .alert("New category",
-               isPresented: Binding(get: { newCategoryFor != nil },
-                                    set: { if !$0 { newCategoryFor = nil } })) {
-            TextField("e.g. Housing", text: $newCategoryName)
-            Button("Add") { addCategory() }
-            Button("Cancel", role: .cancel) { newCategoryName = "" }
-        } message: {
-            Text("It's created without a budget. You can set one later in Plan → Categories & budgets.")
+        .sheet(item: $newCategoryFor) { template in
+            CategoryEditSheet(category: nil) { category in
+                assign(category, to: template)
+            }
         }
     }
 
@@ -180,7 +161,6 @@ struct AssignCategoriesView: View {
             }
             Divider()
             Button {
-                newCategoryName = ""
                 newCategoryFor = template
             } label: {
                 Label("New category…", systemImage: "plus")
@@ -206,14 +186,6 @@ struct AssignCategoriesView: View {
         PeriodManager.syncCategory(of: template, context: context)
     }
 
-    private func addCategory() {
-        let name = newCategoryName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty, let template = newCategoryFor else { return }
-        let category = CategoryFactory.make(name: name, context: context)
-        assign(category, to: template)
-        newCategoryName = ""
-        newCategoryFor = nil
-    }
 }
 
 // MARK: - Variable vs fixed per category

@@ -10,6 +10,15 @@
       "bundleIdentifier": "com.anthony.budget",
       "versions": [
         {
+          "version": "1.11.0",
+          "buildVersion": "35",
+          "date": "2026-12-05T19:18:02Z",
+          "localizedDescription": "Easier to use: one editor per thing, bank connected screen, calmer Home and Plan",
+          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.11.0/Budget.ipa",
+          "size": 2380573,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.10.2",
           "buildVersion": "34",
           "date": "2026-12-04T12:21:32Z",
@@ -88,15 +97,6 @@
           "localizedDescription": "Sync on every open; pending payments matched by the bank's name and account",
           "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.8.1/Budget.ipa",
           "size": 2028800,
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.8.0",
-          "buildVersion": "25",
-          "date": "2026-12-01T07:57:05Z",
-          "localizedDescription": "Pending bank payments show up right away",
-          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.8.0/Budget.ipa",
-          "size": 2015930,
           "minOSVersion": "17.0"
         }
       ],

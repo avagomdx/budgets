@@ -16,6 +16,7 @@ struct ExpensesView: View {
     @State private var showingImport = false
     @State private var classifying: Expense?
     @State private var confirmRemoveFixed = false
+    @State private var deleting: Expense?
 
     private var hasBank: Bool {
         bankConnections.contains { $0.isValid }
@@ -85,7 +86,7 @@ struct ExpensesView: View {
                                 .fontWeight(.medium)
                         }
                     } footer: {
-                        Text("Fixed costs are already taken off at the start of the period, so these would be counted twice. Tap to remove them.")
+                        Text("Fixed costs are already taken off at the start of the period.")
                     }
                 }
 
@@ -104,12 +105,7 @@ struct ExpensesView: View {
                             row(for: expense)
                         }
                         .onDelete { offsets in
-                            for index in offsets {
-                                let expense = group.items[index]
-                                BankSync.dismiss(expense)
-                                context.delete(expense)
-                            }
-                            context.saveOrReport()
+                            deleting = offsets.first.map { group.items[$0] }
                         }
                     } header: {
                         HStack {
@@ -127,23 +123,12 @@ struct ExpensesView: View {
             }
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
-                    Menu {
-                        Button {
-                            showingAdd = true
-                        } label: {
-                            Label(hasBank ? "Add an expense by hand" : "Add an expense", systemImage: "square.and.pencil")
-                        }
-                        if hasBank {
-                            Button {
-                                showingImport = true
-                            } label: {
-                                Label("Import older bank payments", systemImage: "square.and.arrow.down")
-                            }
-                        }
+                    Button {
+                        showingAdd = true
                     } label: {
                         Image(systemName: "plus")
                     }
-                    .accessibilityLabel("Add")
+                    .accessibilityLabel("Add a payment")
                 }
             }
             .navigationDestination(isPresented: $showingImport) {
@@ -154,6 +139,7 @@ struct ExpensesView: View {
                 ExpenseFormView(expense: expense)
             }
             .transactionKindActions(for: $classifying)
+            .deletePaymentDialog($deleting)
             .confirmationDialog("Remove imported fixed costs?", isPresented: $confirmRemoveFixed,
                                 titleVisibility: .visible) {
                 Button("Remove", role: .destructive) {
@@ -183,7 +169,7 @@ struct ExpensesView: View {
                 Button {
                     classifying = expense
                 } label: {
-                    Label("What is this?", systemImage: "questionmark.circle")
+                    Label("What is it?", systemImage: "questionmark.circle")
                 }
                 .tint(.blue)
             }
