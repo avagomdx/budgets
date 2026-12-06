@@ -506,7 +506,7 @@ enum HomeAssistantSensors {
             Definition(id: "free_to_spend", name: "Free to spend", key: "free_to_spend", icon: "wallet-outline",
                        unit: currency, deviceClass: "monetary"),
             Definition(id: "still_going_out", name: "Still going out", key: "still_going_out",
-                       icon: "arrow-up-circle", unit: currency, deviceClass: "monetary"),
+                       icon: "cash-minus", unit: currency, deviceClass: "monetary"),
             Definition(id: "rest_of_budgets", name: "Rest of budgets", key: "rest_of_budgets", icon: "chart-donut",
                        unit: currency, deviceClass: "monetary"),
             Definition(id: "money_now", name: "Money now", key: "money_now", icon: "bank",
@@ -892,8 +892,8 @@ enum TesseraCard {
         }
         parts.append(part("value", value: amount(numbers.perDay), unit: currency, label: "Per day",
                           colour: "blue", icon: "calendar-today"))
-        parts.append(part("ring", value: String(numbers.daysLeft), unit: numbers.daysLeft == 1 ? "day" : "days",
-                          label: "To payday", colour: "blue", icon: "calendar-clock", range: (0, numbers.daysTotal)))
+        parts.append(part("value", value: String(numbers.daysLeft), unit: numbers.daysLeft == 1 ? "day" : "days",
+                          label: "To payday", colour: "blue", icon: "calendar-clock"))
         if numbers.splitMoney {
             if let bank = numbers.bank {
                 parts.append(part("value", value: amount(bank), unit: currency, label: "Bank",
@@ -909,7 +909,7 @@ enum TesseraCard {
         }
         if numbers.leftAtPayday != nil {
             parts.append(part("value", value: amount(numbers.stillGoingOut), unit: currency, label: "Still going out",
-                              colour: "orange", icon: "arrow-up-circle"))
+                              colour: "orange", icon: "cash-minus"))
             if let rest = numbers.restOfBudgets {
                 parts.append(part("value", value: amount(rest), unit: currency, label: "Rest of budgets",
                                   colour: "purple", icon: "chart-donut"))

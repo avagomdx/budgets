@@ -46,7 +46,9 @@ final class HomeAssistantTests: XCTestCase {
         XCTAssertEqual(parts.first, "value|412|€|Left at payday|green|check-circle")
         XCTAssertTrue(parts.contains("value|600|€|Bank|blue|bank"))
         XCTAssertTrue(parts.contains("value|29|€|Cash|mint|cash"))
-        XCTAssertTrue(parts.contains("value|120|€|Still going out|orange|arrow-up-circle"))
+        XCTAssertTrue(parts.contains("value|120|€|Still going out|orange|cash-minus"))
+        XCTAssertTrue(parts.contains("value|15|days|To payday|blue|calendar-clock"))  // a plain number
+        XCTAssertTrue(parts.allSatisfy { $0.utf8.count <= TesseraCard.maxBytes })
         XCTAssertTrue(parts.contains("value|97|€|Rest of budgets|purple|chart-donut"))
         XCTAssertFalse(parts.contains { $0.contains("To check") })  // only when there's something to check
         XCTAssertFalse(parts.contains { $0.contains("Money now") })

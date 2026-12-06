@@ -94,7 +94,7 @@ The same numbers as **Can I make it?** on Budget's Home tab:
 
 - **Left at payday**: your money now, minus what's still going out, minus the rest of your budgets (if Home is set to **Use my budgets**). Green when you make it, red when you don't
 - **Per day**: what's free to spend per day until payday
-- **To payday**: a ring with the days until payday
+- **To payday**: the number of days until payday
 - **Bank** and **Cash**, or together as **Money now** (in Budget: **Settings → Home Assistant → Bank and cash separately**)
 - **Still going out**: fixed costs and planned payments that haven't been paid yet
 - **Rest of budgets**: what's left of this period's budgets
