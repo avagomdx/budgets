@@ -10,6 +10,15 @@
       "bundleIdentifier": "com.anthony.budget",
       "versions": [
         {
+          "version": "1.13.1",
+          "buildVersion": "40",
+          "date": "2026-12-06T15:06:32Z",
+          "localizedDescription": "Home Assistant: allow http:// addresses, so a Tailscale IP works away from home",
+          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.13.1/Budget.ipa",
+          "size": 2503586,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.13.0",
           "buildVersion": "39",
           "date": "2026-12-06T14:27:36Z",
@@ -88,15 +97,6 @@
           "localizedDescription": "Fix Money now: only count accounts of your current bank connections",
           "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.8.6/Budget.ipa",
           "size": 2059708,
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.8.5",
-          "buildVersion": "30",
-          "date": "2026-12-01T11:24:47Z",
-          "localizedDescription": "Test release for the update check (no changes since 1.8.4)",
-          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.8.5/Budget.ipa",
-          "size": 2057835,
           "minOSVersion": "17.0"
         }
       ],
