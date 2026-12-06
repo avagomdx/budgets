@@ -217,14 +217,14 @@ struct HomeAssistantSettingsView: View {
         }
 
         Section {
-            TextField("https://… (optional)", text: $remoteURL)
+            TextField("http://100.x.x.x:8123 (optional)", text: $remoteURL)
                 .keyboardType(.URL)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
         } header: {
             Text("Address away from home (optional)")
         } footer: {
-            Text("Only if you reach Home Assistant outside your home and don't use Home Assistant Cloud (with Home Assistant Cloud, Budget finds the way by itself). Must start with https://.")
+            Text("Only if you reach Home Assistant outside your home without Home Assistant Cloud (with Home Assistant Cloud, Budget finds the way by itself). For Tailscale: the address of Home Assistant in the Tailscale app, with its port, like http://100.101.102.103:8123. Tailscale has to be on on your iPhone.")
         }
     }
 

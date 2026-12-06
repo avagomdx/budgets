@@ -48,7 +48,7 @@ That's it: Budget shows **Connected** and sends its numbers right away.
 
 To check: in Home Assistant go to **Settings → Devices & services → Mobile App**. There's a device called **Budget** with its sensors.
 
-**Away from home:** with Home Assistant Cloud (Nabu Casa), Budget also sends when you're out, without extra settings. Without it, fill in **Address away from home** (an `https://` address), or Budget only sends while you're at home.
+**Away from home:** with Home Assistant Cloud (Nabu Casa), Budget also sends when you're out, without extra settings. With **Tailscale**, fill in **Address away from home** with Home Assistant's Tailscale address and port (like `http://100.101.102.103:8123`, from the Tailscale app); no exit node needed, but Tailscale has to be on on your iPhone. Without either, Budget only sends while you're at home: the screen keeps the last numbers until you're back.
 
 **If logging in doesn't work:** open **Use a token instead** in Budget. In Home Assistant, click your name at the bottom left → **Security** → **Long-lived access tokens** → **Create token**, copy it, paste it in Budget and tap **Connect**. Budget uses the token once and doesn't keep it, so you can delete it afterwards.
 

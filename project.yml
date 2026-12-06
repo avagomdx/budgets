@@ -29,8 +29,11 @@ targets:
         NSFaceIDUsageDescription: Unlock Budget with Face ID.
         NSCameraUsageDescription: Take a photo of a receipt to keep with an expense.
         NSLocalNetworkUsageDescription: Send your budget to Home Assistant on your home network.
+        # Plain http:// is allowed for the Home Assistant addresses you type in (at home, or a Tailscale
+        # IP like 100.x.x.x). Only one ATS key: with NSAllowsLocalNetworking as well, iOS would ignore this one.
+        # Everything Budget connects to by itself (bank, updates) is https.
         NSAppTransportSecurity:
-          NSAllowsLocalNetworking: true
+          NSAllowsArbitraryLoads: true
         UIBackgroundModes:
           - fetch
         BGTaskSchedulerPermittedIdentifiers:
