@@ -132,7 +132,11 @@ struct SetupWizardView: View {
                     bottomButton
                 }
                 .sheet(isPresented: Binding(get: { editingCostID != nil },
-                                            set: { if !$0 { editingCostID = nil } })) {
+                                            set: { if !$0 { editingCostID = nil } }),
+                       onDismiss: {
+                           // A new cost you closed without a name isn't kept.
+                           fixedCosts.removeAll { $0.name.trimmingCharacters(in: .whitespaces).isEmpty }
+                       }) {
                     costSheet
                 }
                 .sheet(isPresented: $showingIncomeImport) {
@@ -386,36 +390,35 @@ struct SetupWizardView: View {
                     Text("No fixed costs yet. Pick some from the suggestions below, or add your own.")
                         .foregroundStyle(.secondary)
                 }
-                ForEach($fixedCosts) { $cost in
-                    VStack(alignment: .leading, spacing: 6) {
+                // One row per cost; tap to change it (the same fields as in Plan).
+                ForEach(fixedCosts) { cost in
+                    Button {
+                        editingCostID = cost.id
+                    } label: {
                         HStack {
-                            TextField("Name", text: $cost.name)
-                            AmountField(placeholder: "0.00", text: $cost.amountText)
-                                .frame(maxWidth: 140)
-                        }
-                        if !cost.name.trimmingCharacters(in: .whitespaces).isEmpty && cost.amount == 0 {
-                            Label("Amount missing: not added without one", systemImage: "exclamationmark.circle")
-                                .font(.caption)
-                                .foregroundStyle(.orange)
-                        }
-                        Button {
-                            editingCostID = cost.id
-                        } label: {
-                            HStack(spacing: 4) {
-                                Text(cost.frequency.title)
-                                if cost.frequency != .monthly {
-                                    Text("· \(cost.mode.title.lowercased())")
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(cost.name.isEmpty ? "New fixed cost" : cost.name)
+                                    .foregroundStyle(.primary)
+                                if !cost.name.trimmingCharacters(in: .whitespaces).isEmpty && cost.amount == 0 {
+                                    Label("Amount missing", systemImage: "exclamationmark.circle")
+                                        .font(.caption)
+                                        .foregroundStyle(.orange)
+                                } else {
+                                    Text(cost.frequency.title + (cost.isSavings ? " · savings" : ""))
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
                                 }
-                                if cost.isSavings {
-                                    Text("· savings")
-                                }
-                                Image(systemName: "chevron.right")
-                                    .font(.caption2)
                             }
-                            .font(.caption)
+                            Spacer()
+                            Text(cost.amount > 0 ? cost.amount.asCurrency : "")
+                                .monospacedDigit()
+                            Image(systemName: "chevron.right")
+                                .font(.caption)
+                                .foregroundStyle(.tertiary)
                         }
-                        .buttonStyle(.borderless)
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
                 }
                 .onDelete { offsets in
                     fixedCosts.remove(atOffsets: offsets)
@@ -431,7 +434,7 @@ struct SetupWizardView: View {
             } header: {
                 Text("Your fixed costs")
             } footer: {
-                Text("Fixed costs are taken off your income at the start of every period. Tap \"Monthly\" to change how often a cost is charged, or to mark it as savings.")
+                Text("Taken off your income at the start of every period.")
             }
 
             let remaining = Suggestions.fixedCostNames.filter { name in
@@ -441,7 +444,9 @@ struct SetupWizardView: View {
                 Section {
                     ForEach(remaining, id: \.self) { name in
                         Button {
-                            fixedCosts.append(DraftFixedCost(name: name, isSavings: name == "Savings"))
+                            let cost = DraftFixedCost(name: name, isSavings: name == "Savings")
+                            fixedCosts.append(cost)
+                            editingCostID = cost.id
                         } label: {
                             Label(name, systemImage: "plus.circle")
                         }

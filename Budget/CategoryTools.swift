@@ -111,7 +111,6 @@ struct AssignCategoriesView: View {
     @Query(sort: \FixedCostTemplate.sortOrder) private var templates: [FixedCostTemplate]
     @Query(sort: \BudgetCategory.sortOrder) private var categories: [BudgetCategory]
 
-    @State private var newCategoryFor: FixedCostTemplate?
 
     var body: some View {
         List {
@@ -138,47 +137,13 @@ struct AssignCategoriesView: View {
         }
         .navigationTitle("Fixed cost categories")
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(item: $newCategoryFor) { template in
-            CategoryEditSheet(category: nil) { category in
-                assign(category, to: template)
-            }
-        }
+
     }
 
     private func menu(for template: FixedCostTemplate) -> some View {
-        Menu {
-            Button {
-                assign(nil, to: template)
-            } label: {
-                Text("None")
-            }
-            ForEach(categories) { category in
-                Button {
-                    assign(category, to: template)
-                } label: {
-                    Label(category.name, systemImage: category.icon)
-                }
-            }
-            Divider()
-            Button {
-                newCategoryFor = template
-            } label: {
-                Label("New category…", systemImage: "plus")
-            }
-        } label: {
-            HStack(spacing: 6) {
-                if let category = template.category {
-                    CategoryIcon(category: category, size: 22)
-                    Text(category.name)
-                        .foregroundStyle(.primary)
-                } else {
-                    Text("Choose")
-                }
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.caption2)
-            }
-            .font(.subheadline)
-        }
+        CategoryMenu(categories: categories, selection: Binding(
+            get: { template.category },
+            set: { assign($0, to: template) }))
     }
 
     private func assign(_ category: BudgetCategory?, to template: FixedCostTemplate) {
@@ -197,6 +162,8 @@ struct BreakdownRow: Identifiable {
     let color: Color
     let variable: Decimal
     let fixed: Decimal
+    /// Nil for fixed costs without a category.
+    var category: BudgetCategory? = nil
 
     var total: Decimal { variable + fixed }
 }
@@ -214,7 +181,8 @@ struct CategoryBreakdownView: View {
                          icon: category.icon,
                          color: category.color,
                          variable: PeriodManager.spent(in: period, category: category, expenses: expenses),
-                         fixed: PeriodManager.fixedCosts(in: period, category: category))
+                         fixed: PeriodManager.fixedCosts(in: period, category: category),
+                         category: category)
         }
 
         let unassigned = (period.fixedCosts ?? []).filter { $0.category == nil }
@@ -263,6 +231,13 @@ struct CategoryBreakdownView: View {
 
                 Section {
                     ForEach(rows) { row in
+                        NavigationLink {
+                            if let category = row.category {
+                                CategoryDetailView(category: category, period: period)
+                            } else {
+                                AssignCategoriesView()
+                            }
+                        } label: {
                         HStack(spacing: 12) {
                             CategoryIcon(icon: row.icon, color: row.color, size: 30)
                             VStack(alignment: .leading, spacing: 2) {
@@ -276,6 +251,7 @@ struct CategoryBreakdownView: View {
                             Text(row.total.asCurrency)
                                 .fontWeight(.medium)
                                 .monospacedDigit()
+                        }
                         }
                     }
                 } header: {

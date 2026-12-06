@@ -10,6 +10,15 @@
       "bundleIdentifier": "com.anthony.budget",
       "versions": [
         {
+          "version": "1.11.1",
+          "buildVersion": "36",
+          "date": "2026-12-06T12:17:08Z",
+          "localizedDescription": "One category menu everywhere, tappable history and breakdown, simpler fixed costs in setup",
+          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.11.1/Budget.ipa",
+          "size": 2381172,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.11.0",
           "buildVersion": "35",
           "date": "2026-12-05T19:18:02Z",
@@ -88,15 +97,6 @@
           "localizedDescription": "Home shows when a new version is available in AltStore",
           "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.8.2/Budget.ipa",
           "size": 2048631,
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.8.1",
-          "buildVersion": "26",
-          "date": "2026-12-01T10:01:25Z",
-          "localizedDescription": "Sync on every open; pending payments matched by the bank's name and account",
-          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.8.1/Budget.ipa",
-          "size": 2028800,
           "minOSVersion": "17.0"
         }
       ],
