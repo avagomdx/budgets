@@ -10,6 +10,15 @@
       "bundleIdentifier": "com.anthony.budget",
       "versions": [
         {
+          "version": "1.13.4",
+          "buildVersion": "43",
+          "date": "2026-12-06T23:32:54Z",
+          "localizedDescription": "Screen: your newest expenses on three Tessera cards, all of them in Home Assistant",
+          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.13.4/Budget.ipa",
+          "size": 2539511,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.13.3",
           "buildVersion": "42",
           "date": "2026-12-06T23:23:22Z",
@@ -88,15 +97,6 @@
           "localizedDescription": "Settings: Shop types, choose the category per kind of shop",
           "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.10.2/Budget.ipa",
           "size": 2273617,
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.10.1",
-          "buildVersion": "33",
-          "date": "2026-12-04T12:02:15Z",
-          "localizedDescription": "Fuel and charging go to your Fuel category",
-          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.10.1/Budget.ipa",
-          "size": 2245995,
           "minOSVersion": "17.0"
         }
       ],
