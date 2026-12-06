@@ -10,6 +10,15 @@
       "bundleIdentifier": "com.anthony.budget",
       "versions": [
         {
+          "version": "1.13.0",
+          "buildVersion": "39",
+          "date": "2026-12-06T14:27:36Z",
+          "localizedDescription": "Home Assistant: log in with your Home Assistant account, no token needed",
+          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.13.0/Budget.ipa",
+          "size": 2503626,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.12.1",
           "buildVersion": "38",
           "date": "2026-12-06T13:02:06Z",
@@ -88,15 +97,6 @@
           "localizedDescription": "Test release for the update check (no changes since 1.8.4)",
           "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.8.5/Budget.ipa",
           "size": 2057835,
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.8.4",
-          "buildVersion": "29",
-          "date": "2026-12-01T10:43:36Z",
-          "localizedDescription": "Update check: Later hides it for a day, pull down on Home to see it again, result as a popup",
-          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.8.4/Budget.ipa",
-          "size": 2057843,
           "minOSVersion": "17.0"
         }
       ],
