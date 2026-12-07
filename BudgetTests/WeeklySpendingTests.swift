@@ -64,8 +64,8 @@ final class WeeklySpendingTests: XCTestCase {
         let expenses = try context.fetch(FetchDescriptor<Expense>())
         let periods = try context.fetch(FetchDescriptor<BudgetPeriod>())
         let data = SpendingAnalysis.Inputs(context: context, expenses: expenses, categories: [groceries], periods: periods)
-        let numbers = try XCTUnwrap(WeeklySpending.make(period: period, categories: [groceries], data: data, now: now)
-            [groceries.persistentModelID])
+        let all = WeeklySpending.make(period: period, categories: [groceries], data: data, now: now)
+        let numbers = try XCTUnwrap(all[groceries.persistentModelID])
         XCTAssertEqual(numbers.thisWeek, 50)
         XCTAssertEqual(numbers.weeklyBudget, d("70"))  // 800 over 80 days, times 7
         // The weeks since the period started count; weeks without groceries count as 0.
