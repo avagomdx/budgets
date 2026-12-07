@@ -10,6 +10,15 @@
       "bundleIdentifier": "com.anthony.budget",
       "versions": [
         {
+          "version": "1.13.6",
+          "buildVersion": "45",
+          "date": "2026-12-07T08:57:16Z",
+          "localizedDescription": "Screen: amounts with cents and a decimal comma",
+          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.13.6/Budget.ipa",
+          "size": 2545693,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.13.5",
           "buildVersion": "44",
           "date": "2026-12-07T00:24:01Z",
@@ -88,15 +97,6 @@
           "localizedDescription": "One category menu everywhere, tappable history and breakdown, simpler fixed costs in setup",
           "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.11.1/Budget.ipa",
           "size": 2381172,
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.11.0",
-          "buildVersion": "35",
-          "date": "2026-12-05T19:18:02Z",
-          "localizedDescription": "Easier to use: one editor per thing, bank connected screen, calmer Home and Plan",
-          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.11.0/Budget.ipa",
-          "size": 2380573,
           "minOSVersion": "17.0"
         }
       ],
