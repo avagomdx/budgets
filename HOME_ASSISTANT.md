@@ -72,6 +72,7 @@ Home Assistant names them after the device, so they usually get these IDs. If no
 | `sensor.budget_to_check` | Number of expenses under "To check" |
 | `sensor.budget_transactions` | Number of expenses this period; all of them in the `items` attribute (with **Send transactions** on) |
 | `sensor.budget_card_overview` | Card for Tessera: overview |
+| `sensor.budget_money`, `sensor.budget_until_payday`, `sensor.budget_going_out` | Cards for Tessera: the overview in three sections |
 | `sensor.budget_card_budgets` | Card for Tessera: budgets |
 | `sensor.budget_card_goals` | Card for Tessera: savings goals |
 | `sensor.budget_card_transactions_1` to `_3` | Cards for Tessera: your 24 newest expenses (with **Send transactions** on) |
@@ -103,6 +104,18 @@ The same numbers as **Can I make it?** on Budget's Home tab:
 - **To check**: only when there are bank expenses waiting to be checked
 
 Until Budget knows your money (a connected bank, or a balance you filled in), the card shows **Left to spend** instead of **Left at payday**.
+
+### The overview in sections: `sensor.budget_money`, `sensor.budget_until_payday`, `sensor.budget_going_out`
+
+<img src="docs/home-assistant/sections.png" width="320" alt="A page with three tiles: Money, Until payday and Going out">
+
+The same numbers as the overview card, split into three cards with their own title. Put them as three wide tiles on one page:
+
+- **Money**: Bank, Cash and Total, side by side
+- **Until payday**: Left at payday, Per day and the days to go
+- **Going out**: Still going out, Rest of budgets and To check
+
+Tapping a tile shows its numbers large (Tessera leaves the names out there), so with these cards you see two or three numbers instead of seven.
 
 ### Budgets: `sensor.budget_card_budgets`
 

@@ -84,6 +84,28 @@ final class HomeAssistantTests: XCTestCase {
         XCTAssertEqual(DateFormatting.shortDay("nonsense"), "nonsense")
     }
 
+    func testSectionCards() {
+        let numbers = TesseraCard.Overview(leftAtPayday: 270, leftToSpend: 533, perDay: 43, daysLeft: 14, daysTotal: 31,
+                                           bank: 500, cash: 30, moneyNow: 530, splitMoney: true,
+                                           stillGoingOut: 129, restOfBudgets: 329, toCheck: 0)
+        XCTAssertEqual(TesseraCard.money(numbers, currency: "€"), [
+            "value|500|€|Bank|blue|bank", "value|30|€|Cash|mint|cash", "value|530|€|Total|green|wallet",
+        ])
+        XCTAssertEqual(TesseraCard.payday(numbers, currency: "€"), [
+            "value|270|€|Left at payday|green|check-circle", "value|43|€|Per day|blue|calendar-today",
+            "value|14|days|To payday|blue|calendar-clock",
+        ])
+        XCTAssertEqual(TesseraCard.goingOut(numbers, currency: "€").count, 3)
+
+        var unknown = numbers
+        unknown.moneyNow = nil
+        XCTAssertEqual(TesseraCard.money(unknown, currency: "€"), ["text|Fill in your money in Budget"])
+
+        XCTAssertTrue(HomeAssistantSensors.entityIDs().contains("sensor.budget_money"))
+        XCTAssertTrue(HomeAssistantSensors.entityIDs().contains("sensor.budget_until_payday"))
+        XCTAssertEqual(HomeAssistantSensors.slug("Card transactions 1"), "card_transactions_1")
+    }
+
     func testColourFollowsHowMuchIsUsed() {
         XCTAssertEqual(TesseraCard.colour(used: 50), "green")
         XCTAssertEqual(TesseraCard.colour(used: 80), "orange")

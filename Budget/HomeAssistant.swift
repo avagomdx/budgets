@@ -486,7 +486,7 @@ enum HomeAssistant {
 /// The sensors of the "Budget" device, made from the summary (snake_case keys, as sent).
 enum HomeAssistantSensors {
     /// Raise when a sensor is added or its name, unit or icon changes: they're registered again.
-    static let version = 3
+    static let version = 4
 
     struct Definition {
         let id: String
@@ -527,6 +527,10 @@ enum HomeAssistantSensors {
             Definition(id: "card_overview", name: "Card overview", key: "overview", icon: "view-dashboard"),
             Definition(id: "card_budgets", name: "Card budgets", key: "budgets", icon: "chart-bar"),
             Definition(id: "card_goals", name: "Card goals", key: "goals", icon: "piggy-bank"),
+            // Section cards: their names are the titles on the screen ("Budget Money" and so on).
+            Definition(id: "card_money", name: "Money", key: "money", icon: "bank"),
+            Definition(id: "card_payday", name: "Until payday", key: "payday", icon: "calendar-clock"),
+            Definition(id: "card_going_out", name: "Going out", key: "going_out", icon: "cash-minus"),
             Definition(id: "card_transactions_1", name: "Card transactions 1", key: "transactions1",
                        icon: "format-list-bulleted"),
             Definition(id: "card_transactions_2", name: "Card transactions 2", key: "transactions2",
@@ -540,7 +544,15 @@ enum HomeAssistantSensors {
 
     /// Entity IDs as Home Assistant usually makes them from "Budget" + the sensor's name.
     static func entityIDs(currency: String = "EUR") -> [String] {
-        definitions(currency: currency).map { "sensor.budget_" + $0.id }
+        definitions(currency: currency).map { "sensor.budget_" + slug($0.name) }
+    }
+
+    /// "Until payday" → "until_payday", the way Home Assistant makes entity IDs from names.
+    static func slug(_ name: String) -> String {
+        name.lowercased()
+            .map { $0.isLetter || $0.isNumber ? String($0) : "_" }
+            .joined()
+            .split(separator: "_").joined(separator: "_")
     }
 
     /// Everything `register_sensor` needs, for every sensor.
@@ -644,6 +656,10 @@ struct HomeAssistantSnapshot: Encodable, Equatable {
         var overview: [String]
         var budgets: [String]
         var goals: [String]
+        /// The overview split into sections, each its own tile with its own title.
+        var money: [String] = []
+        var payday: [String] = []
+        var goingOut: [String] = []
         /// The newest transactions, 8 per card (empty unless you send transactions).
         var transactions1: [String] = []
         var transactions2: [String] = []
@@ -854,6 +870,9 @@ struct HomeAssistantSnapshot: Encodable, Equatable {
             goals: goalItems,
             transactions: transactionItems,
             tessera: Tessera(overview: TesseraCard.overview(numbers, currency: currency),
+                             money: TesseraCard.money(numbers, currency: currency),
+                             payday: TesseraCard.payday(numbers, currency: currency),
+                             goingOut: TesseraCard.goingOut(numbers, currency: currency),
                              budgets: TesseraCard.budgets(shownCategories, currency: currency),
                              goals: TesseraCard.goals(goalItems, currency: currency),
                              transactions1: tessera.transactions1, transactions2: tessera.transactions2,
@@ -938,6 +957,55 @@ enum TesseraCard {
         /// Nil when Home is set to "Spend nothing more".
         var restOfBudgets: Double?
         var toCheck: Int
+    }
+
+    /// Section card "Money": bank, cash and the two together, side by side.
+    static func money(_ numbers: Overview, currency: String) -> [String] {
+        guard let total = numbers.moneyNow else {
+            return [part("text", value: "Fill in your money in Budget")]
+        }
+        var parts: [String] = []
+        if let bank = numbers.bank {
+            parts.append(part("value", value: amount(bank), unit: currency, label: "Bank", colour: "blue", icon: "bank"))
+        }
+        if let cash = numbers.cash {
+            parts.append(part("value", value: amount(cash), unit: currency, label: "Cash", colour: "mint", icon: "cash"))
+        }
+        parts.append(part("value", value: amount(total), unit: currency, label: "Total",
+                          colour: total >= 0 ? "green" : "red", icon: "wallet"))
+        return parts
+    }
+
+    /// Section card "Until payday": left at payday, per day and the days to go.
+    static func payday(_ numbers: Overview, currency: String) -> [String] {
+        var parts: [String] = []
+        if let left = numbers.leftAtPayday {
+            parts.append(part("value", value: amount(left), unit: currency, label: "Left at payday",
+                              colour: left >= 0 ? "green" : "red", icon: left >= 0 ? "check-circle" : "alert"))
+        } else {
+            parts.append(part("value", value: amount(numbers.leftToSpend), unit: currency, label: "Left to spend",
+                              colour: numbers.leftToSpend >= 0 ? "green" : "red", icon: "wallet"))
+        }
+        parts.append(part("value", value: amount(numbers.perDay), unit: currency, label: "Per day",
+                          colour: "blue", icon: "calendar-today"))
+        parts.append(part("value", value: String(numbers.daysLeft), unit: numbers.daysLeft == 1 ? "day" : "days",
+                          label: "To payday", colour: "blue", icon: "calendar-clock"))
+        return parts
+    }
+
+    /// Section card "Going out": fixed costs and planned payments still to pay, the rest of your budgets,
+    /// and what's waiting to be checked.
+    static func goingOut(_ numbers: Overview, currency: String) -> [String] {
+        var parts = [part("value", value: amount(numbers.stillGoingOut), unit: currency, label: "Still going out",
+                          colour: "orange", icon: "cash-minus")]
+        if let rest = numbers.restOfBudgets {
+            parts.append(part("value", value: amount(rest), unit: currency, label: "Rest of budgets",
+                              colour: "purple", icon: "chart-donut"))
+        }
+        parts.append(part("value", value: String(numbers.toCheck), label: "To check",
+                          colour: numbers.toCheck > 0 ? "orange" : "green",
+                          icon: numbers.toCheck > 0 ? "alert-circle-outline" : "check-circle-outline"))
+        return parts
     }
 
     static func overview(_ numbers: Overview, currency: String) -> [String] {
