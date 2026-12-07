@@ -921,18 +921,31 @@ enum TesseraCard {
             }
             return (result, name.count)
         }
+        let full = clean(label).count
         let withIcon = fitted(icon: icon)
-        // A readable name matters more than the icon.
-        if icon.isEmpty || withIcon.kept >= min(10, clean(label).count) {
-            return withIcon.text
-        }
-        return fitted(icon: "").text
+        if icon.isEmpty || withIcon.kept == full { return withIcon.text }
+        // The whole name without the icon beats a cut-off name with it.
+        let withoutIcon = fitted(icon: "")
+        if withoutIcon.kept == full { return withoutIcon.text }
+        // Both cut: keep the icon while the name stays readable.
+        return withIcon.kept >= min(10, full) ? withIcon.text : withoutIcon.text
     }
 
-    /// A whole amount for the small screen: 1234.56 → "1235".
+    /// An amount with cents and a decimal comma: 1234.5 → "1234,50". No thousands separator:
+    /// the Custom card reads "1.234,50" as 1.234 for its bars.
     static func amount(_ value: Double) -> String {
-        guard value.isFinite else { return "0" }
-        return String(Int(value.rounded()))
+        guard value.isFinite else { return "0,00" }
+        let cents = Int((value * 100).rounded())
+        let sign = cents < 0 ? "-" : ""
+        let whole = abs(cents) / 100
+        let rest = abs(cents) % 100
+        return sign + String(whole) + "," + (rest < 10 ? "0" : "") + String(rest)
+    }
+
+    /// A budget in a unit, short when it has no cents: 300 → "300", 299.5 → "299,50".
+    static func budgetAmount(_ value: Double) -> String {
+        let text = amount(value)
+        return text.hasSuffix(",00") ? String(text.dropLast(3)) : text
     }
 
     /// Green when fine, orange near the limit, red over it.
@@ -1057,10 +1070,10 @@ enum TesseraCard {
             : Set(categories.map(\.name))
         return categories.filter { shown.contains($0.name) }.prefix(maxParts).map { category in
             // "212 / 300 €": spent, then the budget.
-            part("bar", value: amount(category.spent), unit: "/ " + amount(category.budget) + " " + currency,
+            part("bar", value: amount(category.spent), unit: "/ " + budgetAmount(category.budget) + " " + currency,
                  label: category.name,
                  colour: colour(used: category.percent), icon: category.icon,
-                 range: (0, max(Int(category.budget.rounded()), 1)))
+                 range: (0, max(Int(category.budget.rounded(.up)), 1)))
         }
     }
 

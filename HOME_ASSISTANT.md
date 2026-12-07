@@ -121,7 +121,7 @@ Tapping a tile shows its numbers large (Tessera leaves the names out there), so 
 
 <img src="docs/home-assistant/budgets.png" width="320" alt="Budgets card with a bar per category">
 
-A bar per category with what you spent and its budget (`212 / 300 €`): **green**, **orange** from 80% and **red** when you're over.
+A bar per category with what you spent and its budget (`212,50 / 300 €`): **green**, **orange** from 80% and **red** when you're over.
 
 Choose which categories are on it in Budget: **Settings → Home Assistant → Budgets on the card**. At most 8 fit on a card; a category only shows when it has a budget this period.
 

@@ -43,13 +43,13 @@ final class HomeAssistantTests: XCTestCase {
                                            bank: 600, cash: 29, moneyNow: 629, splitMoney: true,
                                            stillGoingOut: 120, restOfBudgets: 97, toCheck: 0)
         let parts = TesseraCard.overview(numbers, currency: "€")
-        XCTAssertEqual(parts.first, "value|412|€|Left at payday|green|check-circle")
-        XCTAssertTrue(parts.contains("value|600|€|Bank|blue|bank"))
-        XCTAssertTrue(parts.contains("value|29|€|Cash|mint|cash"))
-        XCTAssertTrue(parts.contains("value|120|€|Still going out|orange|cash-minus"))
+        XCTAssertTrue(parts.first?.hasPrefix("value|412,00|€|Left at payday|green") ?? false)
+        XCTAssertTrue(parts.contains("value|600,00|€|Bank|blue|bank"))
+        XCTAssertTrue(parts.contains("value|29,00|€|Cash|mint|cash"))
+        XCTAssertTrue(parts.contains { $0.hasPrefix("value|120,00|€|Still going out|orange") })
         XCTAssertTrue(parts.contains("value|15|days|To payday|blue|calendar-clock"))  // a plain number
         XCTAssertTrue(parts.allSatisfy { $0.utf8.count <= TesseraCard.maxBytes })
-        XCTAssertTrue(parts.contains("value|97|€|Rest of budgets|purple|chart-donut"))
+        XCTAssertTrue(parts.contains { $0.hasPrefix("value|97,00|€|Rest of budgets|purple") })
         XCTAssertFalse(parts.contains { $0.contains("To check") })  // only when there's something to check
         XCTAssertFalse(parts.contains { $0.contains("Money now") })
 
@@ -57,14 +57,14 @@ final class HomeAssistantTests: XCTestCase {
         together.splitMoney = false
         together.toCheck = 2
         let other = TesseraCard.overview(together, currency: "€")
-        XCTAssertTrue(other.contains("value|629|€|Money now|blue|bank"))
+        XCTAssertTrue(other.contains("value|629,00|€|Money now|blue|bank"))
         XCTAssertTrue(other.contains { $0.hasPrefix("value|2||To check") })
         XCTAssertLessThanOrEqual(other.count, TesseraCard.maxParts)
 
         // Money not known yet: what's left to spend instead.
         var unknown = numbers
         unknown.leftAtPayday = nil
-        XCTAssertEqual(TesseraCard.overview(unknown, currency: "€").first, "value|533|€|Left to spend|green|wallet")
+        XCTAssertEqual(TesseraCard.overview(unknown, currency: "€").first, "value|533,00|€|Left to spend|green|wallet")
     }
 
     func testTransactionRows() {
@@ -76,8 +76,8 @@ final class HomeAssistantTests: XCTestCase {
                                               toCheck: true),
         ]
         let rows = TesseraCard.transactions(items, colours: ["Groceries": "teal"], currency: "€")
-        XCTAssertEqual(rows.first, "row|23|€|6 Dec Albert Heijn|mint|cart")
-        XCTAssertTrue(rows[1].hasPrefix("row|61|€|5 Dec Shell"))
+        XCTAssertEqual(rows.first, "row|23,45|€|6 Dec Albert Heijn|mint|cart")
+        XCTAssertTrue(rows[1].hasPrefix("row|61,00|€|5 Dec Shell"))
         XCTAssertTrue(rows[1].contains("|orange"))  // still to check
         XCTAssertTrue(rows.allSatisfy { $0.utf8.count <= TesseraCard.maxBytes })
         XCTAssertEqual(DateFormatting.shortDay("2026-01-31"), "31 Jan")
@@ -89,11 +89,12 @@ final class HomeAssistantTests: XCTestCase {
                                            bank: 500, cash: 30, moneyNow: 530, splitMoney: true,
                                            stillGoingOut: 129, restOfBudgets: 329, toCheck: 0)
         XCTAssertEqual(TesseraCard.money(numbers, currency: "€"), [
-            "value|500|€|Bank|blue|bank", "value|30|€|Cash|mint|cash", "value|530|€|Total|green|wallet",
+            "value|500,00|€|Bank|blue|bank", "value|30,00|€|Cash|mint|cash", "value|530,00|€|Total|green|wallet",
         ])
-        XCTAssertEqual(TesseraCard.payday(numbers, currency: "€"), [
-            "value|270|€|Left at payday|green|check-circle", "value|43|€|Per day|blue|calendar-today",
-            "value|14|days|To payday|blue|calendar-clock",
+        let payday = TesseraCard.payday(numbers, currency: "€")
+        XCTAssertTrue(payday[0].hasPrefix("value|270,00|€|Left at payday|green"))
+        XCTAssertEqual(Array(payday.dropFirst()), [
+            "value|43,00|€|Per day|blue|calendar-today", "value|14|days|To payday|blue|calendar-clock",
         ])
         XCTAssertEqual(TesseraCard.goingOut(numbers, currency: "€").count, 3)
 
@@ -104,6 +105,18 @@ final class HomeAssistantTests: XCTestCase {
         XCTAssertTrue(HomeAssistantSensors.entityIDs().contains("sensor.budget_money"))
         XCTAssertTrue(HomeAssistantSensors.entityIDs().contains("sensor.budget_until_payday"))
         XCTAssertEqual(HomeAssistantSensors.slug("Card transactions 1"), "card_transactions_1")
+    }
+
+    func testAmountsHaveCentsAndADecimalComma() {
+        XCTAssertEqual(TesseraCard.amount(1234.5), "1234,50")
+        XCTAssertEqual(TesseraCard.amount(0.07), "0,07")
+        XCTAssertEqual(TesseraCard.amount(-308.456), "-308,46")
+        XCTAssertEqual(TesseraCard.budgetAmount(300), "300")
+        XCTAssertEqual(TesseraCard.budgetAmount(299.5), "299,50")
+        // The whole name without the icon beats a cut-off name with it.
+        XCTAssertEqual(TesseraCard.part("value", value: "1234,56", unit: "€", label: "Left at payday",
+                                        colour: "green", icon: "check-circle"),
+                       "value|1234,56|€|Left at payday|green")
     }
 
     func testColourFollowsHowMuchIsUsed() {
@@ -240,7 +253,7 @@ final class HomeAssistantTests: XCTestCase {
         XCTAssertEqual(snapshot.categories.count, 1)
         XCTAssertEqual(snapshot.categories.first?.left, 300)
         XCTAssertEqual(snapshot.categories.first?.percent, 25)
-        XCTAssertEqual(snapshot.tessera.budgets, ["bar|100|/ 400 \(AppFormat.currencySymbol)|Groceries|green|cart|0|400"])
+        XCTAssertEqual(snapshot.tessera.budgets, ["bar|100,00|/ 400 \(AppFormat.currencySymbol)|Groceries|green|cart|0|400"])
         XCTAssertLessThanOrEqual(snapshot.tessera.overview.count, TesseraCard.maxParts)
         XCTAssertTrue(snapshot.tessera.overview.allSatisfy { $0.utf8.count <= TesseraCard.maxBytes })
 
