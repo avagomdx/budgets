@@ -10,6 +10,15 @@
       "bundleIdentifier": "com.anthony.budget",
       "versions": [
         {
+          "version": "1.13.5",
+          "buildVersion": "44",
+          "date": "2026-12-07T00:24:01Z",
+          "localizedDescription": "Fix argument order for the section cards",
+          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.13.5/Budget.ipa",
+          "size": 2543104,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.13.4",
           "buildVersion": "43",
           "date": "2026-12-06T23:32:54Z",
@@ -88,15 +97,6 @@
           "localizedDescription": "Easier to use: one editor per thing, bank connected screen, calmer Home and Plan",
           "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.11.0/Budget.ipa",
           "size": 2380573,
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.10.2",
-          "buildVersion": "34",
-          "date": "2026-12-04T12:21:32Z",
-          "localizedDescription": "Settings: Shop types, choose the category per kind of shop",
-          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.10.2/Budget.ipa",
-          "size": 2273617,
           "minOSVersion": "17.0"
         }
       ],
