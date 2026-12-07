@@ -870,11 +870,11 @@ struct HomeAssistantSnapshot: Encodable, Equatable {
             goals: goalItems,
             transactions: transactionItems,
             tessera: Tessera(overview: TesseraCard.overview(numbers, currency: currency),
+                             budgets: TesseraCard.budgets(shownCategories, currency: currency),
+                             goals: TesseraCard.goals(goalItems, currency: currency),
                              money: TesseraCard.money(numbers, currency: currency),
                              payday: TesseraCard.payday(numbers, currency: currency),
                              goingOut: TesseraCard.goingOut(numbers, currency: currency),
-                             budgets: TesseraCard.budgets(shownCategories, currency: currency),
-                             goals: TesseraCard.goals(goalItems, currency: currency),
                              transactions1: tessera.transactions1, transactions2: tessera.transactions2,
                              transactions3: tessera.transactions3),
             updated: updated)
