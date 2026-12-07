@@ -201,6 +201,13 @@ struct OverviewView: View {
 
         upcomingSection(for: period)
 
+        // This week, your weekly average and your budget per week: only for the current period.
+        let weekly = period.isCurrent
+            ? WeeklySpending.make(period: period, categories: categories,
+                                  data: SpendingAnalysis.Inputs(context: context, expenses: expenses,
+                                                                categories: categories, periods: periods))
+            : [:]
+
         Section {
             ForEach(categories) { category in
                 NavigationLink {
@@ -209,7 +216,8 @@ struct OverviewView: View {
                     BudgetRow(category: category,
                               budget: period.budget(for: category),
                               spent: PeriodManager.spent(in: period, category: category, expenses: expenses),
-                              fixed: PeriodManager.fixedCosts(in: period, category: category))
+                              fixed: PeriodManager.fixedCosts(in: period, category: category),
+                              week: weekly[category.persistentModelID])
                 }
                 // Swipe left to delete (asks first).
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
@@ -383,6 +391,8 @@ private struct BudgetRow: View {
     let budget: Decimal
     let spent: Decimal
     let fixed: Decimal
+    /// This week (Monday to Sunday), your weekly average and budget per week; nil for other periods.
+    var week: WeeklySpending.Numbers? = nil
 
     private var fixedNote: String {
         "Fixed \(fixed.asCurrency) · Total \((spent + fixed).asCurrency)"
@@ -405,6 +415,9 @@ private struct BudgetRow: View {
                         .foregroundStyle(budget > 0 && spent > budget ? Color.red : Color.primary)
                 }
                 BudgetBar(spent: spent, budget: budget, color: category.color)
+                if let week {
+                    weekLine(week)
+                }
                 if fixed > 0 {
                     Text(fixedNote)
                         .font(.caption2)
@@ -414,6 +427,30 @@ private struct BudgetRow: View {
             }
         }
         .padding(.vertical, 4)
+    }
+}
+
+extension BudgetRow {
+    /// "This week € 58,40 · avg € 87,10 · € 93,33 a week": orange when this week is over the weekly budget.
+    @ViewBuilder
+    fileprivate func weekLine(_ week: WeeklySpending.Numbers) -> some View {
+        let over = week.weeklyBudget.map { week.thisWeek > $0 } ?? false
+        HStack(spacing: 4) {
+            Text("This week " + week.thisWeek.asCurrency)
+                .foregroundStyle(over ? Color.orange : Color.secondary)
+                .fontWeight(over ? .semibold : .regular)
+            if let average = week.average {
+                Text("· avg " + average.asCurrency)
+            }
+            if let weeklyBudget = week.weeklyBudget {
+                Text("· " + weeklyBudget.asCurrency + " a week")
+            }
+        }
+        .font(.caption2)
+        .foregroundStyle(.secondary)
+        .monospacedDigit()
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
     }
 }
 

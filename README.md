@@ -13,6 +13,7 @@ A simple personal iOS app for budgeting from payday to payday.
 - "Salary came early" to start the next period today
 - Extra income during a period (refunds, Tikkies)
 - Category budgets per period, optionally carrying over what's left
+- Per category on Home: what you spent this week (Monday to Sunday), your weekly average over the last 8 weeks and your budget per week
 - Period history: income, fixed costs, spent, left over and saved
 - Quick expense entry: the amount field opens right away, the last-used category is preselected, and the date defaults to today
 - Home Screen quick action: long-press the app icon → **New expense**
