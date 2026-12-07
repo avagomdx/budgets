@@ -10,6 +10,15 @@
       "bundleIdentifier": "com.anthony.budget",
       "versions": [
         {
+          "version": "1.13.7",
+          "buildVersion": "46",
+          "date": "2026-12-07T09:08:45Z",
+          "localizedDescription": "Fix weekly spending test: subscript on its own line",
+          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.13.7/Budget.ipa",
+          "size": 2554963,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.13.6",
           "buildVersion": "45",
           "date": "2026-12-07T08:57:16Z",
@@ -88,15 +97,6 @@
           "localizedDescription": "Home Assistant: show your budget on a dashboard or Tessera screen",
           "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.12.0/Budget.ipa",
           "size": 2457332,
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.11.1",
-          "buildVersion": "36",
-          "date": "2026-12-06T12:17:08Z",
-          "localizedDescription": "One category menu everywhere, tappable history and breakdown, simpler fixed costs in setup",
-          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.11.1/Budget.ipa",
-          "size": 2381172,
           "minOSVersion": "17.0"
         }
       ],
