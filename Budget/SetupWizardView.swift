@@ -254,6 +254,9 @@ struct SetupWizardView: View {
                 Text("You can change everything later in the Plan tab.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+
+                RestoreAtSetupButton()
+                    .padding(.top, 8)
             }
             .padding()
             .frame(maxWidth: .infinity, alignment: .leading)

@@ -20,6 +20,7 @@ extension ModelContext {
             try save()
             Task { @MainActor in
                 HomeAssistant.dataChanged()
+                AutoBackup.dataChanged()
             }
         } catch {
             let description = error.localizedDescription

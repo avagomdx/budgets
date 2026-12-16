@@ -22,7 +22,7 @@ A simple personal iOS app for budgeting from payday to payday.
 - Notifications: payday, budget at 80%/100%, weekly summary, fixed cost changes, planned payments, and fixed costs a set number of days before they're charged
 - End-of-period forecast, trends per category, fixed cost check with yearly overview, bank balance check
 - Savings goals, Face ID lock, receipt photos, Siri & Shortcuts ("Add an expense in Budget")
-- Backup & restore, CSV export
+- Automatic backup to iCloud Drive (only changed parts are written), backup & restore, CSV export
 - Home Assistant: send your numbers to a dashboard or touch screen (e.g. Tessera), see below
 - All data is stored on the device with SwiftData. There's no account or server.
 
@@ -110,6 +110,7 @@ The **Build & release** GitHub Actions workflow builds an unsigned `.ipa`, publi
 
 ## Your data
 
+- **Automatic backup** (Settings → Automatic backup): pick a folder in iCloud Drive and Budget keeps a `Budget backup` folder in it up to date, a few seconds after every change. The backup is split into small files (`core.json` for settings and categories, `periods-<year>.json`, `expenses-<year>-<month>.json`, plus `manifest.json`), and only the files that changed are written. Once a week a full copy goes to `Snapshots` (the last 4 are kept). On a new iPhone, or after reinstalling, tap *Restore a backup* on the first setup screen and choose that folder. Nothing is backed up before the setup is done or when there's no data, so a reset never overwrites a good backup with an empty one.
 - Amounts are calculated as `Decimal`, rounded to cents. SwiftData stores them as `Double`, unchanged since the first version, so updates never need a data migration.
 - Before a new version opens the data store for the first time, the store is copied to Application Support/StoreCopies (the last 3 are kept).
 - If the store can't be opened, the app shows what went wrong and lets you save the data files, instead of crashing. Nothing is deleted. Install the previous version in AltStore to get back in.

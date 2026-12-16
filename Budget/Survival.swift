@@ -109,6 +109,7 @@ enum Money {
     private static func touch() {
         UserDefaults.standard.set(Date.now.timeIntervalSince1970, forKey: bankUpdatedKey)
         HomeAssistant.dataChanged()
+        AutoBackup.dataChanged()
     }
 }
 

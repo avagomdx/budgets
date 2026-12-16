@@ -162,6 +162,15 @@ struct SettingsView: View {
 
     private var dataSection: some View {
         Section {
+            NavigationLink {
+                AutoBackupView()
+            } label: {
+                LabeledContent {
+                    Text(AutoBackup.shared.isOn ? "On" : "Off")
+                } label: {
+                    Label("Automatic backup", systemImage: "icloud")
+                }
+            }
             Button {
                 share { try BackupManager.writeBackupFile(context: context) }
             } label: {
@@ -186,7 +195,7 @@ struct SettingsView: View {
         } header: {
             Text("Data")
         } footer: {
-            Text("Your data is only on this iPhone. Make a backup now and then, and keep it in Files or iCloud Drive.")
+            Text("Your data is only on this iPhone. Turn on Automatic backup to keep a copy in iCloud Drive that updates by itself.")
         }
     }
 
