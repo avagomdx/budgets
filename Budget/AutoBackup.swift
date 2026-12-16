@@ -118,7 +118,9 @@ enum BackupParts {
 
     /// The same short ID for a category every time.
     static func stableID(for id: PersistentIdentifier) -> String {
-        guard let data = try? JSONEncoder().encode(id) else { return UUID().uuidString }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys  // the same order every time
+        guard let data = try? encoder.encode(id) else { return UUID().uuidString }
         return String(hash(data).prefix(20))
     }
 }
