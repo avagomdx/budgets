@@ -10,6 +10,15 @@
       "bundleIdentifier": "com.anthony.budget",
       "versions": [
         {
+          "version": "1.14.0",
+          "buildVersion": "47",
+          "date": "2026-12-16T13:16:54Z",
+          "localizedDescription": "Automatic backup to iCloud Drive",
+          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.14.0/Budget.ipa",
+          "size": 2636662,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.13.7",
           "buildVersion": "46",
           "date": "2026-12-07T09:08:45Z",
@@ -88,15 +97,6 @@
           "localizedDescription": "Home Assistant guide in English",
           "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.12.1/Budget.ipa",
           "size": 2464362,
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.12.0",
-          "buildVersion": "37",
-          "date": "2026-12-06T12:26:42Z",
-          "localizedDescription": "Home Assistant: show your budget on a dashboard or Tessera screen",
-          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.12.0/Budget.ipa",
-          "size": 2457332,
           "minOSVersion": "17.0"
         }
       ],
