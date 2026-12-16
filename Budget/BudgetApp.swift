@@ -135,6 +135,7 @@ struct MainView: View {
             if phase == .active {
                 refresh()
             } else if phase == .background {
+                AutoBackup.shared.flush()
                 Task { await HomeAssistant.send() }
                 HomeAssistant.scheduleBackgroundRefresh()
             }

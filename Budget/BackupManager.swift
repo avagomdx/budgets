@@ -159,11 +159,14 @@ enum BackupError: LocalizedError {
 
 @MainActor
 enum BackupManager {
-    static func makeBackup(context: ModelContext) -> BackupFile {
+    /// `stableIDs`: give each category the same ID every time (derived from its database ID), so an
+    /// automatic backup only sees a change when something really changed.
+    static func makeBackup(context: ModelContext, stableIDs: Bool = false) -> BackupFile {
         let categories = (try? context.fetch(FetchDescriptor<BudgetCategory>(sortBy: [SortDescriptor(\.sortOrder)]))) ?? []
         var ids: [PersistentIdentifier: String] = [:]
         for category in categories {
-            ids[category.persistentModelID] = UUID().uuidString
+            ids[category.persistentModelID] = stableIDs ? BackupParts.stableID(for: category.persistentModelID)
+                                                        : UUID().uuidString
         }
         func categoryID(of category: BudgetCategory?) -> String? {
             guard let category else { return nil }
