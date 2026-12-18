@@ -10,6 +10,15 @@
       "bundleIdentifier": "com.anthony.budget",
       "versions": [
         {
+          "version": "1.16.0",
+          "buildVersion": "49",
+          "date": "2026-12-18T14:42:20Z",
+          "localizedDescription": "Money in, cash deposits, clearer Transactions",
+          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.16.0/Budget.ipa",
+          "size": 2729460,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.15.0",
           "buildVersion": "48",
           "date": "2026-12-18T11:39:54Z",
@@ -88,15 +97,6 @@
           "localizedDescription": "Home Assistant: allow http:// addresses, so a Tailscale IP works away from home",
           "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.13.1/Budget.ipa",
           "size": 2503586,
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.13.0",
-          "buildVersion": "39",
-          "date": "2026-12-06T14:27:36Z",
-          "localizedDescription": "Home Assistant: log in with your Home Assistant account, no token needed",
-          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.13.0/Budget.ipa",
-          "size": 2503626,
           "minOSVersion": "17.0"
         }
       ],
