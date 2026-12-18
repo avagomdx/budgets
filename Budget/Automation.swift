@@ -120,6 +120,8 @@ enum BankSync {
             PendingPayments.reconcile(pending: pending, booked: recent,
                                       allAccountsFetched: all.failedAccounts == 0, context: context)
             var added = addForReview(recent, ownIBANs: fetched.ownIBANs, context: context)
+            added += IncomingPayments.record(recent, ownIBANs: fetched.ownIBANs, history: fetched.transactions,
+                                             context: context)
             let newPending = PendingPayments.newCandidates(pending: pending, booked: recent, context: context)
             added += addForReview(newPending, ownIBANs: fetched.ownIBANs, context: context, pending: true)
             FixedCostMatcher.removeUncheckedFixedCosts(context: context)
@@ -132,6 +134,25 @@ enum BankSync {
         } catch {
             return 0
         }
+    }
+
+    /// Gets the bank payments of one period (also an older one) and adds the new ones to check,
+    /// right in Transactions. Returns how many were added.
+    static func importPeriod(start: Date, end: Date, context: ModelContext) async throws -> Int {
+        let all = try await BankLink.fetchTransactions(context: context, from: start)
+        let startOfDay = Calendar.current.startOfDay(for: start)
+        let transactions = all.transactions.filter { !$0.isPending && $0.date >= startOfDay && $0.date < end }
+        let plannedIDs = PlannedMatcher.match(transactions, context: context)
+        FixedCostMatcher.recordPayments(transactions, context: context)
+        let withdrawalIDs = CashWallet.recordWithdrawals(transactions, context: context)
+        CashWallet.removeImportedWithdrawals(ids: withdrawalIDs, context: context)
+        let rest = transactions.filter { !plannedIDs.contains($0.id) && !withdrawalIDs.contains($0.id) }
+        PendingPayments.reconcile(pending: [], booked: rest, allAccountsFetched: false, context: context)
+        var added = addForReview(rest, ownIBANs: all.ownIBANs, context: context)
+        added += IncomingPayments.record(rest, ownIBANs: all.ownIBANs, history: all.transactions, context: context)
+        FixedCostMatcher.removeUncheckedFixedCosts(context: context)
+        PlannedMatcher.absorbImportedExpenses(context: context)
+        return added
     }
 
     private static func addForReview(_ transactions: [FetchedTransaction], ownIBANs: Set<String>,

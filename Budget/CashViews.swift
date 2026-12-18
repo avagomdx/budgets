@@ -161,7 +161,8 @@ struct CashWalletView: View {
         }
         let added = CashWallet.withdrawalsSinceCount(withdrawals).map { withdrawal in
             Movement(id: "w-\(withdrawal.persistentModelID.hashValue)",
-                     title: withdrawal.externalID.isEmpty ? "Cash added" : "ATM withdrawal",
+                     title: withdrawal.money < 0 ? "Deposited to your bank"
+                         : (withdrawal.externalID.isEmpty ? "Cash added" : "ATM withdrawal"),
                      date: withdrawal.date, amount: withdrawal.money, source: .withdrawal(withdrawal))
         }
         let plannedPaid = CashWallet.plannedPaidSinceCount(planned).map { payment in
