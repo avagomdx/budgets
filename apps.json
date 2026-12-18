@@ -10,6 +10,15 @@
       "bundleIdentifier": "com.anthony.budget",
       "versions": [
         {
+          "version": "1.15.0",
+          "buildVersion": "48",
+          "date": "2026-12-18T11:39:54Z",
+          "localizedDescription": "Cash by default for manual payments, cash planned payments",
+          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.15.0/Budget.ipa",
+          "size": 2646915,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.14.0",
           "buildVersion": "47",
           "date": "2026-12-16T13:16:54Z",
@@ -88,15 +97,6 @@
           "localizedDescription": "Home Assistant: log in with your Home Assistant account, no token needed",
           "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.13.0/Budget.ipa",
           "size": 2503626,
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.12.1",
-          "buildVersion": "38",
-          "date": "2026-12-06T13:02:06Z",
-          "localizedDescription": "Home Assistant guide in English",
-          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.12.1/Budget.ipa",
-          "size": 2464362,
           "minOSVersion": "17.0"
         }
       ],
