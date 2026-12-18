@@ -8,6 +8,7 @@ struct ExpensesView: View {
 
     @Environment(\.modelContext) private var context
     @Query(sort: \Expense.date, order: .reverse) private var expenses: [Expense]
+    @Query(sort: \IncomingPayment.date, order: .reverse) private var incoming: [IncomingPayment]
     @Query(sort: \BudgetPeriod.startDate) private var periods: [BudgetPeriod]
     @Query private var bankConnections: [BankConnection]
     @State private var selectedPeriodID: PersistentIdentifier?
@@ -17,29 +18,65 @@ struct ExpensesView: View {
     @State private var classifying: Expense?
     @State private var confirmRemoveFixed = false
     @State private var deleting: Expense?
+    @State private var editingIncoming: IncomingPayment?
+    @State private var isFetchingPeriod = false
+    @State private var fetchResult: String?
 
     private var hasBank: Bool {
         bankConnections.contains { $0.isValid }
     }
 
-    private struct DayGroup: Identifiable {
-        let day: Date
-        let items: [Expense]
-        var id: Date { day }
-        var total: Decimal { items.reduce(0) { $0 + $1.money } }
+    /// A payment out (an expense) or money in, in the list.
+    private enum Item: Identifiable {
+        case expense(Expense)
+        case incoming(IncomingPayment)
+
+        var id: PersistentIdentifier {
+            switch self {
+            case .expense(let expense): return expense.persistentModelID
+            case .incoming(let payment): return payment.persistentModelID
+            }
+        }
+
+        var date: Date {
+            switch self {
+            case .expense(let expense): return expense.date
+            case .incoming(let payment): return payment.date
+            }
+        }
     }
 
-    /// Checked transactions only; the ones to check are in their own section.
+    private struct DayGroup: Identifiable {
+        let day: Date
+        let items: [Item]
+        var id: Date { day }
+        /// What went out that day (refunds lower it).
+        var spent: Decimal {
+            items.reduce(0) { total, item in
+                if case .expense(let expense) = item { return total + expense.money }
+                return total
+            }
+        }
+    }
+
+    /// Checked transactions only; the ones to check are in their own sections.
     private func groups(for period: BudgetPeriod?) -> [DayGroup] {
         guard let period else { return [] }
         let query = searchText.trimmingCharacters(in: .whitespaces)
-        let filtered = expenses.filter { expense in
-            guard period.contains(expense.date), !expense.needsReview else { return false }
-            guard !query.isEmpty else { return true }
-            return expense.note.localizedCaseInsensitiveContains(query)
-                || (expense.category?.name.localizedCaseInsensitiveContains(query) ?? false)
+        func matches(_ text: String, _ category: String?) -> Bool {
+            query.isEmpty || text.localizedCaseInsensitiveContains(query)
+                || (category?.localizedCaseInsensitiveContains(query) ?? false)
         }
-        let grouped = Dictionary(grouping: filtered) { Calendar.current.startOfDay(for: $0.date) }
+        // A refund is shown as the money that came in, not a second time as an expense.
+        let outgoing = expenses.filter {
+            period.contains($0.date) && !$0.needsReview && $0.source != "refund"
+                && matches($0.note, $0.category?.name)
+        }
+        let coming = incoming.filter {
+            period.contains($0.date) && !$0.needsCheck && matches($0.name, $0.kind?.shortTitle)
+        }
+        let items = outgoing.map(Item.expense) + coming.map(Item.incoming)
+        let grouped = Dictionary(grouping: items) { Calendar.current.startOfDay(for: $0.date) }
         return grouped
             .map { DayGroup(day: $0.key, items: $0.value.sorted { $0.date > $1.date }) }
             .sorted { $0.day > $1.day }
@@ -74,6 +111,7 @@ struct ExpensesView: View {
 
                 if searchText.isEmpty {
                     ToCheckSection(classifying: $classifying)
+                    IncomingToCheckSection(editing: $editingIncoming)
                 }
 
                 if !importedFixed.isEmpty {
@@ -101,20 +139,39 @@ struct ExpensesView: View {
 
                 ForEach(dayGroups) { group in
                     Section {
-                        ForEach(group.items) { expense in
-                            row(for: expense)
+                        ForEach(group.items) { item in
+                            switch item {
+                            case .expense(let expense):
+                                row(for: expense)
+                            case .incoming(let payment):
+                                Button {
+                                    editingIncoming = payment
+                                } label: {
+                                    IncomingRow(payment: payment)
+                                }
+                                .buttonStyle(.plain)
+                                .deleteDisabled(true)
+                            }
                         }
                         .onDelete { offsets in
-                            deleting = offsets.first.map { group.items[$0] }
+                            guard let index = offsets.first, case .expense(let expense) = group.items[index] else { return }
+                            deleting = expense
                         }
                     } header: {
                         HStack {
                             Text(group.day.dayTitle)
                             Spacer()
-                            Text(group.total.asCurrency).monospacedDigit()
+                            if group.spent != 0 {
+                                Text(group.spent > 0 ? "− " + group.spent.asCurrency : "+ " + (-group.spent).asCurrency)
+                                    .monospacedDigit()
+                            }
                         }
                         .textCase(nil)
                     }
+                }
+
+                if hasBank, searchText.isEmpty, let period, period.startDate <= .now {
+                    fetchPeriodSection(period)
                 }
             }
             .navigationTitle("Transactions")
@@ -138,6 +195,15 @@ struct ExpensesView: View {
             .sheet(item: $editing) { expense in
                 ExpenseFormView(expense: expense)
             }
+            .sheet(item: $editingIncoming) { payment in
+                IncomingPaymentSheet(payment: payment)
+            }
+            .alert("Bank payments",
+                   isPresented: Binding(get: { fetchResult != nil }, set: { if !$0 { fetchResult = nil } })) {
+                Button("OK", role: .cancel) { fetchResult = nil }
+            } message: {
+                Text(fetchResult ?? "")
+            }
             .transactionKindActions(for: $classifying)
             .deletePaymentDialog($deleting)
             .confirmationDialog("Remove imported fixed costs?", isPresented: $confirmRemoveFixed,
@@ -154,6 +220,40 @@ struct ExpensesView: View {
                     AddExpenseButton { showingAdd = true }
                 }
             }
+        }
+    }
+
+    /// Gets this period's payments from the bank (for a period before you connected, or to be sure
+    /// nothing is missing). New ones show up above to check, in this same list.
+    private func fetchPeriodSection(_ period: BudgetPeriod) -> some View {
+        Section {
+            Button {
+                Task { await fetchPeriod(period) }
+            } label: {
+                HStack {
+                    Label("Get this period's payments from your bank", systemImage: "arrow.down.circle")
+                    Spacer()
+                    if isFetchingPeriod {
+                        ProgressView()
+                    }
+                }
+            }
+            .disabled(isFetchingPeriod)
+        } footer: {
+            Text("Payments that aren't in the list yet appear at the top, to check. Fixed costs, planned payments and ATM withdrawals are left out.")
+        }
+    }
+
+    private func fetchPeriod(_ period: BudgetPeriod) async {
+        isFetchingPeriod = true
+        defer { isFetchingPeriod = false }
+        do {
+            let added = try await BankSync.importPeriod(start: period.startDate, end: period.endDate, context: context)
+            fetchResult = added == 0
+                ? "Everything from your bank in this period is already here."
+                : (added == 1 ? "1 new payment" : "\(added) new payments") + " to check, at the top of the list."
+        } catch {
+            fetchResult = error.localizedDescription
         }
     }
 

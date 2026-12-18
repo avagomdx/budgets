@@ -108,6 +108,10 @@ open Budget.xcodeproj
 
 The **Build & release** GitHub Actions workflow builds an unsigned `.ipa`, publishes it as a GitHub release and updates `apps.json`. AltStore signs the app when it's installed. Put `[minor]` or `[major]` in the commit message for 1.7.0 or 2.0.0 instead of the next patch version, or an exact version like `[1.10.0]`. The release notes are the first line of the commit message (for a merge commit or a run by hand without notes: the latest real commit).
 
+## Money coming in
+
+Money that comes into your bank account shows up in Transactions with a +. Salary and transfers between your own accounts are recognised by themselves; for the rest you say what it is: income (already counted), extra income (adds to the period), cash you deposited (comes off your cash; your bank balance already has it), a refund (lowers what you spent in a category) or nothing to count. In Transactions you can also get the payments of any period from your bank, also from before you connected it; they appear at the top to check.
+
 ## Your data
 
 - **Automatic backup** (Settings → Automatic backup): pick a folder in iCloud Drive and Budget keeps a `Budget backup` folder in it up to date, a few seconds after every change. The backup is split into small files (`core.json` for settings and categories, `periods-<year>.json`, `expenses-<year>-<month>.json`, plus `manifest.json`), and only the files that changed are written. Once a week a full copy goes to `Snapshots` (the last 4 are kept). On a new iPhone, or after reinstalling, tap *Restore a backup* on the first setup screen and choose that folder. Nothing is backed up before the setup is done or when there's no data, so a reset never overwrites a good backup with an empty one.

@@ -13,6 +13,7 @@ struct BudgetApp: App {
         BankConnection.self, BankAccountLink.self,
         CategoryRule.self, SavingsGoal.self,
         PlannedPayment.self, CashWithdrawal.self, PeriodBudget.self,
+        IncomingPayment.self,
     ])
 
     /// A new store name, so data from the first version is not carried over.
@@ -95,9 +96,10 @@ struct MainView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Query(sort: \BudgetPeriod.startDate) private var periods: [BudgetPeriod]
     @Query(filter: #Predicate<Expense> { $0.needsReview == true }) private var toReview: [Expense]
+    @Query(filter: #Predicate<IncomingPayment> { $0.kindRaw == "" }) private var incomingToCheck: [IncomingPayment]
     @State private var showingAdd = false
 
-    private var toReviewCount: Int { toReview.count }
+    private var toReviewCount: Int { toReview.count + incomingToCheck.count }
 
     /// The current period, if its check-in hasn't been done yet.
     private var periodNeedingCheckIn: BudgetPeriod? {

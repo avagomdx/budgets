@@ -18,6 +18,18 @@ struct BackupFile: Codable {
     var cash: CashBackup?
     /// Settings → Shop types (shop type → "ask" or "category:<name>").
     var shopTypes: [String: String]?
+    /// Money that came in at the bank, and what it is. Missing in backups from before 1.16.
+    var incoming: [IncomingBackup]?
+}
+
+struct IncomingBackup: Codable {
+    var externalID: String
+    var name: String
+    var amount: Decimal
+    var date: Date
+    var accountName: String
+    var details: String
+    var kind: String
 }
 
 struct PlannedPaymentBackup: Codable {
@@ -272,6 +284,12 @@ enum BackupManager {
                                  accountName: item.accountName)
         }
 
+        let incomingModels = (try? context.fetch(FetchDescriptor<IncomingPayment>(sortBy: [SortDescriptor(\.date)]))) ?? []
+        let incomingItems = incomingModels.map { item in
+            IncomingBackup(externalID: item.externalID, name: item.name, amount: item.money, date: item.date,
+                           accountName: item.accountName, details: item.details, kind: item.kindRaw)
+        }
+
         let payday = PaydayBackup(day: rule.day, saturday: rule.saturday.rawValue, sunday: rule.sunday.rawValue)
         return BackupFile(version: 1, createdAt: .now, payday: payday,
                           categories: categoryItems, incomeSources: sourceItems,
@@ -279,7 +297,8 @@ enum BackupManager {
                           rules: ruleItems, goals: goalItems, plannedPayments: plannedItems,
                           cash: CashBackup(counted: CashWallet.counted, countedAt: CashWallet.countedAt,
                                            withdrawals: withdrawalItems),
-                          shopTypes: MerchantCodes.choices)
+                          shopTypes: MerchantCodes.choices,
+                          incoming: incomingItems)
     }
 
     /// Writes a backup to a temporary file and returns its URL (for the share sheet).
@@ -407,6 +426,14 @@ enum BackupManager {
             payment.payeeName = item.payeeName
             payment.externalID = item.externalID
             payment.paymentMethod = item.paymentMethod ?? ""
+            context.insert(payment)
+        }
+
+        // Their income entries, cash and refunds are restored above with the rest.
+        for item in backup.incoming ?? [] {
+            let payment = IncomingPayment(externalID: item.externalID, name: item.name, amount: item.amount,
+                                          date: item.date, accountName: item.accountName, details: item.details)
+            payment.kindRaw = item.kind
             context.insert(payment)
         }
 

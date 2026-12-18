@@ -240,9 +240,10 @@ struct ExpenseRow: View {
                     .frame(width: 8, height: 8)
                     .accessibilityLabel("To check")
             }
-            Text(expense.money.asCurrency)
+            Text(expense.money < 0 ? "+ " + (-expense.money).asCurrency : "− " + expense.money.asCurrency)
                 .monospacedDigit()
                 .fontWeight(.medium)
+                .foregroundStyle(expense.money < 0 ? Color.green : Color.primary)
         }
         .contentShape(Rectangle())
     }

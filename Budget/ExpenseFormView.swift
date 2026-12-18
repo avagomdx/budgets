@@ -118,8 +118,10 @@ struct ExpenseFormView: View {
             .task {
                 cashOnHand = CashWallet.currentBalance(context: context)
                 if !isEditing {
-                    // Something you add yourself is usually paid in cash, when you have cash.
-                    paymentMethod = (cashOnHand ?? 0) > 0 ? "cash" : "bank"
+                    // With a bank connected, bank payments come in by themselves: what you add yourself
+                    // is usually cash (when you have cash). Without a bank, it's usually a bank payment.
+                    let hasBank = ((try? context.fetch(FetchDescriptor<BankConnection>())) ?? []).contains(where: \.isValid)
+                    paymentMethod = hasBank && (cashOnHand ?? 0) > 0 ? "cash" : "bank"
                 }
                 if selectedCategory == nil {
                     selectedCategory = categories.first { $0.name == lastCategoryName } ?? categories.first
