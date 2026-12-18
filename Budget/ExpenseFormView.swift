@@ -8,7 +8,6 @@ struct ExpenseFormView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \BudgetCategory.sortOrder) private var categories: [BudgetCategory]
     @AppStorage("lastCategoryName") private var lastCategoryName = ""
-    @AppStorage("lastPaymentMethod") private var lastPaymentMethod = "bank"
 
     private let expense: Expense?
 
@@ -21,6 +20,8 @@ struct ExpenseFormView: View {
     @State private var confirmDelete = false
     @State private var addingCategory = false
     @State private var paymentMethod: String
+    /// Cash in your wallet (nil when you haven't counted it).
+    @State private var cashOnHand: Decimal?
     @State private var classifying: Expense?
     @State private var ruleOffer: RuleOffer?
     @FocusState private var amountFocused: Bool
@@ -115,8 +116,10 @@ struct ExpenseFormView: View {
                 }
             }
             .task {
+                cashOnHand = CashWallet.currentBalance(context: context)
                 if !isEditing {
-                    paymentMethod = lastPaymentMethod == "cash" ? "cash" : "bank"
+                    // Something you add yourself is usually paid in cash, when you have cash.
+                    paymentMethod = (cashOnHand ?? 0) > 0 ? "cash" : "bank"
                 }
                 if selectedCategory == nil {
                     selectedCategory = categories.first { $0.name == lastCategoryName } ?? categories.first
@@ -176,7 +179,11 @@ struct ExpenseFormView: View {
             Text("Paid with")
         } footer: {
             if paymentMethod == "cash" {
-                Text("Comes off your cash.")
+                if let cashOnHand {
+                    Text("Comes off your cash (\(cashOnHand.asCurrency) now).")
+                } else {
+                    Text("Comes off your cash.")
+                }
             }
         }
 
@@ -301,7 +308,6 @@ struct ExpenseFormView: View {
             newExpense.receiptData = receiptData
             newExpense.hasReceipt = receiptData != nil
             newExpense.paymentMethod = paymentMethod
-            lastPaymentMethod = paymentMethod
         }
         context.saveOrReport()
         Notifications.checkBudgets(context: context)

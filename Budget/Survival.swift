@@ -236,7 +236,7 @@ struct SurvivalNumbers {
 
         return SurvivalNumbers(
             bank: Money.bankTotal(connections: connections),
-            cash: CashWallet.balance(expenses: expenses, withdrawals: withdrawals),
+            cash: CashWallet.balance(expenses: expenses, withdrawals: withdrawals, planned: planned),
             fixedStillToPay: fixedLeft,
             plannedStillToPay: plannedLeft,
             incomeStillToCome: incomeLater,
@@ -422,6 +422,7 @@ struct MoneyNowView: View {
     @Query(sort: \BankConnection.createdAt) private var connections: [BankConnection]
     @Query private var expenses: [Expense]
     @Query private var withdrawals: [CashWithdrawal]
+    @Query private var planned: [PlannedPayment]
     @AppStorage("bankBalanceUpdated") private var bankUpdated: Double = 0
     @AppStorage("cashOnHandUpdated") private var cashCounted: Double = 0
 
@@ -441,7 +442,7 @@ struct MoneyNowView: View {
         let balances = Money.accountBalances
         let excluded = Money.excludedAccounts
         let bank = Money.bankTotal(connections: connections)
-        let cash = CashWallet.balance(expenses: expenses, withdrawals: withdrawals)
+        let cash = CashWallet.balance(expenses: expenses, withdrawals: withdrawals, planned: planned)
 
         List {
             if hasBank {

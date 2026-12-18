@@ -37,6 +37,12 @@ enum CashWallet {
         return expenses.filter { $0.isCash && $0.date > since }
     }
 
+    /// Planned payments paid in cash since the last count: they came out of your wallet too.
+    static func plannedPaidSinceCount(_ planned: [PlannedPayment]) -> [PlannedPayment] {
+        guard let since = countedAt else { return [] }
+        return planned.filter { $0.isCash && $0.isPaid && ($0.paidDate ?? $0.date) > since }
+    }
+
     static func withdrawalsSinceCount(_ withdrawals: [CashWithdrawal]) -> [CashWithdrawal] {
         guard let since = countedAt else { return [] }
         return withdrawals.filter { $0.date > since }
@@ -56,10 +62,20 @@ enum CashWallet {
         }
     }
 
-    static func balance(expenses: [Expense], withdrawals: [CashWithdrawal]) -> Decimal {
+    static func balance(expenses: [Expense], withdrawals: [CashWithdrawal], planned: [PlannedPayment]) -> Decimal {
         counted
             - cashExpensesSinceCount(expenses).reduce(0) { $0 + $1.money }
+            - plannedPaidSinceCount(planned).reduce(0) { $0 + $1.money }
             + withdrawalsSinceCount(withdrawals).reduce(0) { $0 + $1.money }
+    }
+
+    /// Cash in your wallet now, or nil when you haven't counted it yet.
+    @MainActor
+    static func currentBalance(context: ModelContext) -> Decimal? {
+        guard countedAt != nil else { return nil }
+        return balance(expenses: (try? context.fetch(FetchDescriptor<Expense>())) ?? [],
+                       withdrawals: (try? context.fetch(FetchDescriptor<CashWithdrawal>())) ?? [],
+                       planned: (try? context.fetch(FetchDescriptor<PlannedPayment>())) ?? [])
     }
 
     // MARK: ATM withdrawals from the bank
@@ -112,6 +128,8 @@ struct CashWalletView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \Expense.date, order: .reverse) private var expenses: [Expense]
     @Query(sort: \CashWithdrawal.date, order: .reverse) private var withdrawals: [CashWithdrawal]
+    @Query(sort: \PlannedPayment.date) private var planned: [PlannedPayment]
+    @State private var editingPlanned: PlannedPayment?
 
     /// Read so the screen updates when the count changes.
     @AppStorage("cashOnHandUpdated") private var countedAtValue: Double = 0
@@ -124,6 +142,7 @@ struct CashWalletView: View {
     private enum Source {
         case expense(Expense)
         case withdrawal(CashWithdrawal)
+        case planned(PlannedPayment)
     }
 
     private struct Movement: Identifiable {
@@ -145,7 +164,11 @@ struct CashWalletView: View {
                      title: withdrawal.externalID.isEmpty ? "Cash added" : "ATM withdrawal",
                      date: withdrawal.date, amount: withdrawal.money, source: .withdrawal(withdrawal))
         }
-        return (spent + added).sorted { $0.date > $1.date }
+        let plannedPaid = CashWallet.plannedPaidSinceCount(planned).map { payment in
+            Movement(id: "p-\(payment.key)", title: payment.name, date: payment.paidDate ?? payment.date,
+                     amount: -payment.money, source: .planned(payment))
+        }
+        return (spent + added + plannedPaid).sorted { $0.date > $1.date }
     }
 
     private var countedText: String {
@@ -157,7 +180,7 @@ struct CashWalletView: View {
     }
 
     var body: some View {
-        let balance = CashWallet.balance(expenses: expenses, withdrawals: withdrawals)
+        let balance = CashWallet.balance(expenses: expenses, withdrawals: withdrawals, planned: planned)
         let items = movements
 
         List {
@@ -192,7 +215,11 @@ struct CashWalletView: View {
                 }
                 ForEach(items) { movement in
                     Button {
-                        if case .expense(let expense) = movement.source { editingExpense = expense }
+                        switch movement.source {
+                        case .expense(let expense): editingExpense = expense
+                        case .planned(let payment): editingPlanned = payment
+                        case .withdrawal: break
+                        }
                     } label: {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
@@ -210,12 +237,14 @@ struct CashWalletView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .deleteDisabled({ if case .planned = movement.source { return true } else { return false } }())
                 }
                 .onDelete { offsets in
                     guard let index = offsets.first else { return }
                     switch items[index].source {
                     case .expense(let expense): deletingExpense = expense
                     case .withdrawal(let withdrawal): deletingWithdrawal = withdrawal
+                    case .planned: break
                     }
                 }
                 Button {
@@ -228,6 +257,9 @@ struct CashWalletView: View {
             }
         }
         .navigationTitle("Cash")
+        .sheet(item: $editingPlanned) { payment in
+            PlannedPaymentEditView(payment: payment, defaultDate: payment.date)
+        }
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $addingWithdrawal) {
             AddWithdrawalView()

@@ -391,7 +391,7 @@ enum PlannedMatcher {
         var used = Set(planned.map(\.externalID).filter { !$0.isEmpty })
         var changed = false
         // Also payments you ticked off yourself: their bank payment shouldn't become an expense either.
-        for payment in planned where payment.externalID.isEmpty {
+        for payment in planned where payment.externalID.isEmpty && !payment.isCash {
             let candidates = transactions.filter {
                 $0.isDebit && !used.contains($0.id)
                     && matches(payment, merchantKey: $0.merchantKey, amount: $0.amount, date: $0.date)
@@ -427,7 +427,7 @@ enum PlannedMatcher {
             }
             let key = MerchantKey.make(expense.note)
             if let payment = planned.first(where: {
-                $0.externalID.isEmpty
+                $0.externalID.isEmpty && !$0.isCash
                     && matches($0, merchantKey: key, amount: expense.money, date: expense.date)
             }) {
                 markPaid(payment, amount: expense.money, date: expense.date, externalID: expense.externalID)
