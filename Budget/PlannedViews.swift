@@ -144,7 +144,7 @@ struct PlannedPaymentRow: View {
     private var icon: String {
         if payment.isPaid { return "checkmark.circle.fill" }
         if payment.isOverdue { return "exclamationmark.circle" }
-        return "calendar"
+        return payment.isCash ? "banknote" : "calendar"
     }
 
     private var iconColor: Color {
@@ -157,12 +157,13 @@ struct PlannedPaymentRow: View {
         let day = payment.date.formatted(.dateTime.day().month(.abbreviated))
         if payment.isPaid {
             let paidDay = (payment.paidDate ?? payment.date).formatted(.dateTime.day().month(.abbreviated))
-            return "Paid on " + paidDay
+            return "Paid on " + paidDay + (payment.isCash ? " · cash" : "")
         }
         if payment.isOverdue {
-            return "Planned for " + day + " · not seen at your bank yet"
+            return "Planned for " + day + (payment.isCash ? " · cash, not marked as paid yet" : " · not seen at your bank yet")
         }
-        return payment.note.isEmpty ? day : day + " · " + payment.note
+        let start = payment.isCash ? day + " · cash" : day
+        return payment.note.isEmpty ? start : start + " · " + payment.note
     }
 
     var body: some View {
@@ -200,6 +201,7 @@ struct PlannedPaymentEditView: View {
     @State private var note: String
     @State private var payeeName: String
     @State private var isPaid: Bool
+    @State private var paymentMethod: String
     @State private var confirmDelete = false
 
     init(payment: PlannedPayment?, defaultDate: Date) {
@@ -210,7 +212,10 @@ struct PlannedPaymentEditView: View {
         _note = State(initialValue: payment?.note ?? "")
         _payeeName = State(initialValue: payment?.payeeName ?? "")
         _isPaid = State(initialValue: payment?.isPaid ?? false)
+        _paymentMethod = State(initialValue: payment?.isCash == true ? "cash" : "bank")
     }
+
+    private var isCash: Bool { paymentMethod == "cash" }
 
     private var canSave: Bool {
         !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && amountText.parsedAmount != nil
@@ -226,10 +231,26 @@ struct PlannedPaymentEditView: View {
                 }
 
                 Section {
-                    TextField("Name at the bank (optional)", text: $payeeName)
-                        .autocorrectionDisabled()
+                    Picker("Paid with", selection: $paymentMethod) {
+                        Text("Bank").tag("bank")
+                        Text("Cash").tag("cash")
+                    }
+                    .pickerStyle(.segmented)
+                } header: {
+                    Text("Paid with")
                 } footer: {
-                    Text("How the payee shows up on your bank statement. The app uses it to recognise the payment. Left empty, it looks for the exact amount around the date (from € 100).")
+                    if isCash {
+                        Text("Mark it as paid when you've paid it; then it comes off your cash.")
+                    }
+                }
+
+                if !isCash {
+                    Section {
+                        TextField("Name at the bank (optional)", text: $payeeName)
+                            .autocorrectionDisabled()
+                    } footer: {
+                        Text("How the payee shows up on your bank statement. The app uses it to recognise the payment. Left empty, it looks for the exact amount around the date (from € 100).")
+                    }
                 }
 
                 Section {
@@ -240,7 +261,11 @@ struct PlannedPaymentEditView: View {
                     Section {
                         Toggle("Paid", isOn: $isPaid)
                     } footer: {
-                        Text("Set automatically when the payment shows up at your bank.")
+                        if isCash {
+                            Text("Paid in cash: it comes off your cash.")
+                        } else {
+                            Text("Set automatically when the payment shows up at your bank.")
+                        }
                     }
                     Section {
                         Button("Delete planned payment", role: .destructive) {
@@ -285,8 +310,9 @@ struct PlannedPaymentEditView: View {
             context.insert(target)
         }
         target.note = note.trimmingCharacters(in: .whitespacesAndNewlines)
-        target.payeeName = trimmedPayee
-        target.payeeKey = MerchantKey.make(trimmedPayee)
+        target.paymentMethod = isCash ? "cash" : ""
+        target.payeeName = isCash ? "" : trimmedPayee
+        target.payeeKey = isCash ? "" : MerchantKey.make(trimmedPayee)
         if isPaid != target.isPaid {
             target.isPaid = isPaid
             target.paidDate = isPaid ? Date.now : nil

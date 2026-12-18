@@ -325,6 +325,10 @@ final class PlannedPayment {
     /// ID of the bank transaction this was matched with.
     var externalID: String = ""
     var createdAt: Date = Date.now
+    /// "cash" when it's paid in cash; otherwise (empty) from the bank.
+    var paymentMethod: String = ""
+
+    var isCash: Bool { paymentMethod == "cash" }
 
     init(name: String, amount: Decimal, date: Date, note: String = "") {
         self.key = UUID().uuidString

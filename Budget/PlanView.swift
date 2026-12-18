@@ -99,7 +99,7 @@ struct PlanView: View {
                 if cashCountedAt == 0 {
                     Label("Cash: count it once to start", systemImage: "banknote")
                 } else {
-                    AmountRow(title: "Cash", amount: CashWallet.balance(expenses: expenses, withdrawals: withdrawals))
+                    AmountRow(title: "Cash", amount: CashWallet.balance(expenses: expenses, withdrawals: withdrawals, planned: plannedPayments))
                 }
             }
             NavigationLink {

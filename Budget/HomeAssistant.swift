@@ -747,7 +747,8 @@ struct HomeAssistantSnapshot: Encodable, Equatable {
         var moneyNow: Double?
         if Money.isKnown(connections: connections) {
             let bankTotal = Money.bankTotal(connections: connections)
-            let cashTotal = CashWallet.balance(expenses: expenses, withdrawals: withdrawals)
+            let planned = (try? context.fetch(FetchDescriptor<PlannedPayment>())) ?? []
+            let cashTotal = CashWallet.balance(expenses: expenses, withdrawals: withdrawals, planned: planned)
             bank = bankTotal?.double
             cash = cashTotal.double
             moneyNow = ((bankTotal ?? 0) + cashTotal).double

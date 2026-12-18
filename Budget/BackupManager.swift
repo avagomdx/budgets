@@ -31,6 +31,8 @@ struct PlannedPaymentBackup: Codable {
     var payeeKey: String
     var payeeName: String
     var externalID: String
+    /// "cash" or empty (bank). Missing in backups from before 1.15.
+    var paymentMethod: String?
 }
 
 struct RuleBackup: Codable {
@@ -260,7 +262,8 @@ enum BackupManager {
         let plannedItems = plannedModels.map { item in
             PlannedPaymentBackup(key: item.key, name: item.name, amount: item.money, date: item.date,
                                  note: item.note, isPaid: item.isPaid, paidDate: item.paidDate,
-                                 payeeKey: item.payeeKey, payeeName: item.payeeName, externalID: item.externalID)
+                                 payeeKey: item.payeeKey, payeeName: item.payeeName, externalID: item.externalID,
+                                 paymentMethod: item.paymentMethod)
         }
 
         let withdrawalModels = (try? context.fetch(FetchDescriptor<CashWithdrawal>())) ?? []
@@ -403,6 +406,7 @@ enum BackupManager {
             payment.payeeKey = item.payeeKey
             payment.payeeName = item.payeeName
             payment.externalID = item.externalID
+            payment.paymentMethod = item.paymentMethod ?? ""
             context.insert(payment)
         }
 
