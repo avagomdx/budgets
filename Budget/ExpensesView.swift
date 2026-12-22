@@ -19,6 +19,7 @@ struct ExpensesView: View {
     @State private var confirmRemoveFixed = false
     @State private var deleting: Expense?
     @State private var editingIncoming: IncomingPayment?
+    @State private var sharing: Expense?
     @State private var isFetchingPeriod = false
     @State private var fetchResult: String?
 
@@ -50,7 +51,7 @@ struct ExpensesView: View {
         let day: Date
         let items: [Item]
         var id: Date { day }
-        /// What went out that day (refunds lower it).
+        /// What went out that day.
         var spent: Decimal {
             items.reduce(0) { total, item in
                 if case .expense(let expense) = item { return total + expense.money }
@@ -70,10 +71,10 @@ struct ExpensesView: View {
         // A refund is shown as the money that came in, not a second time as an expense.
         let outgoing = expenses.filter {
             period.contains($0.date) && !$0.needsReview && $0.source != "refund"
-                && matches($0.note, $0.category?.name)
+                && matches($0.note, $0.categoryText)
         }
         let coming = incoming.filter {
-            period.contains($0.date) && !$0.needsCheck && matches($0.name, $0.kind?.shortTitle)
+            period.contains($0.date) && !$0.needsCheck && matches($0.name, $0.kindText)
         }
         let items = outgoing.map(Item.expense) + coming.map(Item.incoming)
         let grouped = Dictionary(grouping: items) { Calendar.current.startOfDay(for: $0.date) }
@@ -110,7 +111,7 @@ struct ExpensesView: View {
                 }
 
                 if searchText.isEmpty {
-                    ToCheckSection(classifying: $classifying)
+                    ToCheckSection(classifying: $classifying, editing: $editing, sharing: $sharing)
                     IncomingToCheckSection(editing: $editingIncoming)
                 }
 
@@ -195,6 +196,9 @@ struct ExpensesView: View {
             .sheet(item: $editing) { expense in
                 ExpenseFormView(expense: expense)
             }
+            .sheet(item: $sharing) { expense in
+                SplitExpenseSheet(expense: expense)
+            }
             .sheet(item: $editingIncoming) { payment in
                 IncomingPaymentSheet(payment: payment)
             }
@@ -265,6 +269,12 @@ struct ExpensesView: View {
         }
         .buttonStyle(.plain)
         .swipeActions(edge: .leading) {
+            Button {
+                sharing = expense
+            } label: {
+                Label("Shared", systemImage: "person.2")
+            }
+            .tint(.green)
             if expense.source == "bank" {
                 Button {
                     classifying = expense

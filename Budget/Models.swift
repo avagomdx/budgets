@@ -27,6 +27,10 @@ final class BudgetCategory {
     @Relationship(deleteRule: .cascade, inverse: \Expense.category)
     var expenses: [Expense]? = []
 
+    /// Parts of payments whose main category is another one.
+    @Relationship(deleteRule: .nullify, inverse: \ExpensePart.category)
+    var expenseParts: [ExpensePart]? = []
+
     @Relationship(deleteRule: .nullify, inverse: \FixedCostTemplate.category)
     var fixedCostTemplates: [FixedCostTemplate]? = []
 
@@ -75,6 +79,25 @@ final class Expense {
     var hasReceipt: Bool = false
     /// "cash" when paid with cash; empty or "bank" when paid from a bank account.
     var paymentMethod: String = ""
+
+    /// Parts in other categories (see `ExpenseShares.swift`); `hasParts` says whether to look.
+    @Relationship(deleteRule: .cascade, inverse: \ExpensePart.expense)
+    var parts: [ExpensePart]? = []
+    var hasParts: Bool = false
+
+    /// Money others paid you back for this payment.
+    @Relationship(deleteRule: .nullify, inverse: \IncomingPayment.expense)
+    var repayments: [IncomingPayment]? = []
+    /// The total and number of people of `repayments`, kept here so adding up expenses stays fast.
+    private var repaid: Double = 0
+    var repaidMoney: Decimal {
+        get { Decimal(money: repaid) }
+        set { repaid = newValue.double }
+    }
+    var repaidPeople: Int = 0
+    /// How many others pay you back (0 = not shared, or not said), and whether you pay a part too.
+    var splitOthers: Int = 0
+    var splitIncludesMe: Bool = true
 
     init(amount: Decimal, date: Date, note: String, category: BudgetCategory?) {
         self.amount = amount.double

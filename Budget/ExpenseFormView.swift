@@ -15,6 +15,8 @@ struct ExpenseFormView: View {
     @State private var date: Date
     @State private var note: String
     @State private var selectedCategory: BudgetCategory?
+    /// Other categories a part of it goes to.
+    @State private var parts: [PartDraft]
     @State private var receiptData: Data?
     @State private var didLoadReceipt = false
     @State private var confirmDelete = false
@@ -35,6 +37,9 @@ struct ExpenseFormView: View {
         _date = State(initialValue: expense?.date ?? .now)
         _note = State(initialValue: expense?.note ?? "")
         _selectedCategory = State(initialValue: expense?.category)
+        _parts = State(initialValue: (expense?.sortedParts ?? []).map {
+            PartDraft(category: $0.category, amountText: $0.money.editableAmount)
+        })
         let method = expense?.paymentMethod ?? ""
         _paymentMethod = State(initialValue: method == "cash" ? "cash" : "bank")
         isFromBank = expense?.source == "bank"
@@ -42,7 +47,10 @@ struct ExpenseFormView: View {
 
     private var isEditing: Bool { expense != nil }
     private var amount: Decimal? { amountText.parsedAmount }
-    private var canSave: Bool { amount != nil && selectedCategory != nil }
+    private var canSave: Bool {
+        amount != nil && selectedCategory != nil
+            && CategoryPartsSection.isValid(total: amount, main: selectedCategory, drafts: parts)
+    }
 
     var body: some View {
         NavigationStack {
@@ -63,7 +71,13 @@ struct ExpenseFormView: View {
                     }
                     .padding(.vertical, 4)
                 } header: {
-                    Text("Category")
+                    Text(parts.isEmpty ? "Category" : "Main category")
+                }
+
+                CategoryPartsSection(total: amount, main: selectedCategory, categories: categories, drafts: $parts)
+
+                if let expense, expense.money > 0 {
+                    sharedSection(expense)
                 }
 
                 if !isFromBank {
@@ -138,6 +152,29 @@ struct ExpenseFormView: View {
     private var navigationTitle: String {
         if isFromBank { return "Payment" }
         return isEditing ? "Edit payment" : "New payment"
+    }
+
+    /// Paid for others too? Who paid back is on its own screen.
+    private func sharedSection(_ expense: Expense) -> some View {
+        Section {
+            NavigationLink {
+                SplitExpenseView(expense: expense)
+            } label: {
+                HStack {
+                    Label("Shared with others", systemImage: "person.2")
+                    Spacer()
+                    if let text = expense.sharedText {
+                        Text(text).foregroundStyle(.secondary)
+                    }
+                }
+            }
+        } footer: {
+            if expense.repaidMoney != 0 {
+                Text("\(expense.repaidMoney.asCurrency) paid back, so it costs you \(expense.netMoney.asCurrency). That comes off the main category first.")
+            } else {
+                Text("Paid for a group? Link the money you get back, and only your own part counts.")
+            }
+        }
     }
 
     /// Name, amount and date come from the bank and can't be changed here.
@@ -288,8 +325,16 @@ struct ExpenseFormView: View {
         guard let amount, let selectedCategory else { return }
         let trimmedNote = note.trimmingCharacters(in: .whitespacesAndNewlines)
 
+        let newParts = parts.compactMap { draft -> (category: BudgetCategory, amount: Decimal)? in
+            guard let category = draft.category, let amount = draft.amount else { return nil }
+            return (category, amount)
+        }
+
         var offer: RuleOffer?
         if let expense {
+            if !newParts.isEmpty || expense.hasParts {
+                expense.setParts(newParts, context: context)
+            }
             if isFromBank, expense.category?.persistentModelID != selectedCategory.persistentModelID {
                 offer = PaymentActions.ruleOffer(for: expense, category: selectedCategory, context: context)
             }
@@ -307,6 +352,9 @@ struct ExpenseFormView: View {
             let newExpense = Expense(amount: amount, date: date, note: trimmedNote, category: nil)
             context.insert(newExpense)
             newExpense.category = selectedCategory
+            if !newParts.isEmpty {
+                newExpense.setParts(newParts, context: context)
+            }
             newExpense.receiptData = receiptData
             newExpense.hasReceipt = receiptData != nil
             newExpense.paymentMethod = paymentMethod

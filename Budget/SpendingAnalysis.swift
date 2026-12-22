@@ -139,7 +139,7 @@ enum SpendingAnalysis {
     static func remembered(from expenses: [Expense]) -> [String: BudgetCategory] {
         var result: [String: BudgetCategory] = [:]
         for expense in expenses.sorted(by: { $0.date < $1.date })
-        where expense.source == "bank" && !expense.needsReview {
+        where expense.source == "bank" && !expense.needsReview && !expense.hasParts {
             if let category = expense.category {
                 result[MerchantKey.make(expense.note)] = category
             }
@@ -161,10 +161,14 @@ enum SpendingAnalysis {
         for expense in data.expenses {
             if !expense.externalID.isEmpty { expenseIDs.insert(expense.externalID) }
             guard range.contains(expense.date) else { continue }
-            result.append(Entry(id: "expense-\(expense.persistentModelID.hashValue)", date: expense.date,
-                                amount: expense.money, name: expense.note, merchantKey: MerchantKey.make(expense.note),
-                                source: .expense(expense), category: expense.category, confidence: .certain,
-                                reason: "Expense"))
+            // One entry per category it's in, for what it cost you there.
+            for (index, share) in expense.shares.enumerated() {
+                result.append(Entry(id: "expense-\(expense.persistentModelID.hashValue)-\(index)", date: expense.date,
+                                    amount: share.amount, name: expense.note,
+                                    merchantKey: MerchantKey.make(expense.note),
+                                    source: .expense(expense), category: share.category, confidence: .certain,
+                                    reason: "Expense"))
+            }
         }
 
         let dismissed = BankSync.dismissedValues

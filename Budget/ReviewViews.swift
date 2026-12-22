@@ -19,12 +19,13 @@ enum PaymentActions {
         BankSync.dismiss(expense)
         context.delete(expense)
         context.saveOrReport()
+        IncomingPayments.releaseOrphans(context: context)
     }
 
     /// The rule to offer after a bank payment got `category`, or nil (not from the bank, no shop
     /// name, or a rule already does this).
     static func ruleOffer(for expense: Expense, category: BudgetCategory, context: ModelContext) -> RuleOffer? {
-        guard expense.source == "bank" else { return nil }
+        guard expense.source == "bank", !expense.hasParts else { return nil }
         let pattern = MerchantKey.make(expense.note)
         guard !pattern.isEmpty else { return nil }
         let rules = (try? context.fetch(FetchDescriptor<CategoryRule>())) ?? []
@@ -119,6 +120,10 @@ struct DeletePaymentDialog: ViewModifier {
 struct ToCheckSection: View {
     /// Set when you swipe "What is this?"; the screen showing this section presents the menu.
     @Binding var classifying: Expense?
+    /// Tapped, or swiped to share: also shown by the screen, because this section disappears once
+    /// everything is checked.
+    @Binding var editing: Expense?
+    @Binding var sharing: Expense?
 
     @Environment(\.modelContext) private var context
     @Query(filter: #Predicate<Expense> { $0.needsReview == true }, sort: \Expense.date, order: .reverse)
@@ -153,7 +158,7 @@ struct ToCheckSection: View {
             } header: {
                 Text(headerTitle)
             } footer: {
-                Text("New payments from your bank. Check the category and tap ✓.")
+                Text("New payments from your bank. Check the category and tap ✓. Tap a payment to split it over categories or share it with others.")
             }
             .deletePaymentDialog($deleting)
             .confirmationDialog("Confirm all \(items.count) payments?", isPresented: $confirmingAll,
@@ -175,12 +180,25 @@ struct ToCheckSection: View {
     private func row(for expense: Expense) -> some View {
         HStack(alignment: .top, spacing: 10) {
             VStack(alignment: .leading, spacing: 6) {
-                Text(expense.note.isEmpty ? "Payment" : expense.note)
-                    .lineLimit(1)
-                Text("\(expense.date.dayTitle) · \(expense.money.asCurrency)")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                categoryMenu(for: expense)
+                Button {
+                    editing = expense
+                } label: {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(expense.note.isEmpty ? "Payment" : expense.note)
+                            .lineLimit(1)
+                        Text(["\(expense.date.dayTitle) · \(expense.money.asCurrency)", expense.sharedText]
+                            .compactMap { $0 }.joined(separator: " · "))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                if expense.hasParts {
+                    Text(expense.categoryText ?? "").font(.caption)
+                } else {
+                    categoryMenu(for: expense)
+                }
             }
             Spacer()
             Button {
@@ -201,6 +219,12 @@ struct ToCheckSection: View {
                 Label("What is it?", systemImage: "questionmark.circle")
             }
             .tint(.blue)
+            Button {
+                sharing = expense
+            } label: {
+                Label("Shared", systemImage: "person.2")
+            }
+            .tint(.green)
         }
     }
 
@@ -239,6 +263,8 @@ struct ReviewView: View {
     @Environment(\.modelContext) private var context
     @Query(filter: #Predicate<Expense> { $0.needsReview == true }) private var items: [Expense]
     @State private var classifying: Expense?
+    @State private var editing: Expense?
+    @State private var sharing: Expense?
 
     var body: some View {
         List {
@@ -247,9 +273,15 @@ struct ReviewView: View {
                                        description: Text("New bank payments will show up here."))
                     .listRowBackground(Color.clear)
             }
-            ToCheckSection(classifying: $classifying)
+            ToCheckSection(classifying: $classifying, editing: $editing, sharing: $sharing)
         }
         .transactionKindActions(for: $classifying)
+        .sheet(item: $editing) { expense in
+            ExpenseFormView(expense: expense)
+        }
+        .sheet(item: $sharing) { expense in
+            SplitExpenseSheet(expense: expense)
+        }
         .navigationTitle("To check")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable {

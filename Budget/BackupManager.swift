@@ -30,6 +30,8 @@ struct IncomingBackup: Codable {
     var accountName: String
     var details: String
     var kind: String
+    /// For how many people it paid back a payment.
+    var people: Int?
 }
 
 struct PlannedPaymentBackup: Codable {
@@ -144,6 +146,18 @@ struct ExpenseBackup: Codable {
     var source: String?
     var needsReview: Bool?
     var paymentMethod: String?
+    /// Parts in other categories, and what it has to do with others. Missing before 1.17 and
+    /// for ordinary payments.
+    var parts: [ExpensePartBackup]?
+    var splitOthers: Int?
+    var splitIncludesMe: Bool?
+    /// Bank IDs (`IncomingBackup.externalID`) of the money that paid it back.
+    var repaymentIDs: [String]?
+}
+
+struct ExpensePartBackup: Codable {
+    var categoryID: String?
+    var amount: Decimal
 }
 
 struct CashBackup: Codable {
@@ -246,14 +260,29 @@ enum BackupManager {
                                             budgets: budgetItems))
         }
 
+        let incomingModels = (try? context.fetch(FetchDescriptor<IncomingPayment>(sortBy: [SortDescriptor(\.date)]))) ?? []
+        var repaymentIDs: [PersistentIdentifier: [String]] = [:]
+        for payment in incomingModels {
+            if let expense = payment.expense {
+                repaymentIDs[expense.persistentModelID, default: []].append(payment.externalID)
+            }
+        }
+
         var expenseItems: [ExpenseBackup] = []
         for expense in expenses {
+            let parts = expense.sortedParts.map {
+                ExpensePartBackup(categoryID: categoryID(of: $0.category), amount: $0.money)
+            }
             expenseItems.append(ExpenseBackup(amount: expense.money, date: expense.date, note: expense.note,
                                               createdAt: expense.createdAt,
                                               categoryID: categoryID(of: expense.category),
                                               externalID: expense.externalID, source: expense.source,
                                               needsReview: expense.needsReview,
-                                              paymentMethod: expense.paymentMethod))
+                                              paymentMethod: expense.paymentMethod,
+                                              parts: parts.isEmpty ? nil : parts,
+                                              splitOthers: expense.splitOthers > 0 ? expense.splitOthers : nil,
+                                              splitIncludesMe: expense.splitOthers > 0 ? expense.splitIncludesMe : nil,
+                                              repaymentIDs: repaymentIDs[expense.persistentModelID]?.sorted()))
         }
 
         let ruleModels = (try? context.fetch(FetchDescriptor<CategoryRule>())) ?? []
@@ -284,10 +313,10 @@ enum BackupManager {
                                  accountName: item.accountName)
         }
 
-        let incomingModels = (try? context.fetch(FetchDescriptor<IncomingPayment>(sortBy: [SortDescriptor(\.date)]))) ?? []
         let incomingItems = incomingModels.map { item in
             IncomingBackup(externalID: item.externalID, name: item.name, amount: item.money, date: item.date,
-                           accountName: item.accountName, details: item.details, kind: item.kindRaw)
+                           accountName: item.accountName, details: item.details, kind: item.kindRaw,
+                           people: item.people > 1 ? item.people : nil)
         }
 
         let payday = PaydayBackup(day: rule.day, saturday: rule.saturday.rawValue, sunday: rule.sunday.rawValue)
@@ -391,6 +420,7 @@ enum BackupManager {
             }
         }
 
+        var repaid: [String: Expense] = [:]
         for item in backup.expenses {
             let expense = Expense(amount: item.amount, date: item.date, note: item.note,
                                   category: nil)
@@ -399,8 +429,20 @@ enum BackupManager {
             expense.source = item.source ?? ""
             expense.needsReview = item.needsReview ?? false
             expense.paymentMethod = item.paymentMethod ?? ""
+            expense.splitOthers = item.splitOthers ?? 0
+            expense.splitIncludesMe = item.splitIncludesMe ?? true
             context.insert(expense)
             expense.category = categoryFor(item.categoryID)
+            for (index, part) in (item.parts ?? []).enumerated() {
+                let model = ExpensePart(amount: part.amount, sortOrder: index)
+                context.insert(model)
+                model.expense = expense
+                model.category = categoryFor(part.categoryID)
+                expense.hasParts = true
+            }
+            for id in item.repaymentIDs ?? [] {
+                repaid[id] = expense
+            }
         }
 
         for item in backup.rules ?? [] {
@@ -434,7 +476,13 @@ enum BackupManager {
             let payment = IncomingPayment(externalID: item.externalID, name: item.name, amount: item.amount,
                                           date: item.date, accountName: item.accountName, details: item.details)
             payment.kindRaw = item.kind
+            payment.people = item.people ?? 1
             context.insert(payment)
+            if let expense = repaid[item.externalID] {
+                payment.expense = expense
+                expense.repaidMoney += payment.money
+                expense.repaidPeople += payment.people
+            }
         }
 
         if let shopTypes = backup.shopTypes {
@@ -472,15 +520,18 @@ enum BackupManager {
 
         var rows: [(date: Date, line: String)] = []
         for expense in expenses {
-            let line = [
-                expense.date.formatted(dateStyle),
-                "Variable",
-                expense.money.editableAmount,
-                field(expense.category?.name ?? ""),
-                field(expense.note),
-                field(periodTitle(for: expense.date)),
-            ].joined(separator: separator)
-            rows.append((expense.date, line))
+            // One line per category, for what it cost you there (so without what others paid back).
+            for share in expense.shares {
+                let line = [
+                    expense.date.formatted(dateStyle),
+                    "Variable",
+                    share.amount.editableAmount,
+                    field(share.category?.name ?? ""),
+                    field(expense.note),
+                    field(periodTitle(for: expense.date)),
+                ].joined(separator: separator)
+                rows.append((expense.date, line))
+            }
         }
         for period in periods {
             let title = AppFormat.periodTitle(start: period.startDate, lastDay: period.lastDay)

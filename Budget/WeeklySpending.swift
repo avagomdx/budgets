@@ -1,8 +1,8 @@
 import Foundation
 import SwiftData
 
-/// What you spend per week in a category: this week (Monday to Sunday), your average over the
-/// weeks before, and your budget turned into a week.
+/// What you spend per week in a category: your average over the last finished weeks (Monday to
+/// Sunday), and your budget turned into a week.
 @MainActor
 enum WeeklySpending {
     /// How many finished weeks the average looks back on.
@@ -11,8 +11,6 @@ enum WeeklySpending {
     static let minimumWeeks = 2
 
     struct Numbers: Equatable {
-        /// Spent from Monday until now.
-        let thisWeek: Decimal
         /// Average of the finished weeks the app has all payments of; nil when there are too few.
         let average: Decimal?
         /// The period's budget spread over its days, times 7; nil without a budget.
@@ -53,8 +51,6 @@ enum WeeklySpending {
     static func make(period: BudgetPeriod, categories: [BudgetCategory], data: SpendingAnalysis.Inputs,
                      now: Date = .now) -> [PersistentIdentifier: Numbers] {
         let weeks = weeks(now: now)
-        guard let current = weeks.first else { return [:] }
-        let thisWeek = SpendingAnalysis.entries(in: current, data: data)
         // Only finished weeks the app has all payments of (from your bank's history or your own entries).
         let earlier = weeks.dropFirst().filter { week in
             guard let coveredFrom = data.coveredFrom else { return false }
@@ -64,10 +60,8 @@ enum WeeklySpending {
         let periodDays = Calendar.current.dateComponents([.day], from: period.startDate, to: period.endDate).day ?? 0
         var result: [PersistentIdentifier: Numbers] = [:]
         for category in categories {
-            let spentThisWeek = SpendingAnalysis.total(for: category, in: thisWeek).counted
             let totals = earlier.map { SpendingAnalysis.total(for: category, in: $0).counted }
             result[category.persistentModelID] = Numbers(
-                thisWeek: spentThisWeek,
                 average: average(totals),
                 weeklyBudget: weeklyBudget(period.budget(for: category), periodDays: periodDays))
         }

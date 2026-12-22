@@ -13,7 +13,9 @@ A simple personal iOS app for budgeting from payday to payday.
 - "Salary came early" to start the next period today
 - Extra income during a period (refunds, Tikkies)
 - Category budgets per period, optionally carrying over what's left
-- Per category on Home: what you spent this week (Monday to Sunday), your weekly average over the last 8 weeks and your budget per week
+- Home shows what you spent of all budgets together, and per category what's left, your average per week (last 8 weeks) and your budget per week
+- One payment in several categories: type what goes to the others, the main one keeps the rest
+- Shared payments: link the money friends or colleagues pay back, see how many have paid, and only your own part counts
 - Period history: income, fixed costs, spent, left over and saved
 - Quick expense entry: the amount field opens right away, the last-used category is preselected, and the date defaults to today
 - Home Screen quick action: long-press the app icon → **New expense**
@@ -110,7 +112,11 @@ The **Build & release** GitHub Actions workflow builds an unsigned `.ipa`, publi
 
 ## Money coming in
 
-Money that comes into your bank account shows up in Transactions with a +. Salary and transfers between your own accounts are recognised by themselves; for the rest you say what it is: income (already counted), extra income (adds to the period), cash you deposited (comes off your cash; your bank balance already has it), a refund (lowers what you spent in a category) or nothing to count. In Transactions you can also get the payments of any period from your bank, also from before you connected it; they appear at the top to check.
+Money that comes into your bank account shows up in Transactions with a +. Salary and transfers between your own accounts are recognised by themselves; for the rest you say what it is: someone paying you back for a payment (see below), income (already counted), extra income (adds to the period), cash you deposited (comes off your cash; your bank balance already has it), a refund (lowers what you spent in a category) or nothing to count. In Transactions you can also get the payments of any period from your bank, also from before you connected it; they appear at the top to check.
+
+### Shared with others
+
+You paid € 200 for a group and nine people each send you € 20? Open the payment (or swipe it right) and tap **Shared with others**. Set how many people pay you back and tap the money that came in; *Link all* does them at once. From then on Budget recognises the rest: new money that fits gets a **Paid back for …** button in Transactions. You see how many have paid, what's still to come, and someone can pay for several people or in cash. What people paid back comes off the payment, in the period you made it, so only your own part counts for your budget.
 
 ## Your data
 

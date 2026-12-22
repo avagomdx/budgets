@@ -162,6 +162,7 @@ struct CashWalletView: View {
         let added = CashWallet.withdrawalsSinceCount(withdrawals).map { withdrawal in
             Movement(id: "w-\(withdrawal.persistentModelID.hashValue)",
                      title: withdrawal.money < 0 ? "Deposited to your bank"
+                         : withdrawal.externalID.hasPrefix(IncomingPayments.paybackCashPrefix) ? "Paid back to you"
                          : (withdrawal.externalID.isEmpty ? "Cash added" : "ATM withdrawal"),
                      date: withdrawal.date, amount: withdrawal.money, source: .withdrawal(withdrawal))
         }
@@ -170,6 +171,17 @@ struct CashWalletView: View {
                      amount: -payment.money, source: .planned(payment))
         }
         return (spent + added + plannedPaid).sorted { $0.date > $1.date }
+    }
+
+    /// Belongs to something in Transactions or Plan; change it there.
+    private func isLinked(_ movement: Movement) -> Bool {
+        switch movement.source {
+        case .expense: return false
+        case .planned: return true
+        case .withdrawal(let item):
+            return item.externalID.hasPrefix(IncomingPayments.paybackCashPrefix)
+                || item.externalID.hasPrefix(IncomingPayments.depositPrefix)
+        }
     }
 
     private var countedText: String {
@@ -238,7 +250,7 @@ struct CashWalletView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .deleteDisabled({ if case .planned = movement.source { return true } else { return false } }())
+                    .deleteDisabled(isLinked(movement))
                 }
                 .onDelete { offsets in
                     guard let index = offsets.first else { return }

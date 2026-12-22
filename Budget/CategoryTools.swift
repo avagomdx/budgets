@@ -104,6 +104,58 @@ enum CategoryFactory {
     }
 }
 
+// MARK: - Payments without a category
+
+/// The payments of a period that have no category yet: pick one right in the list.
+struct UncategorizedPaymentsView: View {
+    let period: BudgetPeriod
+
+    @Environment(\.modelContext) private var context
+    @Query(sort: \Expense.date, order: .reverse) private var expenses: [Expense]
+    @Query(sort: \BudgetCategory.sortOrder) private var categories: [BudgetCategory]
+    @State private var editing: Expense?
+    @State private var ruleOffer: RuleOffer?
+
+    var body: some View {
+        let items = expenses.filter { expense in
+            period.contains(expense.date) && expense.shares.contains { $0.category == nil }
+        }
+        List {
+            if items.isEmpty {
+                ContentUnavailableView("Everything has a category", systemImage: "checkmark.circle")
+                    .listRowBackground(Color.clear)
+            }
+            ForEach(items) { expense in
+                VStack(alignment: .leading, spacing: 8) {
+                    Button {
+                        editing = expense
+                    } label: {
+                        ExpenseRow(expense: expense, showDate: true)
+                    }
+                    .buttonStyle(.plain)
+                    if !expense.hasParts {
+                        CategoryMenu(categories: categories, selection: Binding(
+                            get: { expense.category },
+                            set: { newValue in
+                                guard let newValue else { return }
+                                expense.category = newValue
+                                context.saveOrReport()
+                                ruleOffer = PaymentActions.ruleOffer(for: expense, category: newValue, context: context)
+                            }))
+                            .padding(.leading, 46)
+                    }
+                }
+            }
+        }
+        .navigationTitle("No category")
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(item: $editing) { expense in
+            ExpenseFormView(expense: expense)
+        }
+        .ruleOfferDialog($ruleOffer)
+    }
+}
+
 // MARK: - Assign categories to fixed costs
 
 struct AssignCategoriesView: View {
