@@ -542,7 +542,7 @@ struct MoneyNowView: View {
             }
         }
         .refreshable {
-            await refresh()
+            BankSync.syncNow(context: context)
         }
     }
 

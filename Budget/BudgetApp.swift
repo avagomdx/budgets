@@ -121,8 +121,18 @@ struct MainView: View {
             SettingsView()
                 .tabItem { Label("Settings", systemImage: "gearshape") }
         }
+        // Syncing by itself: a small button. Pulled down to sync: over the whole app.
+        .overlay(alignment: .bottom) {
+            SyncButton()
+        }
+        .overlay {
+            SyncCover()
+        }
         .sheet(isPresented: $showingAdd) {
             ExpenseFormView()
+        }
+        .sheet(isPresented: Bindable(SyncProgress.shared).showsDetails) {
+            SyncDetailsView()
         }
         .fullScreenCover(item: Binding(get: { periodNeedingCheckIn }, set: { _ in })) { period in
             CheckInView(period: period)

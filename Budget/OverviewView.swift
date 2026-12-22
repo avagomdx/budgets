@@ -66,7 +66,7 @@ struct OverviewView: View {
                 }
             }
             .refreshable {
-                await BankSync.syncIfNeeded(context: context, force: true)
+                BankSync.syncNow(context: context)
                 await AppUpdates.shared.check(force: true)
             }
             .confirmationDialog("Start the next period today?", isPresented: $confirmingEarlyStart,
@@ -144,6 +144,13 @@ struct OverviewView: View {
                 showingBankSetup = true
             } label: {
                 Label("Bank connections", systemImage: "building.columns")
+            }
+            if !SyncProgress.shared.steps.isEmpty {
+                Button {
+                    SyncProgress.shared.showsDetails = true
+                } label: {
+                    Label("Last bank sync", systemImage: "arrow.triangle.2.circlepath")
+                }
             }
         } label: {
             Image(systemName: "ellipsis.circle")
