@@ -3,8 +3,8 @@ import SwiftData
 
 // MARK: - Over the whole app (you pulled down)
 
-/// Covers the app while it syncs because you asked for it: the app stays visible, blurred, with
-/// what's happening on top.
+/// Covers the app while it syncs because you asked for it: the app stays visible behind it (softly
+/// blurred by `MainView`), with what's happening on top.
 struct SyncCover: View {
     @Environment(\.modelContext) private var context
     @State private var progress = SyncProgress.shared
@@ -13,7 +13,7 @@ struct SyncCover: View {
         ZStack {
             if progress.isCovering {
                 Rectangle()
-                    .fill(.ultraThinMaterial)
+                    .fill(Color(.systemBackground).opacity(0.6))
                     .ignoresSafeArea()
                     // Nothing behind it can be tapped.
                     .contentShape(Rectangle())
@@ -237,7 +237,7 @@ struct SyncRing: View {
                     let phase = (time / 2.8 + Double(index) / 2).truncatingRemainder(dividingBy: 1)
                     Circle()
                         .stroke(color.opacity(0.35 * (1 - phase)), lineWidth: 2)
-                        .scaleEffect(1 + 0.5 * phase)
+                        .scaleEffect(1 + 0.28 * phase)
                 }
                 .transaction { $0.animation = nil }
             }
