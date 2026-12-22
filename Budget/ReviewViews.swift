@@ -120,6 +120,10 @@ struct DeletePaymentDialog: ViewModifier {
 struct ToCheckSection: View {
     /// Set when you swipe "What is this?"; the screen showing this section presents the menu.
     @Binding var classifying: Expense?
+    /// Tapped, or swiped to share: also shown by the screen, because this section disappears once
+    /// everything is checked.
+    @Binding var editing: Expense?
+    @Binding var sharing: Expense?
 
     @Environment(\.modelContext) private var context
     @Query(filter: #Predicate<Expense> { $0.needsReview == true }, sort: \Expense.date, order: .reverse)
@@ -130,8 +134,6 @@ struct ToCheckSection: View {
     @State private var ruleOffer: RuleOffer?
     @State private var deleting: Expense?
     @State private var confirmingAll = false
-    @State private var editing: Expense?
-    @State private var sharing: Expense?
 
     private var headerTitle: String {
         "To check (\(items.count))"
@@ -157,12 +159,6 @@ struct ToCheckSection: View {
                 Text(headerTitle)
             } footer: {
                 Text("New payments from your bank. Check the category and tap ✓. Tap a payment to split it over categories or share it with others.")
-            }
-            .sheet(item: $editing) { expense in
-                ExpenseFormView(expense: expense)
-            }
-            .sheet(item: $sharing) { expense in
-                SplitExpenseSheet(expense: expense)
             }
             .deletePaymentDialog($deleting)
             .confirmationDialog("Confirm all \(items.count) payments?", isPresented: $confirmingAll,
@@ -267,6 +263,8 @@ struct ReviewView: View {
     @Environment(\.modelContext) private var context
     @Query(filter: #Predicate<Expense> { $0.needsReview == true }) private var items: [Expense]
     @State private var classifying: Expense?
+    @State private var editing: Expense?
+    @State private var sharing: Expense?
 
     var body: some View {
         List {
@@ -275,9 +273,15 @@ struct ReviewView: View {
                                        description: Text("New bank payments will show up here."))
                     .listRowBackground(Color.clear)
             }
-            ToCheckSection(classifying: $classifying)
+            ToCheckSection(classifying: $classifying, editing: $editing, sharing: $sharing)
         }
         .transactionKindActions(for: $classifying)
+        .sheet(item: $editing) { expense in
+            ExpenseFormView(expense: expense)
+        }
+        .sheet(item: $sharing) { expense in
+            SplitExpenseSheet(expense: expense)
+        }
         .navigationTitle("To check")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable {

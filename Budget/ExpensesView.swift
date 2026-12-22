@@ -111,7 +111,7 @@ struct ExpensesView: View {
                 }
 
                 if searchText.isEmpty {
-                    ToCheckSection(classifying: $classifying)
+                    ToCheckSection(classifying: $classifying, editing: $editing, sharing: $sharing)
                     IncomingToCheckSection(editing: $editingIncoming)
                 }
 
