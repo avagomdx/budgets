@@ -13,7 +13,7 @@ struct BudgetApp: App {
         BankConnection.self, BankAccountLink.self,
         CategoryRule.self, SavingsGoal.self,
         PlannedPayment.self, CashWithdrawal.self, PeriodBudget.self,
-        IncomingPayment.self,
+        IncomingPayment.self, ExpensePart.self,
     ])
 
     /// A new store name, so data from the first version is not carried over.
@@ -156,6 +156,7 @@ extension MainView {
         Notifications.reschedule(context: context)
         Task {
             await BankSync.syncIfNeeded(context: context)
+            IncomingPayments.releaseOrphans(context: context)
             Notifications.reschedule(context: context)
             await HomeAssistant.send()
         }

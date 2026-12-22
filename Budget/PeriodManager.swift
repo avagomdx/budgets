@@ -236,6 +236,7 @@ enum PeriodManager {
         for item in (try? context.fetch(FetchDescriptor<IncomeSource>())) ?? [] { context.delete(item) }
         for item in (try? context.fetch(FetchDescriptor<FixedCostTemplate>())) ?? [] { context.delete(item) }
         for item in (try? context.fetch(FetchDescriptor<IncomingPayment>())) ?? [] { context.delete(item) }
+        for item in (try? context.fetch(FetchDescriptor<ExpensePart>())) ?? [] { context.delete(item) }
         context.saveOrReport()
         SpendingHistory.shared.clear()
     }
@@ -262,15 +263,14 @@ enum PeriodManager {
 
     static func spent(in period: BudgetPeriod, expenses: [Expense]) -> Decimal {
         expenses.reduce(0) { total, expense in
-            period.contains(expense.date) ? total + expense.money : total
+            period.contains(expense.date) ? total + expense.netMoney : total
         }
     }
 
     static func spent(in period: BudgetPeriod, category: BudgetCategory, expenses: [Expense]) -> Decimal {
-        let id = category.persistentModelID
-        return expenses.reduce(0) { total, expense in
-            guard period.contains(expense.date), expense.category?.persistentModelID == id else { return total }
-            return total + expense.money
+        expenses.reduce(0) { total, expense in
+            guard period.contains(expense.date), let share = expense.share(in: category) else { return total }
+            return total + share
         }
     }
 
@@ -326,7 +326,7 @@ enum PeriodManager {
             planned = Array(repeating: 0, count: periods.count)
             for expense in expenses {
                 if let index = Self.index(of: expense.date, in: periods) {
-                    spent[index] += expense.money
+                    spent[index] += expense.netMoney
                 }
             }
             let payments = (try? context.fetch(FetchDescriptor<PlannedPayment>())) ?? []

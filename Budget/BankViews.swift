@@ -999,7 +999,7 @@ struct TransactionImportView: View {
 
             // Remember which category you used for a merchant before.
             var remembered: [String: BudgetCategory] = [:]
-            for expense in expenses.sorted(by: { $0.date < $1.date }) where expense.source == "bank" {
+            for expense in expenses.sorted(by: { $0.date < $1.date }) where expense.source == "bank" && !expense.hasParts {
                 if let category = expense.category {
                     remembered[MerchantKey.make(expense.note)] = category
                 }

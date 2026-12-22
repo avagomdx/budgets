@@ -124,38 +124,6 @@ struct PeriodSwitcher: View {
     }
 }
 
-/// Progress bar for spent vs. budget.
-struct BudgetBar: View {
-    let spent: Decimal
-    let budget: Decimal
-    let color: Color
-
-    private var isOver: Bool { spent > budget }
-
-    var body: some View {
-        if budget > 0 {
-            VStack(alignment: .leading, spacing: 4) {
-                ProgressView(value: min(max(spent, 0), budget).double, total: budget.double)
-                    .tint(isOver ? .red : color)
-                HStack {
-                    if isOver {
-                        Text("\((spent - budget).asCurrency) over")
-                            .foregroundStyle(.red)
-                    } else {
-                        Text("\((budget - spent).asCurrency) left")
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Text("of \(budget.asCurrency)")
-                        .foregroundStyle(.secondary)
-                }
-                .font(.caption)
-                .monospacedDigit()
-            }
-        }
-    }
-}
-
 /// A label + amount row, e.g. "Income   + € 3,000.00"
 struct AmountRow: View {
     let title: String
@@ -203,10 +171,24 @@ struct ExpenseRow: View {
     let expense: Expense
     /// Show the date instead of the category as subtitle (useful in category detail).
     var showDate = false
+    /// In a category's own list: show what it cost you in that category.
+    var category: BudgetCategory? = nil
+
+    private var amount: Decimal {
+        category.flatMap { expense.share(in: $0) } ?? expense.money
+    }
+
+    /// Under the amount, when it isn't simply what you paid.
+    private var amountNote: String? {
+        if category != nil {
+            return amount == expense.money ? nil : "of " + expense.money.asCurrency
+        }
+        return expense.repaidMoney == 0 ? nil : expense.netMoney.asCurrency + " for you"
+    }
 
     var body: some View {
         HStack(spacing: 12) {
-            CategoryIcon(category: expense.category)
+            CategoryIcon(category: category ?? expense.category)
             VStack(alignment: .leading, spacing: 2) {
                 Text(expense.note.isEmpty ? (expense.category?.name ?? "Expense") : expense.note)
                     .lineLimit(1)
@@ -217,10 +199,16 @@ struct ExpenseRow: View {
                             .foregroundStyle(.orange)
                         Text("·")
                     }
-                    Text(showDate ? expense.date.dayTitle : (expense.category?.name ?? "No category"))
+                    Text(showDate ? expense.date.dayTitle : (expense.categoryText ?? "No category"))
+                        .lineLimit(1)
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                if let shared = expense.sharedText {
+                    Label(shared, systemImage: "person.2.fill")
+                        .font(.caption)
+                        .foregroundStyle(expense.isWaitingForOthers ? Color.orange : Color.green)
+                }
             }
             Spacer()
             if expense.isCash {
@@ -240,10 +228,17 @@ struct ExpenseRow: View {
                     .frame(width: 8, height: 8)
                     .accessibilityLabel("To check")
             }
-            Text(expense.money < 0 ? "+ " + (-expense.money).asCurrency : "− " + expense.money.asCurrency)
-                .monospacedDigit()
-                .fontWeight(.medium)
-                .foregroundStyle(expense.money < 0 ? Color.green : Color.primary)
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(amount < 0 ? "+ " + (-amount).asCurrency : "− " + amount.asCurrency)
+                    .fontWeight(.medium)
+                    .foregroundStyle(amount < 0 ? Color.green : Color.primary)
+                if let amountNote {
+                    Text(amountNote)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .monospacedDigit()
         }
         .contentShape(Rectangle())
     }

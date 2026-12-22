@@ -166,7 +166,7 @@ enum BankSync {
         let rules = (try? context.fetch(FetchDescriptor<CategoryRule>())) ?? []
 
         var remembered: [String: BudgetCategory] = [:]
-        for expense in expenses.sorted(by: { $0.date < $1.date }) where expense.source == "bank" && !expense.needsReview {
+        for expense in expenses.sorted(by: { $0.date < $1.date }) where expense.source == "bank" && !expense.needsReview && !expense.hasParts {
             if let category = expense.category {
                 remembered[MerchantKey.make(expense.note)] = category
             }

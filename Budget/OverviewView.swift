@@ -22,6 +22,9 @@ struct OverviewView: View {
     @State private var showingMoneyCheck = false
     @State private var editingPlanned: PlannedPayment?
     @State private var deletingCategory: BudgetCategory?
+    @State private var editingCategory: BudgetCategory?
+    @State private var addingCategory = false
+    @State private var showingBudgets = false
     @State private var updates = AppUpdates.shared
 
     private var hasBank: Bool {
@@ -85,6 +88,17 @@ struct OverviewView: View {
             }
             .navigationDestination(isPresented: $showingMoneyCheck) {
                 MoneyNowView()
+            }
+            .navigationDestination(isPresented: $showingBudgets) {
+                if let period {
+                    PeriodBudgetsView(period: period)
+                }
+            }
+            .sheet(isPresented: $addingCategory) {
+                CategoryEditSheet(category: nil, period: period)
+            }
+            .sheet(item: $editingCategory) { category in
+                CategoryEditSheet(category: category, period: period)
             }
             .sheet(item: $editingPlanned) { payment in
                 PlannedPaymentEditView(payment: payment, defaultDate: payment.date)
@@ -201,46 +215,68 @@ struct OverviewView: View {
 
         upcomingSection(for: period)
 
-        // This week, your weekly average and your budget per week: only for the current period.
+        // Your weekly average and your budget per week: only for the current period.
         let weekly = period.isCurrent
             ? WeeklySpending.make(period: period, categories: categories,
                                   data: SpendingAnalysis.Inputs(context: context, expenses: expenses,
                                                                 categories: categories, periods: periods))
             : [:]
 
+        let perCategory = categories.map { PeriodManager.spent(in: period, category: $0, expenses: expenses) }
+        let withoutCategory = spent - perCategory.reduce(0, +)
+
         Section {
-            ForEach(categories) { category in
+            ForEach(Array(categories.enumerated()), id: \.element.persistentModelID) { index, category in
                 NavigationLink {
                     CategoryDetailView(category: category, period: period)
                 } label: {
                     BudgetRow(category: category,
                               budget: period.budget(for: category),
-                              spent: PeriodManager.spent(in: period, category: category, expenses: expenses),
+                              spent: perCategory[index],
                               fixed: PeriodManager.fixedCosts(in: period, category: category),
                               week: weekly[category.persistentModelID])
                 }
-                // Swipe left to delete (asks first).
+                // Swipe left to change or delete (asks first).
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                     Button(role: .destructive) {
                         deletingCategory = category
                     } label: {
                         Label("Delete", systemImage: "trash")
                     }
+                    Button {
+                        editingCategory = category
+                    } label: {
+                        Label("Edit", systemImage: "pencil")
+                    }
+                    .tint(.blue)
                 }
             }
             // Touch and hold a category, then drag it to reorder.
             .onMove(perform: moveCategories)
-            NavigationLink {
-                PeriodBudgetsView(period: period)
-            } label: {
-                LabeledContent {
-                    Text(period.totalBudgets.asCurrency).monospacedDigit()
+
+            // Otherwise the rows wouldn't add up to the total above them.
+            if withoutCategory != 0 {
+                NavigationLink {
+                    UncategorizedPaymentsView(period: period)
                 } label: {
-                    Label("All budgets", systemImage: "slider.horizontal.3")
+                    HStack(spacing: 12) {
+                        CategoryIcon(category: nil)
+                        Text("No category")
+                        Spacer()
+                        Text(withoutCategory.asCurrency)
+                            .monospacedDigit()
+                            .font(.subheadline.weight(.medium))
+                    }
                 }
             }
+
+            Button {
+                addingCategory = true
+            } label: {
+                Label("Add category", systemImage: "plus")
+            }
         } header: {
-            Text("Budgets")
+            BudgetsHeader(spent: spent, budget: period.totalBudgets) { showingBudgets = true }
         }
 
         if bankConnections.isEmpty && !bankPromptDismissed {
@@ -385,14 +421,59 @@ private struct LeftToSpendCard: View {
     }
 }
 
+/// "Budgets", with what you spent of all budgets together next to it. Tap it to change them all.
+private struct BudgetsHeader: View {
+    let spent: Decimal
+    let budget: Decimal
+    let action: () -> Void
+
+    private var isOver: Bool { budget > 0 && spent > budget }
+
+    private var note: String {
+        guard budget > 0 else { return "No budgets yet" }
+        return isOver ? "\((spent - budget).asCurrency) over" : "\((budget - spent).asCurrency) left"
+    }
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text("Budgets")
+            Spacer()
+            Button(action: action) {
+                HStack(spacing: 6) {
+                    VStack(alignment: .trailing, spacing: 1) {
+                        Text(budget > 0 ? spent.asCurrency + " of " + budget.asCurrency : spent.asCurrency + " spent")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(isOver ? Color.red : Color.primary)
+                        Text(note)
+                            .font(.caption)
+                            .foregroundStyle(isOver ? Color.red : Color.secondary)
+                    }
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Shows all budgets")
+        }
+        .textCase(nil)
+    }
+}
+
 private struct BudgetRow: View {
     let category: BudgetCategory
     /// This period's budget for the category.
     let budget: Decimal
     let spent: Decimal
     let fixed: Decimal
-    /// This week (Monday to Sunday), your weekly average and budget per week; nil for other periods.
+    /// Your weekly average and budget per week; nil for other periods.
     var week: WeeklySpending.Numbers? = nil
+
+    private var isOver: Bool { budget > 0 && spent > budget }
 
     private var fixedNote: String {
         "Fixed \(fixed.asCurrency) · Total \((spent + fixed).asCurrency)"
@@ -400,6 +481,12 @@ private struct BudgetRow: View {
 
     private var amountText: String {
         budget > 0 ? spent.asCurrency + " of " + budget.asCurrency : spent.asCurrency
+    }
+
+    /// You usually spend more in a week than this budget allows.
+    private var averageIsHigh: Bool {
+        guard let average = week?.average, let weeklyBudget = week?.weeklyBudget else { return false }
+        return average > weeklyBudget
     }
 
     var body: some View {
@@ -412,11 +499,22 @@ private struct BudgetRow: View {
                     Text(amountText)
                         .monospacedDigit()
                         .font(.subheadline.weight(.medium))
-                        .foregroundStyle(budget > 0 && spent > budget ? Color.red : Color.primary)
+                        .foregroundStyle(isOver ? Color.red : Color.primary)
                 }
-                BudgetBar(spent: spent, budget: budget, color: category.color)
-                if let week {
-                    weekLine(week)
+                if budget > 0 {
+                    ProgressView(value: min(max(spent, 0), budget).double, total: budget.double)
+                        .tint(isOver ? .red : category.color)
+                }
+                HStack(alignment: .top, spacing: 8) {
+                    if budget > 0 {
+                        number(isOver ? "Over" : "Left", abs(budget - spent), color: isOver ? .red : .primary)
+                    }
+                    if let average = week?.average {
+                        number("Average / week", average, color: averageIsHigh ? .orange : .primary)
+                    }
+                    if let weeklyBudget = week?.weeklyBudget {
+                        number("Budget / week", weeklyBudget)
+                    }
                 }
                 if fixed > 0 {
                     Text(fixedNote)
@@ -428,29 +526,22 @@ private struct BudgetRow: View {
         }
         .padding(.vertical, 4)
     }
-}
 
-extension BudgetRow {
-    /// "This week € 58,40 · avg € 87,10 · € 93,33 a week": orange when this week is over the weekly budget.
-    @ViewBuilder
-    fileprivate func weekLine(_ week: WeeklySpending.Numbers) -> some View {
-        let over = week.weeklyBudget.map { week.thisWeek > $0 } ?? false
-        HStack(spacing: 4) {
-            Text("This week " + week.thisWeek.asCurrency)
-                .foregroundStyle(over ? Color.orange : Color.secondary)
-                .fontWeight(over ? .semibold : .regular)
-            if let average = week.average {
-                Text("· avg " + average.asCurrency)
-            }
-            if let weeklyBudget = week.weeklyBudget {
-                Text("· " + weeklyBudget.asCurrency + " a week")
-            }
+    /// A small label with its amount under it; the columns line up from row to row.
+    private func number(_ title: String, _ amount: Decimal, color: Color = .primary) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(title)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+            Text(amount.asCurrency)
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(color)
+                .monospacedDigit()
         }
-        .font(.caption2)
-        .foregroundStyle(.secondary)
-        .monospacedDigit()
         .lineLimit(1)
-        .minimumScaleFactor(0.8)
+        .minimumScaleFactor(0.7)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 }
 

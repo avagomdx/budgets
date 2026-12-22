@@ -32,9 +32,9 @@ struct CategoryDetailView: View {
     var body: some View {
         let id = category.persistentModelID
         let items = expenses.filter {
-            $0.category?.persistentModelID == id && period.contains($0.date)
+            period.contains($0.date) && $0.share(in: category) != nil
         }
-        let spent = items.reduce(Decimal(0)) { $0 + $1.money }
+        let spent = items.reduce(Decimal(0)) { $0 + ($1.share(in: category) ?? 0) }
         let fixedItems = period.sortedFixedCosts.filter { $0.category?.persistentModelID == id }
         let fixedTotal = fixedItems.reduce(Decimal(0)) { $0 + $1.money }
         let budget = PeriodManager.effectiveBudget(category: category, period: period,
@@ -110,7 +110,7 @@ struct CategoryDetailView: View {
                     Button {
                         editing = expense
                     } label: {
-                        ExpenseRow(expense: expense, showDate: true)
+                        ExpenseRow(expense: expense, showDate: true, category: category)
                     }
                     .buttonStyle(.plain)
                 }
