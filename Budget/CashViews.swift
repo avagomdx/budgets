@@ -193,25 +193,14 @@ struct CashWalletView: View {
     }
 
     var body: some View {
+        // Read, so the numbers update when you count your cash.
+        let _ = countedAtValue
         let balance = CashWallet.balance(expenses: expenses, withdrawals: withdrawals, planned: planned)
         let items = movements
 
         List {
             Section {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("In your wallet")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                    Text(balance.asCurrency)
-                        .font(.system(size: 36, weight: .bold, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(balance < 0 ? Color.red : Color.primary)
-                    Text(countedText)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.vertical, 4)
-                .id(countedAtValue)
+                AmountHeader(title: "In your wallet", amount: balance, note: countedText)
                 Button {
                     counting = true
                 } label: {

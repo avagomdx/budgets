@@ -33,9 +33,9 @@ struct ExpenseFormView: View {
     /// still works while the payment is being turned into something else (and deleted).
     private let isFromBank: Bool
 
-    init(expense: Expense? = nil) {
+    init(expense: Expense? = nil, amountText: String = "") {
         self.expense = expense
-        _amountText = State(initialValue: expense?.money.editableAmount ?? "")
+        _amountText = State(initialValue: expense?.money.editableAmount ?? amountText)
         _date = State(initialValue: expense?.date ?? .now)
         _note = State(initialValue: expense?.note ?? "")
         _selectedCategory = State(initialValue: expense?.category)
@@ -231,9 +231,9 @@ struct ExpenseFormView: View {
                     .onSubmit { if canSave { save() } }
             }
             // Date (defaults to today)
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 fieldIcon("calendar")
-                    .padding(.trailing, 4)
+                    .padding(.trailing, 6)
                 dayChip("Today", daysAgo: 0)
                 dayChip("Yesterday", daysAgo: 1)
                 Spacer(minLength: 0)
@@ -332,9 +332,11 @@ struct ExpenseFormView: View {
             Haptics.selection()
         } label: {
             Text(title)
-                .font(.subheadline.weight(.medium))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 7)
+                .font(.footnote.weight(.medium))
+                .lineLimit(1)
+                .fixedSize()
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
                 .foregroundStyle(isSelected ? Color.white : Color.primary)
                 .background(isSelected ? Color.accentColor : Color(uiColor: .secondarySystemFill),
                             in: Capsule())

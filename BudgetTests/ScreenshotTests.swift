@@ -103,14 +103,14 @@ final class ScreenshotTests: XCTestCase {
     }
 
     /// Shows a screen in a window of its own and saves what it looks like.
-    private func save(_ name: String, height: CGFloat = 874, dark: Bool = false, _ view: some View) throws {
+    private func save(_ name: String, height: CGFloat = 874, dark: Bool = false, wait: TimeInterval = 1.5, _ view: some View) throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.frame = CGRect(x: 0, y: 0, width: 402, height: height)
         window.overrideUserInterfaceStyle = dark ? .dark : .light
         window.rootViewController = UIHostingController(rootView: view.modelContainer(container))
         window.makeKeyAndVisible()
-        RunLoop.main.run(until: .now.addingTimeInterval(1.5))
+        RunLoop.main.run(until: .now.addingTimeInterval(wait))
         let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
             window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
         }
@@ -120,7 +120,7 @@ final class ScreenshotTests: XCTestCase {
     }
 
     func testScreens() throws {
-        try save("1-home", height: 1500, MainView())
+        try save("1-home", height: 1500, wait: 4, MainView())
         try save("2-transactions", height: 1300, ExpensesView(showingAdd: .constant(false)))
         try save("3-shared", height: 1200, NavigationStack { SplitExpenseView(expense: dinner) })
         try save("4-parts", height: 1300, ExpenseFormView(expense: shopping))
@@ -132,6 +132,8 @@ final class ScreenshotTests: XCTestCase {
         let groceries = try XCTUnwrap(context.fetch(FetchDescriptor<BudgetCategory>()).first { $0.name == "Groceries" })
         let period = try XCTUnwrap(context.fetch(FetchDescriptor<BudgetPeriod>()).first)
         try save("11-new-payment", ExpenseFormView())
+        UserDefaults.standard.set("Groceries", forKey: "lastCategoryName")
+        try save("11b-new-payment-filled", ExpenseFormView(amountText: "12.50"))
         try save("12-plan", height: 1300, PlanView())
         try save("13-settings", height: 1400, SettingsView())
         try save("14-category", height: 1200, CategoryEditSheet(category: groceries, period: period))
@@ -161,7 +163,7 @@ final class ScreenshotTests: XCTestCase {
         for item in try context.fetch(FetchDescriptor<Expense>()).prefix(3) {
             item.needsReview = true
         }
-        try save("32-to-check", height: 1200, ExpensesView(showingAdd: .constant(false)))
+        try save("32-to-check", height: 1200, wait: 3, ExpensesView(showingAdd: .constant(false)))
 
         // The sync, by itself and pulled down.
         let progress = SyncProgress.shared

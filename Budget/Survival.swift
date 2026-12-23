@@ -440,14 +440,19 @@ private struct PaydayCard: View {
 
     private var status: some View {
         let isFine = left >= 0
-        return Label(isFine ? "You'll make it" : "Not enough",
-                     systemImage: isFine ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(isFine ? Color.green : Color.red)
-            .padding(.horizontal, 9)
-            .padding(.vertical, 5)
-            .background((isFine ? Color.green : Color.red).opacity(0.14), in: Capsule())
-            .fixedSize()
+        // Not a Label: in a list, that one stretches to the row.
+        return HStack(spacing: 4) {
+            Image(systemName: isFine ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                .contentTransition(.symbolEffect(.replace))
+            Text(isFine ? "You'll make it" : "Not enough")
+        }
+        .font(.caption.weight(.semibold))
+        .foregroundStyle(isFine ? Color.green : Color.red)
+        .lineLimit(1)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 5)
+        .background((isFine ? Color.green : Color.red).opacity(0.14), in: Capsule())
+        .layoutPriority(1)
     }
 
     private var moneyNote: String {
@@ -496,6 +501,11 @@ struct MoneyNowView: View {
         let cash = CashWallet.balance(expenses: expenses, withdrawals: withdrawals, planned: planned)
 
         List {
+            Section {
+                AmountHeader(title: "Bank and cash together", amount: (bank ?? 0) + cash,
+                             note: hasBank ? Money.bankUpdated.map { "Updated " + $0.formatted(.relative(presentation: .named)) } : nil)
+            }
+
             if hasBank {
                 Section {
                     ForEach(accounts) { account in
@@ -570,11 +580,6 @@ struct MoneyNowView: View {
             } header: {
                 Text("Cash")
             }
-
-            Section {
-                AmountRow(title: "Money now", amount: (bank ?? 0) + cash)
-                    .fontWeight(.semibold)
-            }
         }
         .navigationTitle("Money now")
         .navigationBarTitleDisplayMode(.inline)
@@ -622,7 +627,16 @@ struct StillToPayView: View {
         let costs = period.sortedFixedCosts
         let open = planned.filter { period.contains($0.date) && !$0.isPaid }
 
+        let fixedLeft = costs.reduce(Decimal(0)) {
+            $0 + max(FixedCostStatus.stillToPay($1, templates: templates, hasBank: hasBank), 0)
+        }
+
         List {
+            Section {
+                AmountHeader(title: "Still going out before payday",
+                             amount: fixedLeft + open.reduce(Decimal(0)) { $0 + $1.money })
+            }
+
             Section {
                 ForEach(costs) { cost in
                     fixedRow(cost)
@@ -673,6 +687,7 @@ struct StillToPayView: View {
                 Image(systemName: paid ? "checkmark.circle.fill" : "circle")
                     .font(.title3)
                     .foregroundStyle(paid ? Color.green : Color.secondary)
+                    .contentTransition(.symbolEffect(.replace))
             }
             .buttonStyle(.borderless)
             .accessibilityLabel(paid ? "Paid" : "Not paid yet")
@@ -683,16 +698,18 @@ struct StillToPayView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
-            Text(left.asCurrency)
-                .monospacedDigit()
+            AmountText(amount: left)
                 .foregroundStyle(paid ? Color.secondary : Color.primary)
         }
     }
 
     private func setPaid(_ cost: PeriodFixedCost, paid: Bool, unpaid: Bool) {
-        cost.markedPaid = paid
-        cost.markedUnpaid = unpaid
-        context.saveOrReport()
+        Haptics.light()
+        withAnimation(.budgetChange) {
+            cost.markedPaid = paid
+            cost.markedUnpaid = unpaid
+            context.saveOrReport()
+        }
         Notifications.rescheduleFixedCosts(context: context)
     }
 

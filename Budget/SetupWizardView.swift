@@ -205,7 +205,7 @@ struct SetupWizardView: View {
     }
 
     private var bottomButton: some View {
-        Button {
+        BottomButton(title: bottomButtonTitle) {
             if step == .summary {
                 if buffer < 0 {
                     showingOverBudgetAlert = true
@@ -215,16 +215,7 @@ struct SetupWizardView: View {
             } else {
                 move(by: 1)
             }
-        } label: {
-            Text(bottomButtonTitle)
-                .font(.headline)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 4)
         }
-        .buttonStyle(.borderedProminent)
-        .controlSize(.large)
-        .padding(.horizontal)
-        .padding(.bottom, 8)
     }
 
     private var bottomButtonTitle: String {

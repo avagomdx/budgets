@@ -144,6 +144,33 @@ struct PartsBar: View {
 
 // MARK: - Rows
 
+/// The big number at the top of a screen: what it's about before how it's made up.
+struct AmountHeader: View {
+    let title: String
+    let amount: Decimal
+    var note: String? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            AmountText(amount: amount)
+                .font(.system(size: 36, weight: .bold, design: .rounded))
+                .foregroundStyle(amount < 0 ? Color.red : Color.primary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            if let note {
+                Text(note)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
+    }
+}
+
 /// A title with a colored icon in front, as in Settings and Plan.
 struct IconLabel: View {
     let title: String
@@ -217,7 +244,7 @@ struct AmountTile: View {
     }
 }
 
-/// The main button of a form, at the bottom where your thumb is.
+/// The main button of a form, at the bottom where your thumb is. What scrolls behind it fades out.
 struct BottomButton: View {
     let title: String
     var isEnabled = true
@@ -227,16 +254,29 @@ struct BottomButton: View {
         Button(action: action) {
             Text(title)
                 .font(.headline)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .contentTransition(.numericText())
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 4)
+                .padding(.vertical, 16)
+                .padding(.horizontal, 16)
+                .foregroundStyle(isEnabled ? Color.white : Color.secondary)
+                .background(isEnabled ? Color.accentColor : Color(uiColor: .systemGray4), in: Capsule())
+                .contentShape(Capsule())
         }
-        .buttonStyle(.borderedProminent)
-        .controlSize(.large)
+        .buttonStyle(PressableStyle())
         .disabled(!isEnabled)
         .animation(.budgetTap, value: isEnabled)
-        .padding(.horizontal)
-        .padding(.vertical, 8)
-        .background(.bar)
+        .padding(.horizontal, 16)
+        .padding(.top, 20)
+        .padding(.bottom, 8)
+        .background {
+            LinearGradient(colors: [Color(uiColor: .systemGroupedBackground).opacity(0),
+                                    Color(uiColor: .systemGroupedBackground).opacity(0.95)],
+                           startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.45))
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+        }
     }
 }
 

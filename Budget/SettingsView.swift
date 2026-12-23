@@ -190,7 +190,11 @@ struct SettingsView: View {
             Button(role: .destructive) {
                 confirmingReset = true
             } label: {
-                Label("Reset all data and run setup", systemImage: "trash")
+                HStack(spacing: 12) {
+                    CategoryIcon(icon: "trash.fill", color: .red, size: 30)
+                    Text("Reset all data and run setup")
+                        .foregroundStyle(.red)
+                }
             }
         } header: {
             Text("Data")

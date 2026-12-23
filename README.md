@@ -14,6 +14,8 @@ A simple personal iOS app for budgeting from payday to payday.
 - Extra income during a period (refunds, Tikkies)
 - Category budgets per period, optionally carrying over what's left
 - Bank sync you can follow: pull down and the app shows step by step what it's doing; when it syncs by itself (every time you open the app) you just keep going, with a small button to see the steps
+- Home answers first: what's left at payday and whether you'll make it, with your money, what still goes out and your budgets as tiles you can tap
+- About 390 icons for categories and savings goals, by subject and with search in English and Dutch ("coffee", "vakantie"); icons that go with the name come first
 - Home shows what you spent of all budgets together, and per category what's left, your average per week (last 8 weeks) and your budget per week
 - One payment in several categories: type what goes to the others, the main one keeps the rest
 - Or let a payment count in full for more than one category ("Vacation, also Gifts"): it's in both budgets, but only once in your totals and in the forecast
