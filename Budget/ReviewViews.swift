@@ -285,7 +285,7 @@ struct ReviewView: View {
         .navigationTitle("To check")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable {
-            await BankSync.syncIfNeeded(context: context, force: true)
+            BankSync.syncNow(context: context)
         }
     }
 }

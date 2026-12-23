@@ -71,6 +71,28 @@ enum BankSync {
         UserDefaults.standard.set(Array(ids.suffix(4000)), forKey: dismissedKey)
     }
 
+    /// You asked for it (pulled down): syncs with the whole app covered by what's happening (see
+    /// `SyncCover`). Doesn't wait for it, so the pull-down spinner goes away. When the app is
+    /// already syncing by itself, that sync is shown instead of starting a second one.
+    static func syncNow(context: ModelContext) {
+        guard canSync(context: context) else { return }
+        SyncProgress.shared.cover()
+        guard !isSyncing else { return }
+        // Its own task: the one of a pull-down is cancelled when the list changes.
+        Task {
+            await syncIfNeeded(context: context, force: true)
+            IncomingPayments.releaseOrphans(context: context)
+        }
+    }
+
+    private static func validConnections(context: ModelContext) -> [BankConnection] {
+        ((try? context.fetch(FetchDescriptor<BankConnection>())) ?? []).filter(\.isValid)
+    }
+
+    private static func canSync(context: ModelContext) -> Bool {
+        !validConnections(context: context).isEmpty && !BankSettings.appID.isEmpty && BankSettings.hasPrivateKey
+    }
+
     /// Fetches new bank transactions and adds them as expenses to check.
     /// Runs every time you open the app (at most once a minute), telling the banks you're using it.
     /// If that can't be told, it's a background fetch: at most once an hour, because many banks
@@ -78,14 +100,19 @@ enum BankSync {
     @discardableResult
     static func syncIfNeeded(context: ModelContext, force: Bool = false) async -> Int {
         guard force || isEnabled else { return 0 }
-        let connections = ((try? context.fetch(FetchDescriptor<BankConnection>())) ?? []).filter(\.isValid)
-        guard !connections.isEmpty, !BankSettings.appID.isEmpty, BankSettings.hasPrivateKey else { return 0 }
-        guard !isSyncing else { return 0 }
+        guard canSync(context: context), !isSyncing else { return 0 }
         isSyncing = true
         defer { isSyncing = false }
+        let progress = SyncProgress.shared
+        let banks = validConnections(context: context).map { (id: $0.sessionID, name: $0.bankName) }
+        let checksFixedCosts = isMonitorDue && Notifications.isEnabled(.fixedCostChanges)
+        if force {
+            progress.start(banks: banks, checksFixedCosts: checksFixedCosts)
+        }
         await BankPresence.prepare()
         let wait: TimeInterval = BankPresence.isPresent ? 60 : 3600
-        if !force, let last = lastSync, Date.now.timeIntervalSince(last) < wait { return 0 }
+        // Covered now = you pulled down in the meantime, so don't skip it.
+        if !force, !progress.isCovering, let last = lastSync, Date.now.timeIntervalSince(last) < wait { return 0 }
 
         let periods = (try? context.fetch(FetchDescriptor<BudgetPeriod>(sortBy: [SortDescriptor(\.startDate)]))) ?? []
         let periodStart = periods.last(where: { $0.isCurrent })?.startDate
@@ -98,8 +125,18 @@ enum BankSync {
         let shouldLearn = FixedCostMatcher.needsLearning
         let fetchFrom = shouldLearn ? min(from, FixedCostMatcher.learningStart) : from
 
+        if !force {
+            progress.start(banks: banks, checksFixedCosts: checksFixedCosts)
+        }
+        progress.complete(SyncProgress.prepareID,
+                          detail: "Getting payments since " + fetchFrom.formatted(.dateTime.day().month(.wide)))
+
         do {
-            let all = try await BankLink.fetchTransactions(context: context, from: fetchFrom, includePending: true)
+            let all = try await BankLink.fetchTransactions(context: context, from: fetchFrom, includePending: true,
+                                                           onProgress: { progress.follow($0) })
+            progress.begin(SyncProgress.sortID, detail: "Finding categories and fixed costs")
+            // A moment to show that: the sorting itself keeps the screen busy.
+            try? await Task.sleep(for: .milliseconds(80))
             // Everything below works with booked payments; pending ones are handled at the end.
             let fetched = (transactions: all.transactions.filter { !$0.isPending }, ownIBANs: all.ownIBANs)
             let pending = all.transactions.filter(\.isPending)
@@ -127,11 +164,22 @@ enum BankSync {
             FixedCostMatcher.removeUncheckedFixedCosts(context: context)
             PlannedMatcher.absorbImportedExpenses(context: context)
             UserDefaults.standard.set(Date.now.timeIntervalSince1970, forKey: lastSyncKey)
-            await Money.refreshBankBalance(context: context)
+            progress.complete(SyncProgress.sortID, detail: added == 0 ? "Nothing new" : SyncProgress.countText(added))
+
+            progress.begin(SyncProgress.balanceID)
+            if await Money.refreshBankBalance(context: context) {
+                progress.complete(SyncProgress.balanceID)
+            } else {
+                progress.fail(SyncProgress.balanceID, detail: "The bank didn't give the balance this time.")
+            }
             Notifications.checkBudgets(context: context)
+            progress.begin(SyncProgress.fixedCostsID, detail: "Looking for changed prices, once a week")
             await runWeeklyMonitorIfDue(context: context)
+            progress.complete(SyncProgress.fixedCostsID)
+            progress.finish(added: added)
             return added
         } catch {
+            progress.stop(error)
             return 0
         }
     }
@@ -195,12 +243,14 @@ enum BankSync {
         return added
     }
 
+    private static var isMonitorDue: Bool {
+        Date.now.timeIntervalSince1970 - UserDefaults.standard.double(forKey: lastMonitorKey) > 7 * 86_400
+    }
+
     /// Once a week: look for fixed costs that changed price and new recurring payments.
     private static func runWeeklyMonitorIfDue(context: ModelContext) async {
-        let defaults = UserDefaults.standard
-        let last = defaults.double(forKey: lastMonitorKey)
-        guard Date.now.timeIntervalSince1970 - last > 7 * 86_400 else { return }
-        defaults.set(Date.now.timeIntervalSince1970, forKey: lastMonitorKey)
+        guard isMonitorDue else { return }
+        UserDefaults.standard.set(Date.now.timeIntervalSince1970, forKey: lastMonitorKey)
         guard Notifications.isEnabled(.fixedCostChanges),
               let result = try? await FixedCostMonitor.check(context: context) else { return }
         let count = result.changes.count + result.newPayments.count

@@ -98,6 +98,7 @@ struct MainView: View {
     @Query(filter: #Predicate<Expense> { $0.needsReview == true }) private var toReview: [Expense]
     @Query(filter: #Predicate<IncomingPayment> { $0.kindRaw == "" }) private var incomingToCheck: [IncomingPayment]
     @State private var showingAdd = false
+    @State private var syncProgress = SyncProgress.shared
 
     private var toReviewCount: Int { toReview.count + incomingToCheck.count }
 
@@ -121,8 +122,20 @@ struct MainView: View {
             SettingsView()
                 .tabItem { Label("Settings", systemImage: "gearshape") }
         }
+        .blur(radius: syncProgress.isCovering ? 7 : 0)
+        .animation(.smooth(duration: 0.35), value: syncProgress.isCovering)
+        // Syncing by itself: a small button. Pulled down to sync: over the whole app.
+        .overlay(alignment: .bottom) {
+            SyncButton()
+        }
+        .overlay {
+            SyncCover()
+        }
         .sheet(isPresented: $showingAdd) {
             ExpenseFormView()
+        }
+        .sheet(isPresented: $syncProgress.showsDetails) {
+            SyncDetailsView()
         }
         .fullScreenCover(item: Binding(get: { periodNeedingCheckIn }, set: { _ in })) { period in
             CheckInView(period: period)

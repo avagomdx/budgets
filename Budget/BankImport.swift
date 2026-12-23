@@ -420,7 +420,8 @@ enum BankLink {
     /// Transactions from all active connections since `from`, plus the IBANs of your own accounts.
     /// Booked transactions since `from`; with `includePending`, also ones the bank hasn't booked yet.
     static func fetchTransactions(context: ModelContext, from: Date, includePending: Bool = false,
-                                  longest: Bool = false) async throws
+                                  longest: Bool = false,
+                                  onProgress: ((BankFetchEvent) -> Void)? = nil) async throws
         -> (transactions: [FetchedTransaction], ownIBANs: Set<String>, failedAccounts: Int) {
         let connections = ((try? context.fetch(FetchDescriptor<BankConnection>())) ?? []).filter(\.isValid)
         guard !connections.isEmpty else { throw BankError.noConnections }
@@ -441,8 +442,12 @@ enum BankLink {
         var succeeded = 0
         var firstError: Error?
         for connection in connections {
-            var connectionOK = true
-            for account in (connection.accounts ?? []) where account.isEnabled {
+            var connectionError: Error?
+            let accounts = (connection.accounts ?? []).filter(\.isEnabled)
+            let countBefore = result.count
+            for (index, account) in accounts.enumerated() {
+                onProgress?(.account(bankID: connection.sessionID, name: account.displayName,
+                                     index: index + 1, count: accounts.count))
                 do {
                     let raw = try await client.transactions(accountUID: account.uid, from: from, longest: longest)
                     result.append(contentsOf: raw.compactMap { FetchedTransaction($0, account: account) }
@@ -450,13 +455,14 @@ enum BankLink {
                     succeeded += 1
                 } catch {
                     failed += 1
-                    connectionOK = false
+                    connectionError = connectionError ?? error
                     firstError = firstError ?? error
                 }
             }
-            if connectionOK {
+            if connectionError == nil {
                 connection.lastSyncedAt = .now
             }
+            onProgress?(.bank(bankID: connection.sessionID, payments: result.count - countBefore, error: connectionError))
         }
         context.saveOrReport()
         if succeeded == 0, let firstError {

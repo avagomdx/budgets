@@ -177,7 +177,7 @@ struct ExpensesView: View {
             }
             .navigationTitle("Transactions")
             .refreshable {
-                await BankSync.syncIfNeeded(context: context, force: true)
+                BankSync.syncNow(context: context)
             }
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {

@@ -44,7 +44,11 @@ jobs:
           echo "SIMULATOR=$UDID" >> "$GITHUB_ENV"
 
       - name: Build and run tests
+        env:
+          # ScreenshotTests saves pictures of a few screens (with made-up data) here.
+          TEST_RUNNER_SCREENSHOT_DIR: ${{ github.workspace }}/screenshots
         run: |
+          mkdir -p screenshots
           set +e
           xcodebuild \
             -project Budget.xcodeproj \
@@ -74,4 +78,12 @@ jobs:
         with:
           name: build-log
           path: build.log
+          if-no-files-found: ignore
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: screenshots
           if-no-files-found: ignore

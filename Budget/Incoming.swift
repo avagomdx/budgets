@@ -63,7 +63,7 @@ enum IncomingKind: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .payback: return "Paid back for a payment"
+        case .payback: return "Paid back to you"
         case .income: return "Salary or regular income"
         case .extra: return "Extra income"
         case .cash: return "Cash I deposited"
