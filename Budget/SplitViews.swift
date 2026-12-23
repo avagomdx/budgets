@@ -118,8 +118,7 @@ struct SplitExpenseView: View {
                 }
                 if let perPerson = expense.perPerson {
                     let expected = perPerson * Decimal(expense.splitOthers)
-                    ProgressView(value: min(max(expense.repaidMoney, 0), expected).double, total: expected.double)
-                        .tint(.green)
+                    FillBar(fraction: expense.repaidMoney.fraction(of: expected), color: .green)
                     HStack {
                         Text(expense.sharedText ?? "")
                         Spacer()

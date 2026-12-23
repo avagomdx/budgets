@@ -128,6 +128,9 @@ struct MainView: View {
         .overlay(alignment: .bottom) {
             SyncButton()
         }
+        .overlay(alignment: .top) {
+            ToastView()
+        }
         .overlay {
             SyncCover()
         }

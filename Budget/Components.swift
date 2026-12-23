@@ -55,72 +55,96 @@ struct PeriodSwitcher: View {
 
     private var subtitle: String {
         guard let selected else { return "" }
-        if selected.isCurrent { return "Current period" }
+        if selected.isCurrent {
+            let days = PeriodManager.daysLeft(in: selected)
+            return days == 1 ? "1 day to payday" : "\(days) days to payday"
+        }
         if selected.isUpcoming { return "Next period" }
         return "Earlier period"
     }
 
     var body: some View {
-        VStack(spacing: 8) {
-        HStack {
-            Button {
-                if let index = selectedIndex, index > 0 {
-                    selectedID = periods[index - 1].persistentModelID
+        VStack(spacing: 10) {
+            HStack {
+                arrow("chevron.left", label: "Previous period", isEnabled: (selectedIndex ?? 0) > 0) { step(by: -1) }
+                Spacer()
+                titles
+                Spacer()
+                arrow("chevron.right", label: "Next period", isEnabled: !isLast) { step(by: 1) }
+            }
+
+            if let selected, !selected.isCurrent {
+                Button {
+                    select(nil)
+                } label: {
+                    Label("Back to the current period", systemImage: "arrow.uturn.backward")
+                        .font(.subheadline)
                 }
-            } label: {
-                Image(systemName: "chevron.left").font(.headline)
-            }
-            .buttonStyle(.borderless)
-            .disabled((selectedIndex ?? 0) == 0)
-
-            Spacer()
-
-            VStack(spacing: 2) {
-                if let selected {
-                    Text(AppFormat.periodTitle(start: selected.startDate, lastDay: selected.lastDay))
-                        .font(.headline)
-                    Text(subtitle)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                } else {
-                    Text("No period").font(.headline)
+                .buttonStyle(.borderless)
+            } else if canPlanNext, let selected {
+                Button {
+                    let next = PeriodManager.planNextPeriod(after: selected, context: context)
+                    select(next.persistentModelID)
+                } label: {
+                    Label("Plan the next period", systemImage: "calendar.badge.plus")
+                        .font(.subheadline)
                 }
+                .buttonStyle(.borderless)
             }
-
-            Spacer()
-
-            Button {
-                if let index = selectedIndex, index < periods.count - 1 {
-                    selectedID = periods[index + 1].persistentModelID
-                }
-            } label: {
-                Image(systemName: "chevron.right").font(.headline)
-            }
-            .buttonStyle(.borderless)
-            .disabled(isLast)
-            .accessibilityLabel("Next period")
-        }
-
-        if let selected, !selected.isCurrent {
-            Button {
-                selectedID = nil
-            } label: {
-                Label("Back to the current period", systemImage: "arrow.uturn.backward")
-                    .font(.subheadline)
-            }
-            .buttonStyle(.borderless)
-        } else if canPlanNext, let selected {
-            Button {
-                let next = PeriodManager.planNextPeriod(after: selected, context: context)
-                selectedID = next.persistentModelID
-            } label: {
-                Label("Plan the next period", systemImage: "calendar.badge.plus")
-                    .font(.subheadline)
-            }
-            .buttonStyle(.borderless)
-        }
         }
         .padding(.vertical, 2)
+    }
+
+    private var titles: some View {
+        VStack(spacing: 2) {
+            if let selected {
+                Text(AppFormat.periodTitle(start: selected.startDate, lastDay: selected.lastDay))
+                    .font(.headline)
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                if selected.isCurrent {
+                    // How far along the period is.
+                    FillBar(fraction: elapsed(in: selected), height: 4)
+                        .frame(width: 130)
+                        .padding(.top, 4)
+                }
+            } else {
+                Text("No period").font(.headline)
+            }
+        }
+        .contentTransition(.numericText())
+    }
+
+    private func arrow(_ icon: String, label: String, isEnabled: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.subheadline.weight(.semibold))
+                .frame(width: 34, height: 34)
+                .background(Color(uiColor: .tertiarySystemFill), in: Circle())
+                // Easier to hit than it looks.
+                .padding(5)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .disabled(!isEnabled)
+        .opacity(isEnabled ? 1 : 0.4)
+        .accessibilityLabel(label)
+    }
+
+    private func step(by offset: Int) {
+        guard let index = selectedIndex, periods.indices.contains(index + offset) else { return }
+        select(periods[index + offset].persistentModelID)
+    }
+
+    private func select(_ id: PersistentIdentifier?) {
+        Haptics.selection()
+        withAnimation(.budgetChange) { selectedID = id }
+    }
+
+    private func elapsed(in period: BudgetPeriod) -> Double {
+        let length = period.endDate.timeIntervalSince(period.startDate)
+        return length > 0 ? Date.now.timeIntervalSince(period.startDate) / length : 0
     }
 }
 
@@ -143,8 +167,7 @@ struct AmountRow: View {
                 }
             }
             Spacer()
-            Text(sign + amount.asCurrency)
-                .monospacedDigit()
+            AmountText(amount: amount, sign: sign)
                 .foregroundStyle(color)
         }
     }

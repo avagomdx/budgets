@@ -124,12 +124,12 @@ struct SettingsView: View {
             NavigationLink {
                 CategoriesSettingsView()
             } label: {
-                Label("Categories", systemImage: "tag")
+                IconLabel("Categories", icon: "tag.fill", color: .orange)
             }
             NavigationLink {
                 NotificationsSecurityView()
             } label: {
-                Label("Notifications & Face ID", systemImage: "bell.badge")
+                IconLabel("Notifications & Face ID", icon: "bell.badge.fill", color: .red)
             }
         } footer: {
             Text("Income, fixed costs and budgets are in the Plan tab.")
@@ -141,17 +141,17 @@ struct SettingsView: View {
             NavigationLink {
                 BankSettingsView()
             } label: {
-                Label("Bank connections", systemImage: "building.columns")
+                IconLabel("Bank connections", icon: "building.columns.fill", color: .blue)
             }
             NavigationLink {
                 RulesView()
             } label: {
-                Label("Category rules", systemImage: "wand.and.stars")
+                IconLabel("Category rules", icon: "wand.and.stars", color: .purple)
             }
             NavigationLink {
                 ShopTypesView()
             } label: {
-                Label("Shop types", systemImage: "storefront")
+                IconLabel("Shop types", icon: "storefront.fill", color: .teal)
             }
         } header: {
             Text("Bank")
@@ -168,29 +168,33 @@ struct SettingsView: View {
                 LabeledContent {
                     Text(AutoBackup.shared.isOn ? "On" : "Off")
                 } label: {
-                    Label("Automatic backup", systemImage: "icloud")
+                    IconLabel("Automatic backup", icon: "icloud.fill", color: .cyan)
                 }
             }
             Button {
                 share { try BackupManager.writeBackupFile(context: context) }
             } label: {
-                Label("Back up all data", systemImage: "externaldrive.badge.plus")
+                IconLabel("Back up all data", icon: "arrow.up.doc.fill", color: .indigo)
             }
             Button {
                 importing = true
             } label: {
-                Label("Restore from backup", systemImage: "externaldrive.badge.timemachine")
+                IconLabel("Restore from backup", icon: "arrow.counterclockwise", color: .indigo)
             }
             Button {
                 share { try BackupManager.writeCSV(context: context) }
             } label: {
-                Label("Export to CSV (Excel)", systemImage: "tablecells")
+                IconLabel("Export to CSV (Excel)", icon: "tablecells.fill", color: .green)
             }
 
             Button(role: .destructive) {
                 confirmingReset = true
             } label: {
-                Label("Reset all data and run setup", systemImage: "arrow.counterclockwise")
+                HStack(spacing: 12) {
+                    CategoryIcon(icon: "trash.fill", color: .red, size: 30)
+                    Text("Reset all data and run setup")
+                        .foregroundStyle(.red)
+                }
             }
         } header: {
             Text("Data")
@@ -207,7 +211,7 @@ struct SettingsView: View {
                 checkForUpdates()
             } label: {
                 HStack {
-                    Label("Check for updates", systemImage: "arrow.down.app")
+                    IconLabel("Check for updates", icon: "arrow.down.app.fill", color: .blue)
                     Spacer()
                     if checkingUpdates { ProgressView() }
                 }
@@ -252,11 +256,13 @@ struct SettingsView: View {
             Button {
                 changingPayday = true
             } label: {
-                LabeledContent("Salary arrives on day") {
+                LabeledContent {
                     HStack(spacing: 6) {
                         Text("\(paydayDay)")
                         Image(systemName: "pencil").foregroundStyle(.secondary)
                     }
+                } label: {
+                    IconLabel("Salary arrives on day", icon: "calendar", color: .green)
                 }
             }
             .buttonStyle(.plain)

@@ -19,12 +19,11 @@ struct OverviewView: View {
     @State private var confirmingEarlyStart = false
     @State private var confirmingRemovePlanned = false
     @State private var showingBankSetup = false
-    @State private var showingMoneyCheck = false
+    @State private var destination: HomeDestination?
     @State private var editingPlanned: PlannedPayment?
     @State private var deletingCategory: BudgetCategory?
     @State private var editingCategory: BudgetCategory?
     @State private var addingCategory = false
-    @State private var showingBudgets = false
     @State private var updates = AppUpdates.shared
 
     private var hasBank: Bool {
@@ -86,12 +85,11 @@ struct OverviewView: View {
             .navigationDestination(isPresented: $showingBankSetup) {
                 BankSettingsView()
             }
-            .navigationDestination(isPresented: $showingMoneyCheck) {
-                MoneyNowView()
-            }
-            .navigationDestination(isPresented: $showingBudgets) {
-                if let period {
-                    PeriodBudgetsView(period: period)
+            .navigationDestination(item: $destination) { place in
+                switch place {
+                case .money: MoneyNowView()
+                case .stillToPay(let period): StillToPayView(period: period)
+                case .budgets(let period): PeriodBudgetsView(period: period)
                 }
             }
             .sheet(isPresented: $addingCategory) {
@@ -136,7 +134,7 @@ struct OverviewView: View {
             }
             .disabled(!canStartEarly)
             Button {
-                showingMoneyCheck = true
+                destination = .money
             } label: {
                 Label("Money now (bank and cash)", systemImage: "banknote")
             }
@@ -201,7 +199,7 @@ struct OverviewView: View {
         }
 
         if period.isCurrent || period.isUpcoming {
-            SurvivalSections()
+            SurvivalSections(destination: $destination, showsNextOpen: period.isUpcoming)
         } else {
             Section {
                 Button {
@@ -272,8 +270,7 @@ struct OverviewView: View {
                         CategoryIcon(category: nil)
                         Text("No category")
                         Spacer()
-                        Text(withoutCategory.asCurrency)
-                            .monospacedDigit()
+                        AmountText(amount: withoutCategory)
                             .font(.subheadline.weight(.medium))
                     }
                 }
@@ -285,7 +282,7 @@ struct OverviewView: View {
                 Label("Add category", systemImage: "plus")
             }
         } header: {
-            BudgetsHeader(spent: spent, budget: period.totalBudgets) { showingBudgets = true }
+            BudgetsHeader(spent: spent, budget: period.totalBudgets) { destination = .budgets(period) }
         } footer: {
             if !countsTwice.isEmpty {
                 Text("Payments that count for more than one category are in each of them, but once in the total.")
@@ -409,11 +406,9 @@ private struct LeftToSpendCard: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-            Text(left.asCurrency)
+            AmountText(amount: left)
                 .font(.system(size: 40, weight: .bold, design: .rounded))
-                .monospacedDigit()
                 .foregroundStyle(left < 0 ? Color.red : Color.primary)
-                .contentTransition(.numericText())
 
             if let bestCaseLeft {
                 Label("If you don't spend anything more before payday: \(bestCaseLeft.asCurrency)",
@@ -461,6 +456,17 @@ private struct BudgetsHeader: View {
     }
 
     var body: some View {
+        VStack(spacing: 8) {
+            titleRow
+            if budget > 0 {
+                FillBar(fraction: spent.fraction(of: budget), color: isOver ? .red : .accentColor, height: 6)
+            }
+        }
+        .textCase(nil)
+        .padding(.bottom, 4)
+    }
+
+    private var titleRow: some View {
         HStack(alignment: .firstTextBaseline) {
             Text("Budgets")
             Spacer()
@@ -486,7 +492,6 @@ private struct BudgetsHeader: View {
             .buttonStyle(.plain)
             .accessibilityHint("Shows all budgets")
         }
-        .textCase(nil)
     }
 }
 
@@ -530,8 +535,7 @@ private struct BudgetRow: View {
                         .foregroundStyle(isOver ? Color.red : Color.primary)
                 }
                 if budget > 0 {
-                    ProgressView(value: min(max(spent, 0), budget).double, total: budget.double)
-                        .tint(isOver ? .red : category.color)
+                    FillBar(fraction: spent.fraction(of: budget), color: isOver ? .red : category.color)
                 }
                 HStack(alignment: .top, spacing: 8) {
                     if budget > 0 {
@@ -567,10 +571,9 @@ private struct BudgetRow: View {
             Text(title)
                 .font(.caption2)
                 .foregroundStyle(.secondary)
-            Text(amount.asCurrency)
+            AmountText(amount: amount)
                 .font(.footnote.weight(.medium))
                 .foregroundStyle(color)
-                .monospacedDigit()
         }
         .lineLimit(1)
         .minimumScaleFactor(0.7)

@@ -99,7 +99,8 @@ enum CategoryFactory {
             (["tax", "belasting"], "building.columns"),
             (["energy", "utilit", "energie", "gas", "water"], "bolt"),
             (["car", "auto", "transport", "fuel"], "car"),
-            (["phone", "internet", "telefoon", "mobile"], "phone"),
+            (["internet", "wifi"], "wifi"),
+            (["phone", "telefoon", "mobile"], "phone"),
             (["health", "zorg", "doctor", "pharma"], "cross.case"),
             (["gym", "sport", "fitness"], "figure.run"),
             (["child", "kid", "kind", "school"], "graduationcap"),
@@ -108,7 +109,7 @@ enum CategoryFactory {
         for rule in rules where rule.keywords.contains(where: { lower.contains($0) }) {
             return rule.icon
         }
-        return "tag"
+        return IconCatalog.suggestions(for: name, limit: 1).first?.symbol ?? "tag"
     }
 }
 

@@ -30,6 +30,9 @@ struct PlanView: View {
                 }
 
                 if let period {
+                    if period.totalIncome > 0 {
+                        incomeBar(for: period)
+                    }
                     periodSection(for: period)
                     moneySection(for: period)
                     insightsSection(for: period)
@@ -52,17 +55,17 @@ struct PlanView: View {
             NavigationLink {
                 PeriodIncomeView(period: period)
             } label: {
-                step(1, "Income", countText(incomeCount, "item", "items"), period.totalIncome, sign: "+ ")
+                step(Self.income, "Income", countText(incomeCount, "item", "items"), period.totalIncome, sign: "+ ")
             }
             NavigationLink {
                 PeriodFixedCostsView(period: period)
             } label: {
-                step(2, "Fixed costs", fixedSubtitle(for: period), period.totalFixedCosts, sign: "− ")
+                step(Self.fixed, "Fixed costs", fixedSubtitle(for: period), period.totalFixedCosts, sign: "− ")
             }
             NavigationLink {
                 PlannedPaymentsView(period: period)
             } label: {
-                step(3, "Planned payments", countText(plannedCount, "payment", "payments"), period.totalPlanned, sign: "− ")
+                step(Self.planned, "Planned payments", countText(plannedCount, "payment", "payments"), period.totalPlanned, sign: "− ")
             }
             AmountRow(title: "Left to spend", amount: leftToSpend,
                       color: leftToSpend < 0 ? Color.red : Color.primary)
@@ -70,7 +73,7 @@ struct PlanView: View {
             NavigationLink {
                 PeriodBudgetsView(period: period)
             } label: {
-                step(4, "Budgets", "\(categories.count) categories", period.totalBudgets, sign: "− ")
+                step(Self.budgets, "Budgets", "\(categories.count) categories", period.totalBudgets, sign: "− ")
             }
             AmountRow(title: notBudgeted >= 0 ? "Not budgeted" : "Budgeted too much", amount: abs(notBudgeted),
                       color: notBudgeted < 0 ? Color.red : Color.primary)
@@ -80,13 +83,31 @@ struct PlanView: View {
         }
     }
 
-    private func step(_ number: Int, _ title: String, _ subtitle: String, _ amount: Decimal, sign: String) -> some View {
+    /// The icon and color of each part, the same in the bar and in the list.
+    private static let income = (icon: "arrow.down", color: Color.green)
+    private static let fixed = (icon: "house.fill", color: Color.indigo)
+    private static let planned = (icon: "calendar", color: Color.orange)
+    private static let budgets = (icon: "chart.pie.fill", color: Color.teal)
+
+    /// Where the income of this period goes, at a glance.
+    private func incomeBar(for period: BudgetPeriod) -> some View {
+        let notBudgeted = period.availableToSpend - period.totalBudgets
+        return Section {
+            PartsBar(parts: [
+                .init(name: "Fixed", amount: period.totalFixedCosts, color: Self.fixed.color),
+                .init(name: "Planned", amount: period.totalPlanned, color: Self.planned.color),
+                .init(name: "Budgets", amount: period.totalBudgets, color: Self.budgets.color),
+                .init(name: "Free", amount: max(notBudgeted, 0), color: .gray),
+            ], total: period.totalIncome)
+            .padding(.vertical, 6)
+        } header: {
+            Text("Where your income goes")
+        }
+    }
+
+    private func step(_ look: (icon: String, color: Color), _ title: String, _ subtitle: String, _ amount: Decimal, sign: String) -> some View {
         HStack(spacing: 12) {
-            Text("\(number)")
-                .font(.footnote.weight(.bold))
-                .foregroundStyle(.white)
-                .frame(width: 22, height: 22)
-                .background(Color.accentColor, in: Circle())
+            CategoryIcon(icon: look.icon, color: look.color, size: 30)
             AmountRow(title: title, subtitle: subtitle, amount: amount, sign: sign)
         }
     }
@@ -97,20 +118,24 @@ struct PlanView: View {
                 CashWalletView()
             } label: {
                 if cashCountedAt == 0 {
-                    Label("Cash: count it once to start", systemImage: "banknote")
+                    IconLabel("Cash", icon: "banknote.fill", color: .green, subtitle: "Count it once to start")
                 } else {
-                    AmountRow(title: "Cash", amount: CashWallet.balance(expenses: expenses, withdrawals: withdrawals, planned: plannedPayments))
+                    row(IconLabel("Cash", icon: "banknote.fill", color: .green), amount: CashWallet.balance(expenses: expenses, withdrawals: withdrawals, planned: plannedPayments))
                 }
             }
             NavigationLink {
                 MoneyNowView()
             } label: {
-                Label("Money now (bank and cash)", systemImage: "building.columns")
+                IconLabel("Money now", icon: "building.columns.fill", color: .blue, subtitle: "Bank and cash")
             }
             NavigationLink {
                 GoalsView()
             } label: {
-                LabeledContent("Savings goals", value: goals.isEmpty ? "None" : "\(goals.count)")
+                LabeledContent {
+                    Text(goals.isEmpty ? "None" : "\(goals.count)")
+                } label: {
+                    IconLabel("Savings goals", icon: "star.fill", color: .yellow)
+                }
             }
         } header: {
             Text("Your money")
@@ -122,25 +147,33 @@ struct PlanView: View {
             NavigationLink {
                 SpendingHistoryView()
             } label: {
-                Label("Spending per category", systemImage: "chart.bar.doc.horizontal")
+                IconLabel("Spending per category", icon: "chart.bar.fill", color: .purple)
             }
             NavigationLink {
                 CategoryBreakdownView(period: period)
             } label: {
-                Label("Fixed and variable per category", systemImage: "chart.bar.xaxis")
+                IconLabel("Fixed and variable per category", icon: "square.stack.fill", color: .indigo)
             }
             NavigationLink {
                 TrendsView()
             } label: {
-                Label("Trends", systemImage: "chart.bar")
+                IconLabel("Trends", icon: "chart.line.uptrend.xyaxis", color: .pink)
             }
             NavigationLink {
                 HistoryView()
             } label: {
-                Label("All periods", systemImage: "clock.arrow.circlepath")
+                IconLabel("All periods", icon: "clock.arrow.circlepath", color: .gray)
             }
         } header: {
             Text("Insights")
+        }
+    }
+
+    private func row(_ label: IconLabel, amount: Decimal) -> some View {
+        HStack {
+            label
+            Spacer()
+            AmountText(amount: amount)
         }
     }
 

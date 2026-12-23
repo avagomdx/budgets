@@ -17,6 +17,14 @@ struct CategoryHistorySection: View {
     let budget: Decimal
     let isComplete: (SpendingAnalysis.Range) -> Bool
 
+    @State private var showsAll = false
+    private static let shortCount = 6
+
+    /// Without the periods from before Budget knew your payments: those would only say zero.
+    private var known: [Row] {
+        rows.filter { $0.range.isCurrent || $0.total.counted != 0 || $0.total.toCheckCount > 0 || isComplete($0.range) }
+    }
+
     var body: some View {
         Section {
             Chart {
@@ -47,7 +55,7 @@ struct CategoryHistorySection: View {
             .frame(height: 170)
             .padding(.vertical, 6)
 
-            ForEach(rows) { row in
+            ForEach(showsAll ? known : Array(known.prefix(Self.shortCount))) { row in
                 NavigationLink {
                     CategoryPeriodPaymentsView(category: category, range: row.range)
                 } label: {
@@ -68,6 +76,11 @@ struct CategoryHistorySection: View {
                         Text(row.total.counted.asCurrency)
                             .monospacedDigit()
                     }
+                }
+            }
+            if known.count > Self.shortCount {
+                Button(showsAll ? "Show fewer" : "Show all \(known.count) periods") {
+                    withAnimation(.budgetChange) { showsAll.toggle() }
                 }
             }
         } header: {
@@ -495,7 +508,9 @@ struct SpendingHistoryView: View {
             } header: {
                 Text("Per category")
             } footer: {
-                Text("\"Usually\": the middle of your last \(min(complete.count, 6)) full periods. Tap a category for every period and its payments.")
+                Text(complete.isEmpty
+                     ? "Tap a category for every period and its payments. What you usually spend appears after a full period."
+                     : "\"Usually\": the middle of your last \(min(complete.count, 6)) full periods. Tap a category for every period and its payments.")
             }
         }
         .navigationTitle("Spending per category")

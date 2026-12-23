@@ -16,7 +16,7 @@ struct HomeAssistantSection: View {
                 LabeledContent {
                     Text(status)
                 } label: {
-                    Label("Home Assistant", systemImage: "house.circle")
+                    IconLabel("Home Assistant", icon: "house.fill", color: .cyan)
                 }
             }
         } footer: {
