@@ -99,7 +99,7 @@ final class SharedPaymentTests: XCTestCase {
         IncomingPayments.set(double, to: .payback, expense: expense, context: context)
         XCTAssertEqual(double.people, 2)
         XCTAssertFalse(expense.isWaitingForOthers)
-        XCTAssertEqual(expense.share(in: food), 20)
+        XCTAssertEqual(expense.counted(in: food), 20)
 
         // It was for something else after all.
         IncomingPayments.unlink(double, context: context)
