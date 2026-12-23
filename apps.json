@@ -10,6 +10,15 @@
       "bundleIdentifier": "com.anthony.budget",
       "versions": [
         {
+          "version": "1.20.0",
+          "buildVersion": "53",
+          "date": "2026-12-23T00:37:56Z",
+          "localizedDescription": "A clearer Home, easier forms, animations, and 388 icons you can search",
+          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.20.0/Budget.ipa",
+          "size": 3193699,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.19.0",
           "buildVersion": "52",
           "date": "2026-12-23T00:31:28Z",
@@ -88,15 +97,6 @@
           "localizedDescription": "Fix argument order for the section cards",
           "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.13.5/Budget.ipa",
           "size": 2543104,
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.13.4",
-          "buildVersion": "43",
-          "date": "2026-12-06T23:32:54Z",
-          "localizedDescription": "Screen: your newest expenses on three Tessera cards, all of them in Home Assistant",
-          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.13.4/Budget.ipa",
-          "size": 2539511,
           "minOSVersion": "17.0"
         }
       ],
