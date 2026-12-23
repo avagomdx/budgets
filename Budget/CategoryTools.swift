@@ -73,7 +73,15 @@ enum CategoryFactory {
     /// Deletes a category. Its payments stay, without a category; fixed costs too.
     static func delete(_ category: BudgetCategory, context: ModelContext) {
         for expense in category.expenses ?? [] {
-            expense.category = nil
+            // It counted for another category too: then that one becomes its own.
+            let other = expense.alsoCounted.first
+            expense.category = other
+            if let other {
+                expense.setAlso(expense.alsoCounted.filter { $0.persistentModelID != other.persistentModelID })
+            }
+        }
+        for expense in category.alsoExpenses ?? [] {
+            expense.setAlso((expense.alsoCategories ?? []).filter { $0.persistentModelID != category.persistentModelID })
         }
         MerchantCodes.choices = MerchantCodes.choices.filter { $0.value != "category:" + category.name }
         context.delete(category)
@@ -265,7 +273,9 @@ struct CategoryBreakdownView: View {
 
     var body: some View {
         let rows = self.rows
-        let totalVariable = rows.reduce(0) { $0 + $1.variable }
+        // Not the sum of the rows: a payment that counts for two categories is in both.
+        let totalVariable = PeriodManager.spent(in: period, expenses: expenses)
+            - PeriodManager.spentWithoutCategory(in: period, expenses: expenses)
         let totalFixed = rows.reduce(0) { $0 + $1.fixed }
 
         List {

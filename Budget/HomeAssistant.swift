@@ -808,7 +808,7 @@ struct HomeAssistantSnapshot: Encodable, Equatable {
                                           percent: percent(categorySpent, of: budget)))
         }
         let budgetsTotal = categoryItems.reduce(0) { $0 + $1.budget }
-        let budgetsLeft = categoryItems.reduce(0) { $0 + max(0, $1.left) }
+        let budgetsLeft = PeriodManager.restOfBudgets(in: current, categories: categories, expenses: expenses).double
 
         var transactionItems: [Transaction]?
         var tessera = Tessera(overview: [], budgets: [], goals: [])

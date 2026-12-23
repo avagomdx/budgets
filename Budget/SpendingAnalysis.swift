@@ -161,8 +161,8 @@ enum SpendingAnalysis {
         for expense in data.expenses {
             if !expense.externalID.isEmpty { expenseIDs.insert(expense.externalID) }
             guard range.contains(expense.date) else { continue }
-            // One entry per category it's in, for what it cost you there.
-            for (index, share) in expense.shares.enumerated() {
+            // One entry per category it counts for, with what counts there.
+            for (index, share) in expense.countedShares.enumerated() {
                 result.append(Entry(id: "expense-\(expense.persistentModelID.hashValue)-\(index)", date: expense.date,
                                     amount: share.amount, name: expense.note,
                                     merchantKey: MerchantKey.make(expense.note),

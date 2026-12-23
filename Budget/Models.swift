@@ -31,6 +31,10 @@ final class BudgetCategory {
     @Relationship(deleteRule: .nullify, inverse: \ExpensePart.category)
     var expenseParts: [ExpensePart]? = []
 
+    /// Payments of another category that count in full for this one too.
+    @Relationship(deleteRule: .nullify, inverse: \Expense.alsoCategories)
+    var alsoExpenses: [Expense]? = []
+
     @Relationship(deleteRule: .nullify, inverse: \FixedCostTemplate.category)
     var fixedCostTemplates: [FixedCostTemplate]? = []
 
@@ -84,6 +88,11 @@ final class Expense {
     @Relationship(deleteRule: .cascade, inverse: \ExpensePart.expense)
     var parts: [ExpensePart]? = []
     var hasParts: Bool = false
+
+    /// Categories it counts for in full, next to its own ("Vacation, also Princess"). Counted once
+    /// in every total. `hasAlso` says whether to look; read them with `alsoCounted`.
+    var alsoCategories: [BudgetCategory]? = []
+    var hasAlso: Bool = false
 
     /// Money others paid you back for this payment.
     @Relationship(deleteRule: .nullify, inverse: \IncomingPayment.expense)

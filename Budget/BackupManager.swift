@@ -149,6 +149,8 @@ struct ExpenseBackup: Codable {
     /// Parts in other categories, and what it has to do with others. Missing before 1.17 and
     /// for ordinary payments.
     var parts: [ExpensePartBackup]?
+    /// Categories it also counts for in full (from 1.19).
+    var alsoCategoryIDs: [String]?
     var splitOthers: Int?
     var splitIncludesMe: Bool?
     /// Bank IDs (`IncomingBackup.externalID`) of the money that paid it back.
@@ -273,6 +275,7 @@ enum BackupManager {
             let parts = expense.sortedParts.map {
                 ExpensePartBackup(categoryID: categoryID(of: $0.category), amount: $0.money)
             }
+            let also = expense.alsoCounted.compactMap { categoryID(of: $0) }
             expenseItems.append(ExpenseBackup(amount: expense.money, date: expense.date, note: expense.note,
                                               createdAt: expense.createdAt,
                                               categoryID: categoryID(of: expense.category),
@@ -280,6 +283,7 @@ enum BackupManager {
                                               needsReview: expense.needsReview,
                                               paymentMethod: expense.paymentMethod,
                                               parts: parts.isEmpty ? nil : parts,
+                                              alsoCategoryIDs: also.isEmpty ? nil : also,
                                               splitOthers: expense.splitOthers > 0 ? expense.splitOthers : nil,
                                               splitIncludesMe: expense.splitOthers > 0 ? expense.splitIncludesMe : nil,
                                               repaymentIDs: repaymentIDs[expense.persistentModelID]?.sorted()))
@@ -439,6 +443,10 @@ enum BackupManager {
                 model.expense = expense
                 model.category = categoryFor(part.categoryID)
                 expense.hasParts = true
+            }
+            let also = (item.alsoCategoryIDs ?? []).compactMap { categoryFor($0) }
+            if !also.isEmpty {
+                expense.setAlso(also)
             }
             for id in item.repaymentIDs ?? [] {
                 repaid[id] = expense

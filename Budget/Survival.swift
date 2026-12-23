@@ -211,26 +211,14 @@ struct SurvivalNumbers {
             .filter { $0.isExtra && $0.date > now }
             .reduce(0) { $0 + $1.money }
 
-        var restOfBudgets: Decimal = 0
-        for category in categories {
-            let budget = current.budget(for: category)
-            guard budget > 0 else { continue }
-            let spent = PeriodManager.spent(in: current, category: category, expenses: expenses)
-            restOfBudgets += max(0, budget - spent)
-        }
+        let restOfBudgets = PeriodManager.restOfBudgets(in: current, categories: categories, expenses: expenses)
 
         var nextBudgets: Decimal = 0
         var nextSpent: Decimal = 0
         var nextPlanned: Decimal = 0
         if let next {
             nextSpent = PeriodManager.spent(in: next, expenses: expenses)
-            nextBudgets = nextSpent
-            for category in categories {
-                let budget = next.budget(for: category)
-                guard budget > 0 else { continue }
-                let spent = PeriodManager.spent(in: next, category: category, expenses: expenses)
-                nextBudgets += max(0, budget - spent)
-            }
+            nextBudgets = nextSpent + PeriodManager.restOfBudgets(in: next, categories: categories, expenses: expenses)
             nextPlanned = planned.filter { next.contains($0.date) }.reduce(0) { $0 + $1.money }
         }
 

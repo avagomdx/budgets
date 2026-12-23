@@ -175,7 +175,7 @@ struct ExpenseRow: View {
     var category: BudgetCategory? = nil
 
     private var amount: Decimal {
-        category.flatMap { expense.share(in: $0) } ?? expense.money
+        category.flatMap { expense.counted(in: $0) } ?? expense.money
     }
 
     /// Under the amount, when it isn't simply what you paid.
@@ -184,6 +184,15 @@ struct ExpenseRow: View {
             return amount == expense.money ? nil : "of " + expense.money.asCurrency
         }
         return expense.repaidMoney == 0 ? nil : expense.netMoney.asCurrency + " for you"
+    }
+
+    /// In a category's own list: where else the same money counts.
+    private var alsoText: String {
+        guard let category, expense.hasAlso else { return "" }
+        let others = expense.countedShares.compactMap(\.category)
+            .filter { $0.persistentModelID != category.persistentModelID }
+            .map(\.name)
+        return others.isEmpty ? "" : " · also in " + others.joined(separator: " and ")
     }
 
     var body: some View {
@@ -199,7 +208,7 @@ struct ExpenseRow: View {
                             .foregroundStyle(.orange)
                         Text("·")
                     }
-                    Text(showDate ? expense.date.dayTitle : (expense.categoryText ?? "No category"))
+                    Text(showDate ? expense.date.dayTitle + alsoText : (expense.categoryText ?? "No category"))
                         .lineLimit(1)
                 }
                 .font(.caption)

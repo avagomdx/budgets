@@ -17,6 +17,8 @@ struct ExpenseFormView: View {
     @State private var selectedCategory: BudgetCategory?
     /// Other categories a part of it goes to.
     @State private var parts: [PartDraft]
+    /// Other categories it counts for in full.
+    @State private var also: [BudgetCategory]
     @State private var receiptData: Data?
     @State private var didLoadReceipt = false
     @State private var confirmDelete = false
@@ -40,6 +42,7 @@ struct ExpenseFormView: View {
         _parts = State(initialValue: (expense?.sortedParts ?? []).map {
             PartDraft(category: $0.category, amountText: $0.money.editableAmount)
         })
+        _also = State(initialValue: expense?.alsoCounted ?? [])
         let method = expense?.paymentMethod ?? ""
         _paymentMethod = State(initialValue: method == "cash" ? "cash" : "bank")
         isFromBank = expense?.source == "bank"
@@ -74,7 +77,8 @@ struct ExpenseFormView: View {
                     Text(parts.isEmpty ? "Category" : "Main category")
                 }
 
-                CategoryPartsSection(total: amount, main: selectedCategory, categories: categories, drafts: $parts)
+                CategoryPartsSection(total: amount, main: selectedCategory, categories: categories,
+                                     drafts: $parts, also: $also)
 
                 if let expense, expense.money > 0 {
                     sharedSection(expense)
@@ -330,8 +334,15 @@ struct ExpenseFormView: View {
             return (category, amount)
         }
 
+        // Not the ones that are its own category or a part now.
+        let taken = Set(([selectedCategory] + newParts.map { $0.category }).map(\.persistentModelID))
+        let newAlso = also.filter { !taken.contains($0.persistentModelID) }
+
         var offer: RuleOffer?
         if let expense {
+            if !newAlso.isEmpty || expense.hasAlso {
+                expense.setAlso(newAlso)
+            }
             if !newParts.isEmpty || expense.hasParts {
                 expense.setParts(newParts, context: context)
             }
@@ -354,6 +365,9 @@ struct ExpenseFormView: View {
             newExpense.category = selectedCategory
             if !newParts.isEmpty {
                 newExpense.setParts(newParts, context: context)
+            }
+            if !newAlso.isEmpty {
+                newExpense.setAlso(newAlso)
             }
             newExpense.receiptData = receiptData
             newExpense.hasReceipt = receiptData != nil
