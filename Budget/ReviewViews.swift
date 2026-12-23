@@ -164,10 +164,14 @@ struct ToCheckSection: View {
             .confirmationDialog("Confirm all \(items.count) payments?", isPresented: $confirmingAll,
                                 titleVisibility: .visible) {
                 Button("Confirm all") {
-                    for expense in items {
-                        expense.needsReview = false
+                    withAnimation(.budgetChange) {
+                        for expense in items {
+                            expense.needsReview = false
+                        }
+                        context.saveOrReport()
                     }
-                    context.saveOrReport()
+                    Haptics.success()
+                    Toast.shared.show("All checked")
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
@@ -205,10 +209,12 @@ struct ToCheckSection: View {
                 confirm(expense)
             } label: {
                 Image(systemName: "checkmark.circle.fill")
-                    .font(.title2)
+                    .font(.title)
                     .foregroundStyle(Color.accentColor)
+                    .padding(6)
+                    .contentShape(Rectangle())
             }
-            .buttonStyle(.borderless)
+            .buttonStyle(PressableStyle())
             .accessibilityLabel("Confirm")
         }
         .padding(.vertical, 2)
@@ -252,10 +258,18 @@ struct ToCheckSection: View {
     }
 
     private func confirm(_ expense: Expense) {
-        expense.needsReview = false
-        context.saveOrReport()
+        let isLast = items.count == 1
+        withAnimation(.budgetChange) {
+            expense.needsReview = false
+            context.saveOrReport()
+        }
+        if isLast {
+            Haptics.success()
+            Toast.shared.show("All checked")
+        } else {
+            Haptics.light()
+        }
     }
-
 }
 
 /// The "to check" list on its own screen (opened from the banner on Home).
@@ -355,8 +369,7 @@ struct ReviewBanner: View {
         NavigationLink {
             ReviewView()
         } label: {
-            Label(title, systemImage: "tray.full")
-                .foregroundStyle(.orange)
+            IconLabel(title, icon: "tray.full.fill", color: .orange, subtitle: "Check the categories")
                 .fontWeight(.medium)
         }
     }

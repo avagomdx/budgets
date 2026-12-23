@@ -171,12 +171,20 @@ struct PeriodFixedCostSections: View {
         Button {
             onSelect(.edit(cost))
         } label: {
-            HStack(spacing: 6) {
-                if isLinkedToBank(cost) {
-                    Image(systemName: "building.columns")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
+            HStack(spacing: 12) {
+                // Its category, or an icon that goes with its name.
+                CategoryIcon(icon: cost.category?.icon ?? CategoryFactory.icon(for: cost.name),
+                             color: cost.category?.color ?? .gray, size: 30)
+                    .overlay(alignment: .bottomTrailing) {
+                        if isLinkedToBank(cost) {
+                            Image(systemName: "building.columns.fill")
+                                .font(.system(size: 8))
+                                .foregroundStyle(Color.primary)
+                                .padding(3)
+                                .background(.regularMaterial, in: Circle())
+                                .offset(x: 5, y: 5)
+                        }
+                    }
                 AmountRow(title: cost.name, subtitle: subtitle(for: cost), amount: cost.money)
             }
             .contentShape(Rectangle())
@@ -436,6 +444,8 @@ struct IncomeEntryEditView: View {
             newEntry.period = period
         }
         context.saveOrReport()
+        Haptics.success()
+        Toast.shared.show("\(trimmed) saved")
         dismiss()
     }
 }
@@ -633,6 +643,8 @@ struct FixedCostEditView: View {
         }
         context.saveOrReport()
         Notifications.rescheduleFixedCosts(context: context)
+        Haptics.success()
+        Toast.shared.show("Fixed cost saved")
         dismiss()
     }
 }
@@ -649,6 +661,7 @@ struct CheckInView: View {
     let period: BudgetPeriod
     @State private var incomeTarget: IncomeEditTarget?
     @State private var costTarget: FixedCostEditTarget?
+    @State private var celebrates = false
 
     /// Left over from earlier periods; added to this period automatically.
     private var previousLeftover: Decimal {
@@ -659,18 +672,26 @@ struct CheckInView: View {
         NavigationStack {
             List {
                 Section {
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(spacing: 6) {
+                        Image(systemName: "party.popper.fill")
+                            .font(.system(size: 44))
+                            .foregroundStyle(Color.accentColor.gradient)
+                            .symbolEffect(.bounce, value: celebrates)
+                            .padding(.bottom, 4)
                         Text("It's payday!")
-                            .font(.title2.bold())
+                            .font(.title.bold())
                         Text(AppFormat.periodTitle(start: period.startDate, lastDay: period.lastDay))
                             .font(.headline)
                             .foregroundStyle(.secondary)
                         Text("Check your income and fixed costs for this period. Tap an item to change it.")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
                     }
-                    .padding(.vertical, 4)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
                 }
+                .listRowBackground(Color.clear)
 
                 PeriodIncomeSections(period: period, showsExtra: false) { incomeTarget = $0 }
 
@@ -708,14 +729,16 @@ struct CheckInView: View {
             }
             .navigationTitle("New period")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Start period") {
-                        period.isCheckedIn = true
-                        context.saveOrReport()
-                    }
-                    .fontWeight(.semibold)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                BottomButton(title: "Start this period") {
+                    Haptics.success()
+                    period.isCheckedIn = true
+                    context.saveOrReport()
                 }
+            }
+            .task {
+                try? await Task.sleep(for: .milliseconds(400))
+                celebrates = true
             }
             .sheet(item: $incomeTarget) { target in
                 IncomeEntryEditView(period: period, target: target)

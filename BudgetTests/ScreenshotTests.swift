@@ -26,6 +26,12 @@ final class ScreenshotTests: XCTestCase {
         try fill()
     }
 
+    override func tearDown() async throws {
+        // Other tests start without a bank balance.
+        UserDefaults.standard.removeObject(forKey: "bankBalancesByAccount")
+        UserDefaults.standard.removeObject(forKey: "bankBalanceUpdated")
+    }
+
     private func fill() throws {
         let day: TimeInterval = 86_400
         let period = PeriodManager.createPeriod(start: Calendar.current.startOfDay(for: .now.addingTimeInterval(-20 * day)),
@@ -67,6 +73,32 @@ final class ScreenshotTests: XCTestCase {
         let bank = BankConnection(sessionID: "s1", bankName: "First Bank", bankCountry: "NL",
                                   validUntil: .now.addingTimeInterval(90 * day))
         context.insert(bank)
+        let account = BankAccountLink(uid: "screenshot", iban: "", name: "Current account", currency: "EUR")
+        context.insert(account)
+        account.connection = bank
+        // What's in the bank, so Home can say whether you'll make it.
+        UserDefaults.standard.set(try JSONEncoder().encode(["screenshot": 2140.55]), forKey: "bankBalancesByAccount")
+        UserDefaults.standard.set(Date.now.timeIntervalSince1970, forKey: "bankBalanceUpdated")
+
+        for (name, amount) in [("Salary", d("3150")), ("Rent", d("940")), ("Energy", d("145")), ("Internet", d("42.50"))] {
+            if name == "Salary" {
+                let entry = IncomeEntry(name: name, amount: amount, isExtra: false, date: period.startDate,
+                                        sortOrder: 0, sourceKey: "")
+                context.insert(entry)
+                entry.period = period
+            } else {
+                context.insert(FixedCostTemplate(name: name, amount: amount, frequency: .monthly, mode: .whenDue,
+                                                 anchorDate: .now.addingTimeInterval(-15 * day), isSavings: false, sortOrder: 0))
+            }
+        }
+        PeriodManager.addMissingDefaultFixedCosts(to: period, context: context)
+        context.insert(PlannedPayment(name: "New glasses", amount: d("180"), date: .now.addingTimeInterval(5 * day)))
+        for (name, icon, target, saved) in [("Summer holiday", "beach.umbrella", d("1500"), d("620")),
+                                            ("New bike", "bicycle", d("800"), d("800"))] {
+            let goal = SavingsGoal(name: name, targetAmount: target, deadline: nil, savedAmount: saved, linkedSavingsKey: "")
+            goal.icon = icon
+            context.insert(goal)
+        }
         try context.save()
     }
 
@@ -95,6 +127,41 @@ final class ScreenshotTests: XCTestCase {
         try save("4b-also", height: 1300, ExpenseFormView(expense: together))
         try save("5-money-in", height: 1200,
                  IncomingPaymentSheet(payment: try XCTUnwrap(context.fetch(FetchDescriptor<IncomingPayment>()).first { $0.needsCheck })))
+
+        // The rest of the app.
+        let groceries = try XCTUnwrap(context.fetch(FetchDescriptor<BudgetCategory>()).first { $0.name == "Groceries" })
+        let period = try XCTUnwrap(context.fetch(FetchDescriptor<BudgetPeriod>()).first)
+        try save("11-new-payment", ExpenseFormView())
+        try save("12-plan", height: 1300, PlanView())
+        try save("13-settings", height: 1400, SettingsView())
+        try save("14-category", height: 1200, CategoryEditSheet(category: groceries, period: period))
+        try save("15-icons", IconPickerSheet(icon: .constant("cart"), color: .green, name: "Groceries"))
+        try save("16-icon-search", IconPickerSheet(icon: .constant("cart"), color: .green, searchText: "vakantie"))
+        try save("17-goals", NavigationStack { GoalsView() })
+        try save("18-goal", height: 1200, GoalEditView(goal: try context.fetch(FetchDescriptor<SavingsGoal>()).first))
+        try save("19-category-detail", height: 1300, NavigationStack { CategoryDetailView(category: groceries, period: period) })
+        try save("20-fixed-costs", height: 1200, NavigationStack { PeriodFixedCostsView(period: period) })
+        try save("21-still-to-pay", NavigationStack { StillToPayView(period: period) })
+        try save("22-money-now", NavigationStack { MoneyNowView() })
+        try save("23-budgets", height: 1000, NavigationStack { PeriodBudgetsView(period: period) })
+        try save("24-planned", NavigationStack { PlannedPaymentsView(period: period) })
+        try save("25-setup", SetupWizardView())
+        try save("26-setup-budgets", SetupWizardView(step: .budgets))
+        try save("27-spending", height: 1200, NavigationStack { SpendingHistoryView() })
+        try save("28-trends", height: 1100, NavigationStack { TrendsView() })
+        try save("29-check-in", height: 1100, CheckInView(period: period))
+        Toast.shared.show("$12.50 added to Groceries", icon: "cart", color: .green)
+        try save("30-home-dark", height: 1500, dark: true, MainView())
+        Toast.shared.hide()
+        // With the next period planned.
+        PeriodManager.planNextPeriod(after: period, context: context)
+        UserDefaults.standard.set(true, forKey: "surviveNextIsOpen")
+        try save("31-home-next", height: 1700, MainView())
+        UserDefaults.standard.removeObject(forKey: "surviveNextIsOpen")
+        for item in try context.fetch(FetchDescriptor<Expense>()).prefix(3) {
+            item.needsReview = true
+        }
+        try save("32-to-check", height: 1200, ExpensesView(showingAdd: .constant(false)))
 
         // The sync, by itself and pulled down.
         let progress = SyncProgress.shared

@@ -325,6 +325,8 @@ struct PlannedPaymentEditView: View {
         // It may already have been imported as an expense.
         PlannedMatcher.absorbImportedExpenses(context: context)
         Notifications.reschedulePlanned(context: context)
+        Haptics.success()
+        Toast.shared.show("Planned payment saved")
         dismiss()
     }
 

@@ -77,15 +77,15 @@ struct ExpenseFormView: View {
                     Text(parts.isEmpty ? "Category" : "Main category")
                 }
 
+                if !isFromBank {
+                    manualDetailsSection
+                }
+
                 CategoryPartsSection(total: amount, main: selectedCategory, categories: categories,
                                      drafts: $parts, also: $also)
 
                 if let expense, expense.money > 0 {
                     sharedSection(expense)
-                }
-
-                if !isFromBank {
-                    manualDetailsSections
                 }
 
                 ReceiptSection(data: $receiptData)
@@ -118,6 +118,11 @@ struct ExpenseFormView: View {
                 }
             }
             .scrollDismissesKeyboard(.interactively)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if !isEditing {
+                    BottomButton(title: addTitle, isEnabled: canSave) { save() }
+                }
+            }
             .newCategorySheet(isPresented: $addingCategory) { category in
                 selectedCategory = category
             }
@@ -151,6 +156,13 @@ struct ExpenseFormView: View {
                 }
             }
         }
+    }
+
+    /// "Add $12.50 to Groceries": what the button at the bottom does.
+    private var addTitle: String {
+        guard let amount else { return "Add payment" }
+        guard let selectedCategory else { return "Add " + amount.asCurrency }
+        return "Add " + amount.asCurrency + " to " + selectedCategory.name
     }
 
     private var navigationTitle: String {
@@ -203,23 +215,41 @@ struct ExpenseFormView: View {
                     .keyboardType(.decimalPad)
                     .font(.system(size: 44, weight: .bold, design: .rounded))
                     .focused($amountFocused)
+                    .minimumScaleFactor(0.5)
             }
             .padding(.vertical, 4)
         }
     }
 
-    /// Paid with, date and note: only for expenses you add yourself.
-    @ViewBuilder
-    private var manualDetailsSections: some View {
-        // Paid with
+    /// Note, date and paid with, together: only for expenses you add yourself.
+    private var manualDetailsSection: some View {
         Section {
-            Picker("Paid with", selection: $paymentMethod) {
-                Text("Bank").tag("bank")
-                Text("Cash").tag("cash")
+            HStack(spacing: 12) {
+                fieldIcon("square.and.pencil")
+                TextField("What was it? (optional)", text: $note)
+                    .submitLabel(.done)
+                    .onSubmit { if canSave { save() } }
             }
-            .pickerStyle(.segmented)
+            // Date (defaults to today)
+            HStack(spacing: 8) {
+                fieldIcon("calendar")
+                    .padding(.trailing, 4)
+                dayChip("Today", daysAgo: 0)
+                dayChip("Yesterday", daysAgo: 1)
+                Spacer(minLength: 0)
+                DatePicker("Date", selection: $date, displayedComponents: .date)
+                    .labelsHidden()
+            }
+            HStack(spacing: 12) {
+                fieldIcon(paymentMethod == "cash" ? "banknote" : "creditcard")
+                Picker("Paid with", selection: $paymentMethod) {
+                    Text("Bank").tag("bank")
+                    Text("Cash").tag("cash")
+                }
+                .pickerStyle(.segmented)
+            }
         } header: {
-            Text("Paid with")
+            Text("Details")
         } footer: {
             if paymentMethod == "cash" {
                 if let cashOnHand {
@@ -229,28 +259,14 @@ struct ExpenseFormView: View {
                 }
             }
         }
+    }
 
-        // Date (defaults to today)
-        Section {
-            HStack(spacing: 8) {
-                dayChip("Today", daysAgo: 0)
-                dayChip("Yesterday", daysAgo: 1)
-                Spacer(minLength: 4)
-                DatePicker("Date", selection: $date, displayedComponents: .date)
-                    .labelsHidden()
-            }
-        } header: {
-            Text("Date")
-        }
-
-        // Note
-        Section {
-            TextField("e.g. Supermarket", text: $note)
-                .submitLabel(.done)
-                .onSubmit { if canSave { save() } }
-        } header: {
-            Text("Note (optional)")
-        }
+    private func fieldIcon(_ symbol: String) -> some View {
+        Image(systemName: symbol)
+            .foregroundStyle(.secondary)
+            .contentTransition(.symbolEffect(.replace))
+            .frame(width: 24)
+            .accessibilityHidden(true)
     }
 
     // MARK: - Parts
@@ -259,7 +275,7 @@ struct ExpenseFormView: View {
         let isSelected = selectedCategory?.persistentModelID == category.persistentModelID
         return Button {
             selectedCategory = category
-            UISelectionFeedbackGenerator().selectionChanged()
+            Haptics.selection()
         } label: {
             VStack(spacing: 6) {
                 CategoryIcon(category: category, size: 40)
@@ -274,11 +290,13 @@ struct ExpenseFormView: View {
                         in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .stroke(isSelected ? category.color : Color.clear, lineWidth: 2)
+                    .strokeBorder(isSelected ? category.color : Color.clear, lineWidth: 2)
             )
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableStyle())
+        .animation(.budgetTap, value: isSelected)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     private var newCategoryChip: some View {
@@ -311,6 +329,7 @@ struct ExpenseFormView: View {
         let isSelected = calendar.isDate(date, inSameDayAs: target)
         return Button {
             date = target
+            Haptics.selection()
         } label: {
             Text(title)
                 .font(.subheadline.weight(.medium))
@@ -320,7 +339,8 @@ struct ExpenseFormView: View {
                 .background(isSelected ? Color.accentColor : Color(uiColor: .secondarySystemFill),
                             in: Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableStyle())
+        .animation(.budgetTap, value: isSelected)
     }
 
     // MARK: - Actions
@@ -376,7 +396,10 @@ struct ExpenseFormView: View {
         context.saveOrReport()
         Notifications.checkBudgets(context: context)
         lastCategoryName = selectedCategory.name
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        Haptics.success()
+        Toast.shared.show(isEditing ? "Payment saved" : amount.asCurrency + " added to " + selectedCategory.name,
+                          icon: isEditing ? "checkmark.circle.fill" : selectedCategory.icon,
+                          color: isEditing ? .green : selectedCategory.color)
         if let offer {
             ruleOffer = offer  // closes the screen after you answer
         } else {

@@ -153,8 +153,7 @@ struct CategoryDetailView: View {
     private func budgetCard(spent: Decimal, budget: Decimal, suggestion: SpendingAnalysis.Suggestion?) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             if budget > 0 {
-                ProgressView(value: min(max(spent, 0), budget).double, total: budget.double)
-                    .tint(spent > budget ? .red : category.color)
+                FillBar(fraction: spent.fraction(of: budget), color: spent > budget ? .red : category.color, height: 10)
             }
             HStack {
                 if budget > 0 {

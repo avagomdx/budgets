@@ -241,10 +241,20 @@ struct SurvivalNumbers {
 
 // MARK: - "Can I make it?" on Home
 
+/// Screens that open from Home's cards. They're shown by Home itself (not by a row in its list).
+enum HomeDestination: Hashable {
+    case money
+    case stillToPay(BudgetPeriod)
+    case budgets(BudgetPeriod)
+}
+
 /// Your real money now, what still goes out, and what's left at the next two paydays.
 /// For each period you choose: spend nothing more, or use your budgets.
 struct SurvivalSections: View {
-    @Environment(\.modelContext) private var context
+    @Binding var destination: HomeDestination?
+    /// Looking at the next period: its sum is shown open.
+    var showsNextOpen = false
+
     @Query(sort: \BudgetPeriod.startDate) private var periods: [BudgetPeriod]
     @Query private var expenses: [Expense]
     @Query(sort: \PlannedPayment.date) private var planned: [PlannedPayment]
@@ -255,11 +265,10 @@ struct SurvivalSections: View {
 
     @AppStorage("surviveCurrentUsesBudgets") private var currentUsesBudgets = true
     @AppStorage("surviveNextUsesBudgets") private var nextUsesBudgets = true
+    @AppStorage("surviveNextIsOpen") private var nextIsOpen = false
     /// Read so the numbers update when the balance or the cash count changes.
     @AppStorage("bankBalanceUpdated") private var bankUpdated: Double = 0
     @AppStorage("cashOnHandUpdated") private var cashCounted: Double = 0
-
-    private var hasBank: Bool { connections.contains { $0.isValid } }
 
     var body: some View {
         // Read, so the numbers update when the bank balance or the cash count changes.
@@ -269,137 +278,191 @@ struct SurvivalSections: View {
             let numbers = SurvivalNumbers.make(current: current, next: next, expenses: expenses, planned: planned,
                                                templates: templates, categories: categories,
                                                withdrawals: withdrawals, connections: connections)
-            currentSection(current: current, numbers: numbers)
-            nextSection(current: current, numbers: numbers)
+            if Money.isKnown(connections: connections) {
+                Section {
+                    PaydayCard(period: current, numbers: numbers, usesBudgets: $currentUsesBudgets,
+                               updated: hasBank ? Money.bankUpdated : nil, destination: $destination)
+                } header: {
+                    Text("Can I make it?")
+                }
+                if let next {
+                    nextSection(next: next, current: current, numbers: numbers)
+                }
+            } else {
+                unknownSection
+            }
         }
     }
 
-    // MARK: This period
+    private var hasBank: Bool { connections.contains { $0.isValid } }
 
-    private func currentSection(current: BudgetPeriod, numbers: SurvivalNumbers) -> some View {
-        let left = numbers.leftAtPayday(useBudgets: currentUsesBudgets)
-        return Section {
-            NavigationLink {
-                MoneyNowView()
-            } label: {
-                if Money.isKnown(connections: connections) {
-                    AmountRow(title: "Money now", subtitle: moneySubtitle(numbers), amount: numbers.moneyNow)
-                } else {
-                    Label("Fill in your money (bank and cash)", systemImage: "exclamationmark.circle")
-                        .foregroundStyle(.orange)
-                }
+    /// Without your money there's no answer, so ask for that first.
+    private var unknownSection: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("How much do you have now?")
+                    .font(.headline)
+                Text("Fill in what's in your bank and your wallet, and see here what you'll have left at payday.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                Button("Fill in my money") { destination = .money }
+                    .buttonStyle(.borderedProminent)
             }
-            NavigationLink {
-                StillToPayView(period: current)
-            } label: {
-                AmountRow(title: "Still going out", subtitle: "Fixed costs and planned payments not paid yet",
-                          amount: numbers.stillGoingOut, sign: "− ")
-            }
-            Picker("This period", selection: $currentUsesBudgets) {
-                Text("Spend nothing more").tag(false)
-                Text("Use my budgets").tag(true)
-            }
-            .pickerStyle(.segmented)
-            if currentUsesBudgets {
-                AmountRow(title: "Rest of your budgets", amount: numbers.restOfBudgets, sign: "− ")
-            }
-            resultRow(title: "Left at payday, " + current.endDate.shortDayTitle, amount: left)
+            .padding(.vertical, 4)
         } header: {
-            Text("Can I make it? · This period")
-        } footer: {
-            Text(perDayText(current: current, numbers: numbers))
+            Text("Can I make it?")
         }
     }
 
     // MARK: Next period
 
+    /// One line with the answer; tap it to see how it's made up.
+    private func nextSection(next: BudgetPeriod, current: BudgetPeriod, numbers: SurvivalNumbers) -> some View {
+        let left = numbers.leftAtNextPayday(currentUsesBudgets: currentUsesBudgets, nextUsesBudgets: nextUsesBudgets)
+        return Section {
+            DisclosureGroup(isExpanded: Binding(get: { nextIsOpen || showsNextOpen }, set: { nextIsOpen = $0 })) {
+                nextRows(next: next, current: current, numbers: numbers)
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: left >= 0 ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                        .foregroundStyle(left >= 0 ? Color.green : Color.red)
+                        .contentTransition(.symbolEffect(.replace))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("And the payday after")
+                        Text(next.endDate.shortDayTitle)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    AmountText(amount: left)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(left >= 0 ? Color.primary : Color.red)
+                }
+            }
+        }
+    }
+
     @ViewBuilder
-    private func nextSection(current: BudgetPeriod, numbers: SurvivalNumbers) -> some View {
-        if let next = numbers.next {
-            let left = numbers.leftAtNextPayday(currentUsesBudgets: currentUsesBudgets,
-                                                nextUsesBudgets: nextUsesBudgets)
-            Section {
-                AmountRow(title: "Left at payday, " + current.endDate.shortDayTitle,
-                          amount: numbers.leftAtPayday(useBudgets: currentUsesBudgets))
-                NavigationLink {
-                    PeriodIncomeView(period: next)
-                } label: {
-                    AmountRow(title: "Income", amount: numbers.nextIncome, sign: "+ ")
-                }
-                NavigationLink {
-                    PeriodFixedCostsView(period: next)
-                } label: {
-                    AmountRow(title: "Fixed costs", amount: numbers.nextFixed, sign: "− ")
-                }
-                NavigationLink {
-                    PlannedPaymentsView(period: next)
-                } label: {
-                    AmountRow(title: "Planned payments", amount: numbers.nextPlanned, sign: "− ")
-                }
-                Picker("Next period", selection: $nextUsesBudgets) {
-                    Text("Spend nothing").tag(false)
-                    Text("Use my budgets").tag(true)
-                }
-                .pickerStyle(.segmented)
-                if nextUsesBudgets {
-                    AmountRow(title: "Your budgets", amount: numbers.nextBudgets, sign: "− ")
-                } else if numbers.nextSpent > 0 {
-                    AmountRow(title: "Already spent", amount: numbers.nextSpent, sign: "− ")
-                }
-                resultRow(title: "Left at payday, " + next.endDate.shortDayTitle, amount: left)
-            } header: {
-                Text("Next period · " + AppFormat.periodTitle(start: next.startDate, lastDay: next.lastDay))
+    private func nextRows(next: BudgetPeriod, current: BudgetPeriod, numbers: SurvivalNumbers) -> some View {
+        Picker("Next period", selection: $nextUsesBudgets.animation(.budgetChange)) {
+            Text("Use my budgets").tag(true)
+            Text("Spend nothing").tag(false)
+        }
+        .pickerStyle(.segmented)
+        AmountRow(title: "Left at payday, " + current.endDate.shortDayTitle,
+                  amount: numbers.leftAtPayday(useBudgets: currentUsesBudgets))
+        NavigationLink {
+            PeriodIncomeView(period: next)
+        } label: {
+            AmountRow(title: "Income", amount: numbers.nextIncome, sign: "+ ")
+        }
+        NavigationLink {
+            PeriodFixedCostsView(period: next)
+        } label: {
+            AmountRow(title: "Fixed costs", amount: numbers.nextFixed, sign: "− ")
+        }
+        NavigationLink {
+            PlannedPaymentsView(period: next)
+        } label: {
+            AmountRow(title: "Planned payments", amount: numbers.nextPlanned, sign: "− ")
+        }
+        if nextUsesBudgets {
+            NavigationLink {
+                PeriodBudgetsView(period: next)
+            } label: {
+                AmountRow(title: "Your budgets", amount: numbers.nextBudgets, sign: "− ")
             }
-        } else {
-            Section {
-                Button {
-                    PeriodManager.planNextPeriod(after: current, context: context)
-                } label: {
-                    Label("Plan the next period too", systemImage: "calendar.badge.plus")
+        } else if numbers.nextSpent > 0 {
+            AmountRow(title: "Already spent", amount: numbers.nextSpent, sign: "− ")
+        }
+    }
+}
+
+/// The answer first (what's left at payday), then the sum it comes from. Tap a part to see it.
+private struct PaydayCard: View {
+    let period: BudgetPeriod
+    let numbers: SurvivalNumbers
+    @Binding var usesBudgets: Bool
+    /// When the bank balance was last fetched.
+    let updated: Date?
+    @Binding var destination: HomeDestination?
+
+    private var left: Decimal { numbers.leftAtPayday(useBudgets: usesBudgets) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text("Left at payday, " + period.endDate.shortDayTitle)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                    Spacer()
+                    status
                 }
-            } footer: {
-                Text("See whether you'll make it through the next period as well, with its own income and planned payments.")
+                AmountText(amount: left)
+                    .font(.system(size: 42, weight: .bold, design: .rounded))
+                    .foregroundStyle(left < 0 ? Color.red : Color.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                Text(perDayText)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
+
+            HStack(spacing: 8) {
+                AmountTile(title: "Money now", icon: "building.columns.fill", color: .blue,
+                           amount: numbers.moneyNow, note: moneyNote) { destination = .money }
+                AmountTile(title: "Still going out", icon: "arrow.up.right", color: .orange,
+                           amount: numbers.stillGoingOut, sign: "− ", note: "Fixed, planned") {
+                    destination = .stillToPay(period)
+                }
+                if usesBudgets {
+                    AmountTile(title: "Rest of budgets", icon: "chart.pie.fill", color: .green,
+                               amount: numbers.restOfBudgets, sign: "− ", note: "Not spent yet") {
+                        destination = .budgets(period)
+                    }
+                    .transition(.scale(scale: 0.9).combined(with: .opacity))
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+
+            Picker("Until payday", selection: $usesBudgets.animation(.budgetChange)) {
+                Text("Use my budgets").tag(true)
+                Text("Spend nothing more").tag(false)
+            }
+            .pickerStyle(.segmented)
         }
+        .padding(.vertical, 6)
     }
 
-    // MARK: Parts
-
-    private func resultRow(title: String, amount: Decimal) -> some View {
-        HStack {
-            Image(systemName: amount >= 0 ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                .foregroundStyle(amount >= 0 ? Color.green : Color.red)
-            Text(title)
-                .fontWeight(.semibold)
-            Spacer()
-            Text(amount.asCurrency)
-                .font(.title3.weight(.bold))
-                .monospacedDigit()
-                .foregroundStyle(amount >= 0 ? Color.primary : Color.red)
-        }
-        .padding(.vertical, 4)
+    private var status: some View {
+        let isFine = left >= 0
+        return Label(isFine ? "You'll make it" : "Not enough",
+                     systemImage: isFine ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(isFine ? Color.green : Color.red)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5)
+            .background((isFine ? Color.green : Color.red).opacity(0.14), in: Capsule())
+            .fixedSize()
     }
 
-    private func moneySubtitle(_ numbers: SurvivalNumbers) -> String {
-        var parts: [String] = []
-        if let bank = numbers.bank {
-            parts.append("Bank " + bank.asCurrency)
-        }
-        parts.append("Cash " + numbers.cash.asCurrency)
-        if hasBank, let updated = Money.bankUpdated {
-            parts.append(updated.formatted(.relative(presentation: .named)))
-        }
-        return parts.joined(separator: " · ")
+    private var moneyNote: String {
+        guard let updated else { return "Bank and cash" }
+        return updated.formatted(.relative(presentation: .named))
     }
 
-    private func perDayText(current: BudgetPeriod, numbers: SurvivalNumbers) -> String {
+    private var perDayText: String {
         let free = numbers.leftAtPayday(useBudgets: false)
-        let days = PeriodManager.daysLeft(in: current)
-        guard free > 0, days > 0 else {
+        let days = PeriodManager.daysLeft(in: period)
+        guard free > 0 else {
             return "Your money now minus everything that still has to go out before payday."
         }
-        return "Free to spend now: " + free.asCurrency + ", about "
-            + (free / Decimal(days)).asCurrency + " a day for \(days) days."
+        return "You can spend " + free.asCurrency + " until then, about "
+            + (free / Decimal(days)).asCurrency + " a day."
     }
 }
 

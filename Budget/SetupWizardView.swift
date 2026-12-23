@@ -46,7 +46,7 @@ struct SetupWizardView: View {
     @AppStorage(RootView.setupKey) private var didCompleteSetup = false
     @Query private var bankConnections: [BankConnection]
 
-    private enum Step: Int, CaseIterable {
+    enum Step: Int, CaseIterable {
         case welcome, payday, bank, income, fixedCosts, budgets, summary
 
         var title: String {
@@ -62,7 +62,9 @@ struct SetupWizardView: View {
         }
     }
 
-    @State private var step: Step = .welcome
+    @State private var step: Step
+    /// Which way the steps slide.
+    @State private var movesBack = false
     @State private var bankFlow = BankConnectFlow.shared
     @State private var rule = PaydayRule.standard
     @State private var incomes: [DraftIncome] = [DraftIncome(name: "Salary")]
@@ -105,11 +107,24 @@ struct SetupWizardView: View {
     private var totalBudgets: Decimal { categories.reduce(0) { $0 + $1.budget } }
     private var buffer: Decimal { totalIncome - totalFixed - totalBudgets }
 
+    init(step: Step = .welcome) {
+        _step = State(initialValue: step)
+    }
+
     // MARK: Body
 
     var body: some View {
         NavigationStack {
             stepContent
+                .id(step)
+                .transition(.push(from: movesBack ? .leading : .trailing))
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    if step != .welcome {
+                        FillBar(fraction: Double(step.rawValue) / Double(Step.allCases.count - 1), height: 5)
+                            .padding(.horizontal, 20)
+                            .padding(.vertical, 8)
+                    }
+                }
                 .onChange(of: bankFlow.continueCount) {
                     // "Continue" after connecting a bank: on to the next step.
                     if step == .bank { move(by: 1) }
@@ -223,7 +238,9 @@ struct SetupWizardView: View {
 
     private func move(by offset: Int) {
         if let next = Step(rawValue: step.rawValue + offset) {
-            withAnimation { step = next }
+            movesBack = offset < 0
+            Haptics.selection()
+            withAnimation(.budgetChange) { step = next }
         }
     }
 
@@ -665,15 +682,9 @@ struct DraftCategoryStyleSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    HStack(spacing: 12) {
-                        CategoryIcon(icon: category.icon,
-                                     color: CategoryPalette.color(named: category.colorName),
-                                     size: 44)
-                        TextField("Name", text: $category.name)
-                            .font(.title3)
-                    }
+                    CategoryStyleHeader(name: $category.name, icon: $category.icon, colorName: category.colorName)
                 }
-                CategoryStylePicker(icon: $category.icon, colorName: $category.colorName)
+                CategoryStylePicker(icon: $category.icon, colorName: $category.colorName, name: category.name)
             }
             .navigationTitle("Category")
             .navigationBarTitleDisplayMode(.inline)

@@ -108,7 +108,7 @@ enum CategoryFactory {
         for rule in rules where rule.keywords.contains(where: { lower.contains($0) }) {
             return rule.icon
         }
-        return "tag"
+        return IconCatalog.suggestions(for: name, limit: 1).first?.symbol ?? "tag"
     }
 }
 

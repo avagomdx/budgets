@@ -24,6 +24,7 @@ struct CategoryEditView: View {
     /// Picked by you: then typing a name no longer changes the icon.
     @State private var iconChosen: Bool
     @FocusState private var budgetFocused: Bool
+    @FocusState private var nameFocused: Bool
     @State private var confirmingDelete = false
     private let focusBudget: Bool
     private let allowsDelete: Bool
@@ -75,6 +76,11 @@ struct CategoryEditView: View {
         }
     }
 
+    /// Picking an icon yourself stops it from following the name.
+    private var chosenIcon: Binding<String> {
+        Binding(get: { icon }, set: { icon = $0; iconChosen = true })
+    }
+
     private var canSave: Bool {
         !trimmedName.isEmpty && !nameTaken && budgetValue != nil
     }
@@ -82,14 +88,10 @@ struct CategoryEditView: View {
     var body: some View {
         Form {
             Section {
-                HStack(spacing: 12) {
-                    CategoryIcon(icon: icon, color: CategoryPalette.color(named: colorName), size: 44)
-                    TextField("Name", text: $name)
-                        .font(.title3)
-                        .onChange(of: name) { _, newValue in
-                            if !iconChosen { icon = CategoryFactory.icon(for: newValue) }
-                        }
-                }
+                CategoryStyleHeader(name: $name, icon: chosenIcon, colorName: colorName, focused: $nameFocused)
+                    .onChange(of: name) { _, newValue in
+                        if !iconChosen { icon = CategoryFactory.icon(for: newValue) }
+                    }
             } footer: {
                 if nameTaken {
                     Text("You already have a category with this name.")
@@ -101,8 +103,7 @@ struct CategoryEditView: View {
 
             ChangeScopePicker(fromNowOn: $alsoLater, isNew: category == nil)
 
-            CategoryStylePicker(icon: Binding(get: { icon }, set: { icon = $0; iconChosen = true }),
-                                colorName: $colorName)
+            CategoryStylePicker(icon: chosenIcon, colorName: $colorName, name: trimmedName)
 
             if category != nil && allowsDelete {
                 Section {
@@ -144,6 +145,8 @@ struct CategoryEditView: View {
             }
             if focusBudget {
                 budgetFocused = true
+            } else if category == nil, trimmedName.isEmpty {
+                nameFocused = true
             }
         }
     }
@@ -212,6 +215,8 @@ struct CategoryEditView: View {
         }
         context.saveOrReport()
         SpendingHistory.shared.touch()
+        Haptics.success()
+        Toast.shared.show(category == nil ? "\(trimmedName) added" : "\(trimmedName) saved", icon: icon, color: target.color)
         onSave?(target)
         dismiss()
     }
@@ -236,32 +241,20 @@ struct CategoryEditSheet: View {
     }
 }
 
-/// Color and icon grids for a category. Used when editing a category and in the setup wizard.
+/// Color and icon for a category. Used when editing a category and in the setup wizard.
 struct CategoryStylePicker: View {
     @Binding var icon: String
     @Binding var colorName: String
+    /// Icons that go with the name are offered first.
+    let name: String
 
-    private let gridColumns = Array(repeating: GridItem(.flexible(), spacing: 10), count: 6)
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: 6)
 
     var body: some View {
         Section {
-            LazyVGrid(columns: gridColumns, spacing: 12) {
+            LazyVGrid(columns: columns, spacing: 12) {
                 ForEach(CategoryPalette.colors) { item in
-                    Button {
-                        colorName = item.name
-                    } label: {
-                        Circle()
-                            .fill(item.color.gradient)
-                            .frame(width: 34, height: 34)
-                            .overlay {
-                                if item.name == colorName {
-                                    Image(systemName: "checkmark")
-                                        .font(.caption.weight(.bold))
-                                        .foregroundStyle(.white)
-                                }
-                            }
-                    }
-                    .buttonStyle(.plain)
+                    colorButton(item)
                 }
             }
             .padding(.vertical, 4)
@@ -269,30 +262,85 @@ struct CategoryStylePicker: View {
             Text("Color")
         }
 
-        ForEach(CategoryPalette.iconGroups, id: \.name) { group in
-            Section {
-                LazyVGrid(columns: gridColumns, spacing: 10) {
-                    // Only symbols this iOS version has (a few are newer than iOS 17).
-                    ForEach(group.icons.filter { UIImage(systemName: $0) != nil }, id: \.self) { symbol in
-                        let isSelected = symbol == icon
-                        Button {
-                            icon = symbol
-                        } label: {
-                            Image(systemName: symbol)
-                                .font(.title3)
-                                .frame(width: 42, height: 42)
-                                .foregroundStyle(isSelected ? Color.white : Color.primary)
-                                .background(isSelected ? CategoryPalette.color(named: colorName) : Color(uiColor: .secondarySystemFill),
-                                            in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(symbol)
-                    }
+        IconChoiceSection(icon: $icon, color: CategoryPalette.color(named: colorName), name: name)
+    }
+
+    private func colorButton(_ item: PaletteColor) -> some View {
+        let isSelected = item.name == colorName
+        return Button {
+            colorName = item.name
+            Haptics.selection()
+        } label: {
+            Circle()
+                .fill(item.color.gradient)
+                .frame(width: 34, height: 34)
+                .padding(4)
+                .overlay {
+                    Circle().strokeBorder(item.color, lineWidth: isSelected ? 2 : 0)
                 }
-                .padding(.vertical, 4)
-            } header: {
-                Text(group.name == CategoryPalette.iconGroups.first?.name ? "Icon · " + group.name : group.name)
+                .overlay {
+                    Image(systemName: "checkmark")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(.white)
+                        .scaleEffect(isSelected ? 1 : 0.2)
+                        .opacity(isSelected ? 1 : 0)
+                }
+        }
+        .buttonStyle(PressableStyle())
+        .animation(.budgetTap, value: isSelected)
+        .accessibilityLabel(item.name.capitalized)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+/// The top of the category editor: the icon as it'll look (tap it to change it) and the name.
+struct CategoryStyleHeader: View {
+    @Binding var name: String
+    @Binding var icon: String
+    let colorName: String
+    var focused: FocusState<Bool>.Binding? = nil
+    @State private var choosingIcon = false
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Button {
+                Keyboard.dismiss()
+                choosingIcon = true
+            } label: {
+                CategoryIcon(icon: icon, color: CategoryPalette.color(named: colorName), size: 76)
+                    .contentTransition(.symbolEffect(.replace))
+                    .animation(.budgetChange, value: icon)
+                    .animation(.budgetChange, value: colorName)
+                    .overlay(alignment: .bottomTrailing) {
+                        Image(systemName: "pencil")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(Color.primary)
+                            .frame(width: 26, height: 26)
+                            .background(.regularMaterial, in: Circle())
+                            .offset(x: 7, y: 7)
+                    }
             }
+            .buttonStyle(PressableStyle())
+            .accessibilityLabel("Change the icon")
+
+            nameField
+                .font(.title2.weight(.semibold))
+                .multilineTextAlignment(.center)
+                .submitLabel(.done)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
+        .sheet(isPresented: $choosingIcon) {
+            IconPickerSheet(icon: $icon, color: CategoryPalette.color(named: colorName), name: name)
+        }
+    }
+
+    @ViewBuilder
+    private var nameField: some View {
+        if let focused {
+            TextField("Name", text: $name).focused(focused)
+        } else {
+            TextField("Name", text: $name)
         }
     }
 }

@@ -72,7 +72,8 @@ struct GoalRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Label(goal.name, systemImage: goal.icon)
+                CategoryIcon(icon: goal.icon, color: fraction >= 1 ? .green : .accentColor)
+                Text(goal.name)
                     .font(.headline)
                 Spacer()
                 Text("\(Int((fraction * 100).rounded()))%")
@@ -80,8 +81,7 @@ struct GoalRow: View {
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
             }
-            ProgressView(value: fraction)
-                .tint(fraction >= 1 ? .green : .accentColor)
+            FillBar(fraction: fraction, color: fraction >= 1 ? .green : .accentColor)
             HStack {
                 Text("\(progress.asCurrency) of \(goal.target.asCurrency)")
                 Spacer()
@@ -113,9 +113,6 @@ struct GoalEditView: View {
     @State private var linkedKey: String
     @State private var icon: String
     @State private var addText = ""
-
-    private static let icons = ["star", "airplane", "car", "house", "gift", "bicycle", "laptopcomputer",
-                                "graduationcap", "heart", "pawprint", "beach.umbrella", "banknote"]
 
     init(goal: SavingsGoal?) {
         self.goal = goal
@@ -201,25 +198,7 @@ struct GoalEditView: View {
                          : "Every period, this savings amount counts towards the goal automatically.")
                 }
 
-                Section {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6), spacing: 10) {
-                        ForEach(Self.icons, id: \.self) { symbol in
-                            Button {
-                                icon = symbol
-                            } label: {
-                                Image(systemName: symbol)
-                                    .frame(width: 40, height: 40)
-                                    .foregroundStyle(symbol == icon ? Color.white : Color.primary)
-                                    .background(symbol == icon ? Color.accentColor : Color(uiColor: .secondarySystemFill),
-                                                in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(.vertical, 4)
-                } header: {
-                    Text("Icon")
-                }
+                IconChoiceSection(icon: $icon, color: .accentColor, name: name)
             }
             .navigationTitle(goal == nil ? "New goal" : "Savings goal")
             .navigationBarTitleDisplayMode(.inline)
@@ -254,6 +233,7 @@ struct GoalEditView: View {
             context.insert(newGoal)
         }
         context.saveOrReport()
+        Haptics.success()
         dismiss()
     }
 }
