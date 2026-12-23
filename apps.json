@@ -10,6 +10,15 @@
       "bundleIdentifier": "com.anthony.budget",
       "versions": [
         {
+          "version": "1.19.0",
+          "buildVersion": "52",
+          "date": "2026-12-23T00:31:28Z",
+          "localizedDescription": "A payment can count in full for more than one category",
+          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.19.0/Budget.ipa",
+          "size": 3014386,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.18.0",
           "buildVersion": "51",
           "date": "2026-12-23T00:10:46Z",
@@ -88,15 +97,6 @@
           "localizedDescription": "Screen: your newest expenses on three Tessera cards, all of them in Home Assistant",
           "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.13.4/Budget.ipa",
           "size": 2539511,
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.13.3",
-          "buildVersion": "42",
-          "date": "2026-12-06T23:23:22Z",
-          "localizedDescription": "Screen: days to payday as a plain number, shorter icon so every part fits",
-          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.13.3/Budget.ipa",
-          "size": 2524487,
           "minOSVersion": "17.0"
         }
       ],
