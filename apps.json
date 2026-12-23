@@ -10,6 +10,15 @@
       "bundleIdentifier": "com.anthony.budget",
       "versions": [
         {
+          "version": "1.18.0",
+          "buildVersion": "51",
+          "date": "2026-12-23T00:10:46Z",
+          "localizedDescription": "Follow the bank sync: a full-screen view when you pull down, a small button when it syncs by itself",
+          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.18.0/Budget.ipa",
+          "size": 2990019,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.17.0",
           "buildVersion": "50",
           "date": "2026-12-22T23:40:04Z",
@@ -88,15 +97,6 @@
           "localizedDescription": "Screen: days to payday as a plain number, shorter icon so every part fits",
           "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.13.3/Budget.ipa",
           "size": 2524487,
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.13.2",
-          "buildVersion": "41",
-          "date": "2026-12-06T21:19:43Z",
-          "localizedDescription": "Home: swipe a category to delete it, touch and hold to reorder",
-          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.13.2/Budget.ipa",
-          "size": 2511076,
           "minOSVersion": "17.0"
         }
       ],
