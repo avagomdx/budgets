@@ -267,11 +267,44 @@ enum PeriodManager {
         }
     }
 
+    /// Everything that counts for a category. A payment can count for more than one, so these can
+    /// add up to more than you spent; use `spent(in:expenses:)` for the total.
     static func spent(in period: BudgetPeriod, category: BudgetCategory, expenses: [Expense]) -> Decimal {
         expenses.reduce(0) { total, expense in
-            guard period.contains(expense.date), let share = expense.share(in: category) else { return total }
+            guard period.contains(expense.date), let share = expense.counted(in: category) else { return total }
             return total + share
         }
+    }
+
+    /// What you spent without a category.
+    static func spentWithoutCategory(in period: BudgetPeriod, expenses: [Expense]) -> Decimal {
+        expenses.reduce(0) { total, expense in
+            guard period.contains(expense.date) else { return total }
+            return total + expense.shares.reduce(Decimal(0)) { $1.category == nil ? $0 + $1.amount : $0 }
+        }
+    }
+
+    /// What's still in your budgets, for looking ahead: money that will probably go out. A payment
+    /// that counts for two categories uses up one budget here (the one of its own category, or if
+    /// that has none, the first other one). It went out once, so it can't free up money twice.
+    static func restOfBudgets(in period: BudgetPeriod, categories: [BudgetCategory], expenses: [Expense]) -> Decimal {
+        var budgets: [PersistentIdentifier: Decimal] = [:]
+        for category in categories {
+            let budget = period.budget(for: category)
+            if budget > 0 { budgets[category.persistentModelID] = budget }
+        }
+        var used: [PersistentIdentifier: Decimal] = [:]
+        for expense in expenses where period.contains(expense.date) {
+            for share in expense.shares {
+                let own = share.category?.persistentModelID
+                if let own, budgets[own] != nil {
+                    used[own, default: 0] += share.amount
+                } else if let other = expense.alsoCounted.first(where: { budgets[$0.persistentModelID] != nil }) {
+                    used[other.persistentModelID, default: 0] += share.amount
+                }
+            }
+        }
+        return budgets.reduce(0) { $0 + max(0, $1.value - (used[$1.key] ?? 0)) }
     }
 
     /// What was left at the end of all earlier periods (negative when you overspent).
@@ -303,12 +336,7 @@ enum PeriodManager {
         for (index, earlier) in earlierPeriods.enumerated() {
             var expectedSpent = totals.spent[index]
             if earlier.endDate > .now {
-                for category in categories {
-                    let budget = earlier.budget(for: category)
-                    guard budget > 0 else { continue }
-                    let spentInCategory = spent(in: earlier, category: category, expenses: expenses)
-                    expectedSpent += max(0, budget - spentInCategory)
-                }
+                expectedSpent += restOfBudgets(in: earlier, categories: categories, expenses: expenses)
             }
             carry += earlier.totalIncome - earlier.totalFixedCosts - totals.planned[index] - expectedSpent
         }

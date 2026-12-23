@@ -12,6 +12,7 @@ final class ScreenshotTests: XCTestCase {
     private var container: ModelContainer!
     private var dinner: Expense!
     private var shopping: Expense!
+    private var together: Expense!
 
     override func setUp() async throws {
         guard let path = ProcessInfo.processInfo.environment["SCREENSHOT_DIR"], !path.isEmpty else {
@@ -50,6 +51,8 @@ final class ScreenshotTests: XCTestCase {
         }
         shopping = spend("64.20", "Department store", groceries, 2)
         shopping.setParts([(gifts, d("25"))], context: context)
+        together = spend("75", "Dinner for two", food, 5)
+        together.setAlso([gifts])
         _ = spend("12.50", "Kiosk", nil, 3)
         dinner = spend("200", "Group dinner", food, 4)
         dinner.splitOthers = 9
@@ -89,6 +92,7 @@ final class ScreenshotTests: XCTestCase {
         try save("2-transactions", height: 1300, ExpensesView(showingAdd: .constant(false)))
         try save("3-shared", height: 1200, NavigationStack { SplitExpenseView(expense: dinner) })
         try save("4-parts", height: 1300, ExpenseFormView(expense: shopping))
+        try save("4b-also", height: 1300, ExpenseFormView(expense: together))
         try save("5-money-in", height: 1200,
                  IncomingPaymentSheet(payment: try XCTUnwrap(context.fetch(FetchDescriptor<IncomingPayment>()).first { $0.needsCheck })))
 

@@ -70,7 +70,8 @@ extension Expense {
     /// What it costs you: what you paid minus what others paid back.
     var netMoney: Decimal { money - repaidMoney }
 
-    /// What it costs you per category (the main one first).
+    /// What it costs you per category (the main one first). These add up to `netMoney`, so use them
+    /// for totals; `counted(in:)` is for one category.
     var shares: [Share] {
         guard hasParts else { return [Share(category: category, amount: netMoney)] }
         let parts = sortedParts
@@ -79,9 +80,31 @@ extension Expense {
             + zip(parts, split.parts).map { Share(category: $0.category, amount: $1) }
     }
 
-    /// What it costs you in one category; nil when no part of it is in that category.
-    func share(in category: BudgetCategory) -> Decimal? {
+    /// The other categories it counts for in full, in your own order.
+    var alsoCounted: [BudgetCategory] {
+        guard hasAlso else { return [] }
+        let own = Set(([category] + sortedParts.map(\.category)).compactMap { $0?.persistentModelID })
+        return (alsoCategories ?? [])
+            .filter { !own.contains($0.persistentModelID) }
+            .sorted { $0.sortOrder < $1.sortOrder }
+    }
+
+    func setAlso(_ categories: [BudgetCategory]) {
+        alsoCategories = categories
+        hasAlso = !categories.isEmpty
+    }
+
+    /// `shares`, plus the full amount for the categories it also counts for. Adds up to more than
+    /// it cost you: only for numbers per category.
+    var countedShares: [Share] {
+        shares + alsoCounted.map { Share(category: $0, amount: netMoney) }
+    }
+
+    /// What counts for one category: its part, or everything when it also counts for it. Nil when
+    /// it has nothing to do with that category.
+    func counted(in category: BudgetCategory) -> Decimal? {
         let id = category.persistentModelID
+        if hasAlso, alsoCounted.contains(where: { $0.persistentModelID == id }) { return netMoney }
         guard hasParts else {
             return self.category?.persistentModelID == id ? netMoney : nil
         }
@@ -89,8 +112,15 @@ extension Expense {
         return matching.isEmpty ? nil : matching.reduce(0) { $0 + $1.amount }
     }
 
-    /// "Groceries", or "Groceries + Gifts" when it's in more than one.
+    /// "Groceries", "Groceries + Gifts" when it's divided, "Vacation, also Princess" when it
+    /// counts for both.
     var categoryText: String? {
+        let also = alsoCounted.map(\.name)
+        guard !also.isEmpty else { return ownCategoryText }
+        return (ownCategoryText ?? "No category") + ", also " + also.joined(separator: " and ")
+    }
+
+    private var ownCategoryText: String? {
         guard hasParts else { return category?.name }
         var names: [String] = []
         for item in [category] + sortedParts.map(\.category) {

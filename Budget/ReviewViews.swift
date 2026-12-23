@@ -194,7 +194,7 @@ struct ToCheckSection: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                if expense.hasParts {
+                if expense.hasParts || !expense.alsoCounted.isEmpty {
                     Text(expense.categoryText ?? "").font(.caption)
                 } else {
                     categoryMenu(for: expense)

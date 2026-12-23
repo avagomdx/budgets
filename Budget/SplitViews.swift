@@ -356,13 +356,55 @@ struct PartDraft: Identifiable {
     var isEmpty: Bool { category == nil && amountText.trimmingCharacters(in: .whitespaces).isEmpty }
 }
 
-/// The extra categories under the category grid. You only type what goes to the others; the main
-/// category keeps the rest, so it always adds up.
+/// More than one category, under the category grid, in two ways:
+/// - it also counts for another one: the full amount in both (a dinner with someone on vacation);
+/// - split it: each gets a part. You only type what goes to the others; the main category keeps
+///   the rest, so it always adds up.
 struct CategoryPartsSection: View {
     let total: Decimal?
     let main: BudgetCategory?
     let categories: [BudgetCategory]
     @Binding var drafts: [PartDraft]
+    @Binding var also: [BudgetCategory]
+
+    /// The ones it can also count for: not its own category or a part.
+    private var alsoOptions: [BudgetCategory] {
+        let taken = Set(([main] + drafts.map(\.category)).compactMap { $0?.persistentModelID })
+        return categories.filter { !taken.contains($0.persistentModelID) }
+    }
+
+    private var chosenAlso: [BudgetCategory] {
+        let ids = Set(also.map(\.persistentModelID))
+        return alsoOptions.filter { ids.contains($0.persistentModelID) }
+    }
+
+    private var alsoRow: some View {
+        Menu {
+            ForEach(alsoOptions) { category in
+                Toggle(isOn: Binding(
+                    get: { also.contains { $0.persistentModelID == category.persistentModelID } },
+                    set: { isOn in
+                        also.removeAll { $0.persistentModelID == category.persistentModelID }
+                        if isOn { also.append(category) }
+                    })) {
+                    Label(category.name, systemImage: category.icon)
+                }
+            }
+        } label: {
+            HStack {
+                Label("Also counts for", systemImage: "square.on.square")
+                Spacer()
+                Text(chosenAlso.isEmpty ? "None" : chosenAlso.map(\.name).joined(separator: ", "))
+                    .foregroundStyle(chosenAlso.isEmpty ? Color.secondary : Color.primary)
+                    .lineLimit(1)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .contentShape(Rectangle())
+        }
+        .disabled(main == nil || alsoOptions.isEmpty)
+    }
 
     static func rest(total: Decimal?, drafts: [PartDraft]) -> Decimal {
         (total ?? 0) - drafts.reduce(Decimal(0)) { $0 + ($1.amount ?? 0) }
@@ -380,6 +422,7 @@ struct CategoryPartsSection: View {
 
     var body: some View {
         Section {
+            alsoRow
             if !drafts.isEmpty {
                 HStack {
                     CategoryIcon(category: main, size: 24)
@@ -421,6 +464,10 @@ struct CategoryPartsSection: View {
                 } else {
                     Text("Type what goes to the other categories; \(main?.name ?? "the first one") gets the rest.")
                 }
+            } else if !chosenAlso.isEmpty {
+                Text("The full amount counts for \(([main].compactMap { $0 } + chosenAlso).map(\.name).joined(separator: " and ")), and once in your total.")
+            } else {
+                Text("Also counts for: the full amount in both. Split: each gets a part.")
             }
         }
     }

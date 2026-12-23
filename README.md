@@ -16,6 +16,7 @@ A simple personal iOS app for budgeting from payday to payday.
 - Bank sync you can follow: pull down and the app shows step by step what it's doing; when it syncs by itself (every time you open the app) you just keep going, with a small button to see the steps
 - Home shows what you spent of all budgets together, and per category what's left, your average per week (last 8 weeks) and your budget per week
 - One payment in several categories: type what goes to the others, the main one keeps the rest
+- Or let a payment count in full for more than one category ("Vacation, also Gifts"): it's in both budgets, but only once in your totals and in the forecast
 - Shared payments: link the money friends or colleagues pay back, see how many have paid, and only your own part counts
 - Period history: income, fixed costs, spent, left over and saved
 - Quick expense entry: the amount field opens right away, the last-used category is preselected, and the date defaults to today

@@ -230,7 +230,8 @@ struct OverviewView: View {
             : [:]
 
         let perCategory = categories.map { PeriodManager.spent(in: period, category: $0, expenses: expenses) }
-        let withoutCategory = spent - perCategory.reduce(0, +)
+        let withoutCategory = PeriodManager.spentWithoutCategory(in: period, expenses: expenses)
+        let countsTwice = expenses.filter { $0.hasAlso && period.contains($0.date) && !$0.alsoCounted.isEmpty }
 
         Section {
             ForEach(Array(categories.enumerated()), id: \.element.persistentModelID) { index, category in
@@ -241,6 +242,7 @@ struct OverviewView: View {
                               budget: period.budget(for: category),
                               spent: perCategory[index],
                               fixed: PeriodManager.fixedCosts(in: period, category: category),
+                              alsoNote: alsoNote(for: category, in: countsTwice),
                               week: weekly[category.persistentModelID])
                 }
                 // Swipe left to change or delete (asks first).
@@ -284,11 +286,28 @@ struct OverviewView: View {
             }
         } header: {
             BudgetsHeader(spent: spent, budget: period.totalBudgets) { showingBudgets = true }
+        } footer: {
+            if !countsTwice.isEmpty {
+                Text("Payments that count for more than one category are in each of them, but once in the total.")
+            }
         }
 
         if bankConnections.isEmpty && !bankPromptDismissed {
             bankPrompt
         }
+    }
+
+    /// "$100.00 also in Vacation": the part of a category that's another category's money too.
+    private func alsoNote(for category: BudgetCategory, in countsTwice: [Expense]) -> String? {
+        let id = category.persistentModelID
+        let items = countsTwice.filter { $0.alsoCounted.contains { $0.persistentModelID == id } }
+        guard !items.isEmpty else { return nil }
+        var names: [String] = []
+        for name in items.flatMap({ $0.shares.map { $0.category?.name ?? "No category" } }) where !names.contains(name) {
+            names.append(name)
+        }
+        let amount = items.reduce(Decimal(0)) { $0 + $1.netMoney }
+        return amount.asCurrency + " also in " + (names.count > 2 ? "other categories" : names.joined(separator: " and "))
     }
 
     /// Planned payments in this period that haven't gone out yet.
@@ -477,6 +496,8 @@ private struct BudgetRow: View {
     let budget: Decimal
     let spent: Decimal
     let fixed: Decimal
+    /// Money that's counted in another category too.
+    var alsoNote: String? = nil
     /// Your weekly average and budget per week; nil for other periods.
     var week: WeeklySpending.Numbers? = nil
 
@@ -522,6 +543,12 @@ private struct BudgetRow: View {
                     if let weeklyBudget = week?.weeklyBudget {
                         number("Budget / week", weeklyBudget)
                     }
+                }
+                if let alsoNote {
+                    Text(alsoNote)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
                 }
                 if fixed > 0 {
                     Text(fixedNote)

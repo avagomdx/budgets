@@ -171,4 +171,79 @@ final class SharedPaymentTests: XCTestCase {
         XCTAssertEqual(restored.sharedText, "3 of 9 paid back")
         XCTAssertEqual(IncomingPayments.repayments(of: restored, context: other).map(\.externalID).sorted(), ["m1", "m2"])
     }
+
+    // MARK: Counting for two categories
+
+    func testPaymentThatCountsForTwoCategories() throws {
+        let context = try makeTestContext()
+        let period = PeriodManager.createPeriod(start: Date.now.addingTimeInterval(-10 * 86_400),
+                                                end: Date.now.addingTimeInterval(20 * 86_400), checkedIn: true, context: context)
+        let vacation = category("Vacation", 0, in: context)
+        let gifts = category("Gifts", 1, in: context)
+        PeriodManager.setBudget(500, for: vacation, in: period, context: context)
+        PeriodManager.setBudget(200, for: gifts, in: period, context: context)
+        let expense = Expense(amount: 100, date: .now, note: "Dinner", category: nil)
+        context.insert(expense)
+        expense.category = vacation
+        expense.setAlso([gifts])
+        try context.save()
+
+        let all = try context.fetch(FetchDescriptor<Expense>())
+        // In full in both, once in the total, and not "without a category".
+        XCTAssertEqual(PeriodManager.spent(in: period, category: vacation, expenses: all), 100)
+        XCTAssertEqual(PeriodManager.spent(in: period, category: gifts, expenses: all), 100)
+        XCTAssertEqual(PeriodManager.spent(in: period, expenses: all), 100)
+        XCTAssertEqual(PeriodManager.spentWithoutCategory(in: period, expenses: all), 0)
+        XCTAssertEqual(expense.categoryText, "Vacation, also Gifts")
+        // Looking ahead it uses up one budget: 400 + 200, not 400 + 100.
+        XCTAssertEqual(PeriodManager.restOfBudgets(in: period, categories: [vacation, gifts], expenses: all), 600)
+        // Without a budget for its own category, it uses up the other one.
+        PeriodManager.setBudget(0, for: vacation, in: period, context: context)
+        XCTAssertEqual(PeriodManager.restOfBudgets(in: period, categories: [vacation, gifts], expenses: all), 100)
+
+        // Only your own part counts, in both.
+        let payment = money("m1", "40", from: "Friend", in: context)
+        IncomingPayments.set(payment, to: .payback, expense: expense, context: context)
+        XCTAssertEqual(PeriodManager.spent(in: period, category: gifts, expenses: all), 60)
+
+        // Changed to the category it also counted for: once, not twice.
+        expense.category = gifts
+        XCTAssertEqual(PeriodManager.spent(in: period, category: gifts, expenses: all), 60)
+        XCTAssertEqual(expense.categoryText, "Gifts")
+    }
+
+    func testDeletingACategoryKeepsTheOther() throws {
+        let context = try makeTestContext()
+        let vacation = category("Vacation", 0, in: context)
+        let gifts = category("Gifts", 1, in: context)
+        let expense = Expense(amount: 100, date: .now, note: "Dinner", category: nil)
+        context.insert(expense)
+        expense.category = vacation
+        expense.setAlso([gifts])
+        try context.save()
+
+        CategoryFactory.delete(vacation, context: context)
+        XCTAssertEqual(expense.category?.name, "Gifts")
+        XCTAssertTrue(expense.alsoCounted.isEmpty)
+        CategoryFactory.delete(gifts, context: context)
+        XCTAssertNil(expense.category)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<Expense>()), 1)
+    }
+
+    func testBackupKeepsWhatItAlsoCountsFor() throws {
+        let context = try makeTestContext()
+        let vacation = category("Vacation", 0, in: context)
+        let gifts = category("Gifts", 1, in: context)
+        let expense = Expense(amount: 100, date: .now, note: "Dinner", category: nil)
+        context.insert(expense)
+        expense.category = vacation
+        expense.setAlso([gifts])
+        try context.save()
+
+        let data = try BackupParts.encoder.encode(BackupManager.makeBackup(context: context))
+        let other = try makeTestContext()
+        BackupManager.restore(try BackupManager.decode(data), context: other)
+        let restored = try XCTUnwrap(try other.fetch(FetchDescriptor<Expense>()).first)
+        XCTAssertEqual(restored.categoryText, "Vacation, also Gifts")
+    }
 }
