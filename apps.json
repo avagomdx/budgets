@@ -10,6 +10,15 @@
       "bundleIdentifier": "com.anthony.budget",
       "versions": [
         {
+          "version": "1.20.2",
+          "buildVersion": "55",
+          "date": "2026-12-25T18:12:26Z",
+          "localizedDescription": "Still going out: see the total, what's paid and what's left of your fixed costs",
+          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.20.2/Budget.ipa",
+          "size": 3205186,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.20.1",
           "buildVersion": "54",
           "date": "2026-12-25T17:46:13Z",
@@ -88,15 +97,6 @@
           "localizedDescription": "Fix weekly spending test: subscript on its own line",
           "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.13.7/Budget.ipa",
           "size": 2554963,
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.13.6",
-          "buildVersion": "45",
-          "date": "2026-12-07T08:57:16Z",
-          "localizedDescription": "Screen: amounts with cents and a decimal comma",
-          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.13.6/Budget.ipa",
-          "size": 2545693,
           "minOSVersion": "17.0"
         }
       ],
