@@ -151,7 +151,7 @@ final class ScreenshotTests: XCTestCase {
         let energy = try XCTUnwrap(period.sortedFixedCosts.first { $0.name == "Energy" })
         rent.markedUnpaid = true
         energy.paidMoney = d("45")
-        try save("21-still-to-pay", height: 1100, NavigationStack { StillToPayView(period: period) })
+        try save("21-still-to-pay", height: 1100, wait: 4, NavigationStack { StillToPayView(period: period) })
         rent.markedUnpaid = false
         energy.paidMoney = 0
         try save("22-money-now", NavigationStack { MoneyNowView() })
