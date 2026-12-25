@@ -190,6 +190,13 @@ struct SurvivalNumbers {
         moneyNow - stillGoingOut - (useBudgets ? restOfBudgets : 0)
     }
 
+    /// What you can spend until payday with that choice: the rest of your budgets (never more than
+    /// you have), or everything that's free.
+    func spendable(usesBudgets: Bool) -> Decimal {
+        let free = max(leftAtPayday(useBudgets: false), 0)
+        return usesBudgets ? min(max(restOfBudgets, 0), free) : free
+    }
+
     /// The line under what's left at payday. It goes with the choice you made there, so the two
     /// numbers never contradict each other.
     func advice(usesBudgets: Bool, days: Int) -> String {
@@ -483,7 +490,8 @@ private struct PaydayCard: View {
     }
 
     private var perDayText: String {
-        numbers.advice(usesBudgets: usesBudgets, days: PeriodManager.daysLeft(in: period))
+        // Without any budgets, "Use my budgets" is the same as spending nothing more.
+        numbers.advice(usesBudgets: usesBudgets && period.totalBudgets > 0, days: PeriodManager.daysLeft(in: period))
     }
 }
 

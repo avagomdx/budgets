@@ -793,8 +793,10 @@ struct HomeAssistantSnapshot: Encodable, Equatable {
         let moneyKnown = Money.isKnown(connections: connections)
         let leftAtPayday = moneyKnown ? survival.leftAtPayday(useBudgets: usesBudgets) : nil
         let free = moneyKnown ? survival.leftAtPayday(useBudgets: false) : nil
-        // Per day: from what's free (as on Home), or from what's left to spend while your money isn't known.
-        let perDayBase = free ?? left
+        // Per day: with the same choice as what's left at payday (as on Home), or from what's left to
+        // spend while your money isn't known.
+        let perDayBase = moneyKnown
+            ? survival.spendable(usesBudgets: usesBudgets && current.totalBudgets > 0) : left
         let perDay = perDayBase > 0 ? (perDayBase / Decimal(daysLeft)).roundedToCents : 0
 
         var categoryItems: [Category] = []

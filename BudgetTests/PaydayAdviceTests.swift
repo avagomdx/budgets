@@ -33,6 +33,13 @@ final class PaydayAdviceTests: XCTestCase {
                        "Your budgets are more than you have. You can spend about \(d("50").asCurrency) a day.")
     }
 
+    func testSpendableNeverMoreThanYouHave() {
+        XCTAssertEqual(numbers(bank: "3000", out: "1000", budgets: "800").spendable(usesBudgets: true), 800)
+        XCTAssertEqual(numbers(bank: "3000", out: "1000", budgets: "800").spendable(usesBudgets: false), 2000)
+        XCTAssertEqual(numbers(bank: "1500", out: "1000", budgets: "800").spendable(usesBudgets: true), 500)
+        XCTAssertEqual(numbers(bank: "900", out: "1000", budgets: "800").spendable(usesBudgets: true), 0)
+    }
+
     func testNothingLeftInTheBudgets() {
         XCTAssertTrue(numbers(bank: "1500", out: "1000", budgets: "0").advice(usesBudgets: true, days: 10)
             .hasPrefix("There's nothing left in your budgets"))
