@@ -190,6 +190,35 @@ struct SurvivalNumbers {
         moneyNow - stillGoingOut - (useBudgets ? restOfBudgets : 0)
     }
 
+    /// What you can spend until payday with that choice: the rest of your budgets (never more than
+    /// you have), or everything that's free.
+    func spendable(usesBudgets: Bool) -> Decimal {
+        let free = max(leftAtPayday(useBudgets: false), 0)
+        return usesBudgets ? min(max(restOfBudgets, 0), free) : free
+    }
+
+    /// The line under what's left at payday. It goes with the choice you made there, so the two
+    /// numbers never contradict each other.
+    func advice(usesBudgets: Bool, days: Int) -> String {
+        let free = leftAtPayday(useBudgets: false)
+        func perDay(_ amount: Decimal) -> String {
+            days <= 1 ? amount.asCurrency + " today" : "about " + (amount / Decimal(days)).asCurrency + " a day"
+        }
+        guard free > 0 else {
+            return "Everything you have now still has to go out before payday."
+        }
+        guard usesBudgets else {
+            return "This is all you can still spend: " + perDay(free) + "."
+        }
+        guard restOfBudgets > 0 else {
+            return "There's nothing left in your budgets, so this is what you keep if you spend nothing more."
+        }
+        guard restOfBudgets <= free else {
+            return "Your budgets are more than you have. You can spend " + perDay(free) + "."
+        }
+        return "If you stay within your budgets: " + perDay(restOfBudgets) + "."
+    }
+
     func leftAtNextPayday(currentUsesBudgets: Bool, nextUsesBudgets: Bool) -> Decimal {
         leftAtPayday(useBudgets: currentUsesBudgets) + nextIncome - nextFixed - nextPlanned
             - (nextUsesBudgets ? nextBudgets : nextSpent)
@@ -461,13 +490,8 @@ private struct PaydayCard: View {
     }
 
     private var perDayText: String {
-        let free = numbers.leftAtPayday(useBudgets: false)
-        let days = PeriodManager.daysLeft(in: period)
-        guard free > 0 else {
-            return "Your money now minus everything that still has to go out before payday."
-        }
-        return "You can spend " + free.asCurrency + " until then, about "
-            + (free / Decimal(days)).asCurrency + " a day."
+        // Without any budgets, "Use my budgets" is the same as spending nothing more.
+        numbers.advice(usesBudgets: usesBudgets && period.totalBudgets > 0, days: PeriodManager.daysLeft(in: period))
     }
 }
 

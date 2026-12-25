@@ -121,6 +121,9 @@ final class ScreenshotTests: XCTestCase {
 
     func testScreens() throws {
         try save("1-home", height: 1500, wait: 4, MainView())
+        UserDefaults.standard.set(false, forKey: "surviveCurrentUsesBudgets")
+        try save("1b-home-no-budgets", wait: 3, MainView())
+        UserDefaults.standard.removeObject(forKey: "surviveCurrentUsesBudgets")
         try save("2-transactions", height: 1300, ExpensesView(showingAdd: .constant(false)))
         try save("3-shared", height: 1200, NavigationStack { SplitExpenseView(expense: dinner) })
         try save("4-parts", height: 1300, ExpenseFormView(expense: shopping))
