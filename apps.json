@@ -10,6 +10,15 @@
       "bundleIdentifier": "com.anthony.budget",
       "versions": [
         {
+          "version": "1.20.1",
+          "buildVersion": "54",
+          "date": "2026-12-25T17:46:13Z",
+          "localizedDescription": "Home: what you can spend a day now goes with the choice you made",
+          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.20.1/Budget.ipa",
+          "size": 3193488,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.20.0",
           "buildVersion": "53",
           "date": "2026-12-23T00:37:56Z",
@@ -88,15 +97,6 @@
           "localizedDescription": "Screen: amounts with cents and a decimal comma",
           "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.13.6/Budget.ipa",
           "size": 2545693,
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.13.5",
-          "buildVersion": "44",
-          "date": "2026-12-07T00:24:01Z",
-          "localizedDescription": "Fix argument order for the section cards",
-          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.13.5/Budget.ipa",
-          "size": 2543104,
           "minOSVersion": "17.0"
         }
       ],
