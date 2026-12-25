@@ -146,7 +146,14 @@ final class ScreenshotTests: XCTestCase {
         try save("18-goal", height: 1200, GoalEditView(goal: try context.fetch(FetchDescriptor<SavingsGoal>()).first))
         try save("19-category-detail", height: 1300, NavigationStack { CategoryDetailView(category: groceries, period: period) })
         try save("20-fixed-costs", height: 1200, NavigationStack { PeriodFixedCostsView(period: period) })
-        try save("21-still-to-pay", NavigationStack { StillToPayView(period: period) })
+        // One not paid yet and one partly paid, so every state is in the picture.
+        let rent = try XCTUnwrap(period.sortedFixedCosts.first { $0.name == "Rent" })
+        let energy = try XCTUnwrap(period.sortedFixedCosts.first { $0.name == "Energy" })
+        rent.markedUnpaid = true
+        energy.paidMoney = d("45")
+        try save("21-still-to-pay", height: 1100, NavigationStack { StillToPayView(period: period) })
+        rent.markedUnpaid = false
+        energy.paidMoney = 0
         try save("22-money-now", NavigationStack { MoneyNowView() })
         try save("23-budgets", height: 1000, NavigationStack { PeriodBudgetsView(period: period) })
         try save("24-planned", NavigationStack { PlannedPaymentsView(period: period) })

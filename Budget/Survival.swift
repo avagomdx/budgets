@@ -159,6 +159,32 @@ enum FixedCostStatus {
     static func isPaid(_ cost: PeriodFixedCost, templates: [FixedCostTemplate], hasBank: Bool) -> Bool {
         stillToPay(cost, templates: templates, hasBank: hasBank) <= 0
     }
+
+    static func progress(_ costs: [PeriodFixedCost], templates: [FixedCostTemplate], hasBank: Bool,
+                         now: Date = .now) -> PaymentProgress {
+        PaymentProgress(
+            total: costs.reduce(0) { $0 + $1.money },
+            left: costs.reduce(0) { $0 + stillToPay($1, templates: templates, hasBank: hasBank, now: now) }
+        )
+    }
+}
+
+/// How far a group of payments is: everything together, what's paid, and what still has to go out.
+struct PaymentProgress: Equatable {
+    let total: Decimal
+    let left: Decimal
+    /// Always adds up with what's left to the total.
+    var paid: Decimal { total - left }
+
+    init(total: Decimal, left: Decimal) {
+        self.total = total
+        self.left = left
+    }
+
+    init(planned: [PlannedPayment]) {
+        total = planned.reduce(0) { $0 + $1.money }
+        left = planned.filter { !$0.isPaid }.reduce(0) { $0 + $1.money }
+    }
 }
 
 // MARK: - The numbers
@@ -648,20 +674,37 @@ struct StillToPayView: View {
     private var hasBank: Bool { connections.contains { $0.isValid } }
 
     var body: some View {
-        let costs = period.sortedFixedCosts
-        let open = planned.filter { period.contains($0.date) && !$0.isPaid }
+        // What still has to be paid comes first, what's done goes to the bottom.
+        let allCosts = period.sortedFixedCosts
+        let costs = allCosts.filter { !isPaid($0) } + allCosts.filter { isPaid($0) }
+        let inPeriod = planned.filter { period.contains($0.date) }
+        let payments = inPeriod.filter { !$0.isPaid } + inPeriod.filter { $0.isPaid }
 
-        let fixedLeft = costs.reduce(Decimal(0)) {
-            $0 + max(FixedCostStatus.stillToPay($1, templates: templates, hasBank: hasBank), 0)
-        }
+        let fixed = FixedCostStatus.progress(allCosts, templates: templates, hasBank: hasBank)
+        let plannedProgress = PaymentProgress(planned: inPeriod)
+        // Counted on Home too, so both show the same amount.
+        let incomeLater = (period.incomes ?? [])
+            .filter { $0.isExtra && $0.date > .now }
+            .reduce(Decimal(0)) { $0 + $1.money }
 
         List {
             Section {
                 AmountHeader(title: "Still going out before payday",
-                             amount: fixedLeft + open.reduce(Decimal(0)) { $0 + $1.money })
+                             amount: fixed.left + plannedProgress.left - incomeLater)
+                AmountRow(title: "Fixed costs", amount: fixed.left)
+                AmountRow(title: "Planned payments", amount: plannedProgress.left)
+                if incomeLater > 0 {
+                    AmountRow(title: "Extra income still to come", amount: incomeLater, sign: "− ")
+                }
             }
 
             Section {
+                if costs.isEmpty {
+                    Text("No fixed costs in this period.")
+                        .foregroundStyle(.secondary)
+                } else {
+                    PaymentProgressRow(progress: fixed)
+                }
                 ForEach(costs) { cost in
                     fixedRow(cost)
                 }
@@ -672,11 +715,13 @@ struct StillToPayView: View {
             }
 
             Section {
-                if open.isEmpty {
-                    Text("No planned payments left in this period.")
+                if payments.isEmpty {
+                    Text("No planned payments in this period.")
                         .foregroundStyle(.secondary)
+                } else {
+                    PaymentProgressRow(progress: plannedProgress)
                 }
-                ForEach(open) { payment in
+                ForEach(payments) { payment in
                     PlannedPaymentRow(payment: payment)
                 }
             } header: {
@@ -685,6 +730,10 @@ struct StillToPayView: View {
         }
         .navigationTitle("Still going out")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func isPaid(_ cost: PeriodFixedCost) -> Bool {
+        FixedCostStatus.isPaid(cost, templates: templates, hasBank: hasBank)
     }
 
     private func fixedRow(_ cost: PeriodFixedCost) -> some View {
@@ -722,7 +771,8 @@ struct StillToPayView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
-            AmountText(amount: left)
+            // The whole amount, so the list adds up to the total above it.
+            AmountText(amount: cost.money)
                 .foregroundStyle(paid ? Color.secondary : Color.primary)
         }
     }
@@ -738,11 +788,47 @@ struct StillToPayView: View {
     }
 
     private func statusText(_ cost: PeriodFixedCost, left: Decimal) -> String {
-        if cost.markedPaid { return "Ticked off by you" }
-        if cost.markedUnpaid && cost.paidMoney == 0 { return "Not paid yet (set by you) · " + cost.money.asCurrency }
-        if cost.paidMoney > 0 {
-            return left <= 0 ? "Paid, seen at your bank" : "Partly paid: " + cost.paidMoney.asCurrency
+        if cost.markedPaid { return "Paid, ticked off by you" }
+        if left <= 0 {
+            guard cost.paidMoney > 0 else { return "Probably paid (its usual date has passed)" }
+            // The bank can take a little more or less than planned.
+            return "Paid, seen at your bank" + (cost.paidMoney == cost.money ? "" : ": " + cost.paidMoney.asCurrency)
         }
-        return left <= 0 ? "Probably paid (its usual date has passed)" : "Not paid yet · " + cost.money.asCurrency
+        if cost.paidMoney > 0 { return cost.paidMoney.asCurrency + " paid, " + left.asCurrency + " to go" }
+        if cost.markedUnpaid { return "Not paid yet (set by you)" }
+        // Weekly costs: part of the period has passed.
+        return left < cost.money ? "About " + left.asCurrency + " to go" : "Not paid yet"
+    }
+}
+
+/// Total, paid and still to pay next to each other, with a bar that fills up as you pay.
+private struct PaymentProgressRow: View {
+    let progress: PaymentProgress
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 8) {
+                column("Total", progress.total)
+                column("Paid", progress.paid, color: progress.paid > 0 ? .green : .primary)
+                column("Still to pay", progress.left)
+            }
+            FillBar(fraction: progress.paid.fraction(of: progress.total), color: .green)
+        }
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func column(_ title: String, _ amount: Decimal, color: Color = .primary) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            AmountText(amount: amount)
+                .font(.headline)
+                .foregroundStyle(color)
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.65)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
