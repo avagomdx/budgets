@@ -263,7 +263,7 @@ struct SettingsView: View {
             }
             .buttonStyle(.plain)
         } header: {
-            Text("Pay day")
+            Text("Payday")
         } footer: {
             if let currentPeriod {
                 Text("Current period: \(AppFormat.periodTitle(start: currentPeriod.startDate, lastDay: currentPeriod.lastDay)). Next payday: \(currentPeriod.endDate.shortDayTitle).")
@@ -566,7 +566,7 @@ struct PaydaySheet: View {
                     }
                 }
             }
-            .navigationTitle("Pay day")
+            .navigationTitle("Payday")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

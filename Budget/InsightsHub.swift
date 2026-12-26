@@ -672,7 +672,7 @@ struct ShopsAndRulesView: View {
                     ShopTypesView()
                 } label: {
                     row("Shop types", icon: "storefront.fill", color: .teal,
-                        subtitle: "A category for all fuel stations, restaurants…",
+                        subtitle: "Like fuel or restaurants",
                         value: changedTypes == 0 ? "Automatic" : "\(changedTypes) changed")
                 }
             } footer: {

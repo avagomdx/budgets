@@ -108,6 +108,10 @@ final class BudgetShiftTests: XCTestCase {
     // MARK: Trips
 
     func testTripCountsItsDaysAndYourChoices() {
+        // Whole days, as you pick them: in the time zone of the device.
+        func day(_ y: Int, _ m: Int, _ d: Int) -> Date {
+            Calendar.current.date(from: DateComponents(year: y, month: m, day: d))!
+        }
         let trip = TripBudget(name: "City trip", icon: "airplane", colorName: "teal", amount: 500,
                               startDate: day(2026, 6, 10), endDate: day(2026, 6, 14))
         context.insert(trip)

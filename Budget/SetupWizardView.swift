@@ -52,7 +52,7 @@ struct SetupWizardView: View {
         var title: String {
             switch self {
             case .welcome: return "Welcome"
-            case .payday: return "Pay day"
+            case .payday: return "Payday"
             case .bank: return "Your bank"
             case .income: return "Net income"
             case .fixedCosts: return "Fixed costs"
