@@ -32,6 +32,7 @@ A simple personal iOS app for budgeting from payday to payday.
 - One Insights screen: this period against the same day of the last one, a year, or all periods, with your top 10 shops
 - Subscriptions with their last day to cancel, price history per fixed cost, loans with an end date
 - Search in all periods, also by amount; change several payments at once; undo after deleting; hide all amounts with one tap
+- Trade Republic only sends payments once they're booked: Budget sees the money leave your balance and asks what it was for, and the booked payment takes over your answer
 - Payments in another currency are converted with the European Central Bank's daily rate
 - Savings goals that keep themselves up to date from a savings account or your transfers, Face ID lock, receipt photos, Siri & Shortcuts ("Add an expense in Budget")
 - Automatic backup to iCloud Drive (only changed parts are written), backup & restore, CSV export

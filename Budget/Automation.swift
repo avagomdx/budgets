@@ -40,6 +40,10 @@ enum BankSync {
     static func dismiss(_ expense: Expense) {
         guard expense.source == "bank" else { return }
         var values = [fingerprint(date: expense.date, amount: expense.money, name: expense.note)]
+        if let info = expense.pendingInfo, expense.isFromGap {
+            BalanceGaps.shared.dismiss(pendingID: info.id)
+            return
+        }
         if let info = expense.pendingInfo {
             // Also by its bank ID, so it isn't added again while it's still pending.
             values.append(Expense.pendingPrefix + info.id)
@@ -194,6 +198,13 @@ enum BankSync {
             progress.begin(SyncProgress.balanceID)
             if await Money.refreshBankBalance(context: context) {
                 progress.complete(SyncProgress.balanceID)
+                if all.failedAccounts == 0 {
+                    let accounts = validConnections(context: context).flatMap { $0.accounts ?? [] }.filter(\.isEnabled)
+                    let refreshed = Money.refreshed
+                    BalanceGaps.shared.update(accounts: accounts, transactions: fetched.transactions, from: fetchFrom,
+                                              balances: Money.accountBalances.filter { refreshed.contains($0.key) },
+                                              home: ExchangeRates.home(context: context), context: context)
+                }
             } else {
                 progress.fail(SyncProgress.balanceID, detail: L("The bank didn't give the balance this time."))
             }

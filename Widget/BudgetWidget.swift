@@ -51,25 +51,25 @@ struct BudgetWidgetView: View {
     var body: some View {
         if let data = entry.data {
             if entry.date >= data.payday {
-                message("It's payday", icon: "party.popper", text: "Open Budget to start your new period.")
+                message(L("It's payday"), icon: "party.popper", text: L("Open Budget to start your new period."))
             } else {
                 content(data)
             }
         } else {
-            message("Budget", icon: "chart.pie", text: "Open the app once to fill this widget.")
+            message("Budget", icon: "chart.pie", text: L("Open the app once to fill this widget."))
         }
     }
 
     @ViewBuilder
     private func content(_ data: WidgetData) -> some View {
         let days = data.daysLeft(on: entry.date)
-        let daysText = days == 1 ? "1 day to go" : "\(days) days to go"
+        let daysText = days == 1 ? L("1 day to go") : L("\(days) days to go")
         switch family {
         case .accessoryInline:
-            Text(data.perDay.map { "\($0) a day" } ?? "\(data.amount) at payday")
+            Text(data.perDay.map { L("\($0) a day") } ?? L("\(data.amount) at payday"))
         case .accessoryCircular:
             Gauge(value: data.elapsed(on: entry.date)) {
-                Text("days")
+                Text(L("days"))
             } currentValueLabel: {
                 Text("\(days)")
             }
@@ -78,7 +78,7 @@ struct BudgetWidgetView: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(data.title).font(.caption).foregroundStyle(.secondary)
                 Text(data.amount).font(.headline).privacySensitive()
-                Text(data.perDay.map { "\($0) a day · \(daysText)" } ?? daysText).font(.caption)
+                Text(data.perDay.map { L("\($0) a day") + " · " + daysText } ?? daysText).font(.caption)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         case .systemMedium:
@@ -87,7 +87,7 @@ struct BudgetWidgetView: View {
                 VStack(alignment: .leading, spacing: 9) {
                     ForEach(data.budgets.prefix(3)) { budget($0) }
                     if data.budgets.isEmpty {
-                        Text("Give your categories a budget to see them here.")
+                        Text(L("Give your categories a budget to see them here."))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -111,7 +111,7 @@ struct BudgetWidgetView: View {
                 .lineLimit(1)
                 .privacySensitive()
             if let perDay = data.perDay {
-                Text("\(perDay) a day")
+                Text(L("\(perDay) a day"))
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(accent)
                     .minimumScaleFactor(0.7)
@@ -177,11 +177,11 @@ extension WidgetData {
         func budget(_ name: String, _ icon: String, _ rgb: (Double, Double, Double), _ text: String, _ fraction: Double) -> Budget {
             Budget(name: name, icon: icon, red: rgb.0, green: rgb.1, blue: rgb.2, text: text, fraction: fraction, isOver: false)
         }
-        return WidgetData(title: "Left at payday", amount: "€ 240", isShort: false, perDay: "€ 21.50",
+        return WidgetData(title: L("Left at payday"), amount: "€ 240", isShort: false, perDay: "€ 21.50",
                           periodStart: now.addingTimeInterval(-86_400 * 18), payday: now.addingTimeInterval(86_400 * 11),
-                          budgets: [budget("Groceries", "cart.fill", (0.2, 0.7, 0.35), "€ 108 left", 0.7),
-                                    budget("Eating out", "fork.knife", (0.95, 0.55, 0.2), "€ 45 left", 0.5),
-                                    budget("Fun", "star.fill", (0.35, 0.45, 0.95), "€ 80 left", 0.2)],
+                          budgets: [budget(L("Groceries"), "cart.fill", (0.2, 0.7, 0.35), L("\("€ 108") left"), 0.7),
+                                    budget(L("Dining out"), "fork.knife", (0.95, 0.55, 0.2), L("\("€ 45") left"), 0.5),
+                                    budget(L("Leisure"), "star.fill", (0.35, 0.45, 0.95), L("\("€ 80") left"), 0.2)],
                           updated: now)
     }
 }

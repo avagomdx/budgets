@@ -109,7 +109,13 @@ enum PendingPayments {
             }
             // The bank's own name and account, not the note: you may have renamed the expense.
             let candidates = booked.filter {
-                !known.contains($0.id)
+                if expense.isFromGap {
+                    // Seen on the balance: exactly this amount, on this account, whenever it's booked.
+                    let days = $0.date.timeIntervalSince(expense.date) / day
+                    return !known.contains($0.id) && !BalanceGaps.shared.hadSeen($0.id) && $0.isDebit && $0.amount == expense.money
+                        && $0.accountName == info.account && days > -4 && days < 21
+                }
+                return !known.contains($0.id)
                     && isSamePayment(pendingAmount: expense.money, pendingDate: expense.date,
                                      pendingName: info.name, pendingAccount: info.account, booked: $0)
             }
@@ -119,6 +125,7 @@ enum PendingPayments {
                 if isExact.0 != isExact.1 { return isExact.0 }
                 return abs(first.date.timeIntervalSince(expense.date)) < abs(second.date.timeIntervalSince(expense.date))
             }) {
+                BalanceGaps.shared.markBooked(pendingID: info.id)
                 expense.externalID = match.id
                 expense.money = match.amount
                 expense.date = match.date
@@ -131,7 +138,7 @@ enum PendingPayments {
             }) {
                 // Still pending, with a new ID: the same expense, so your category and check stay.
                 expense.externalID = Expense.pendingExternalID(for: unclaimed.remove(at: index))
-            } else if allAccountsFetched {
+            } else if allAccountsFetched, !expense.isFromGap {
                 context.delete(expense)
             }
         }

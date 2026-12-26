@@ -102,7 +102,11 @@ struct MainView: View {
     @State private var syncProgress = SyncProgress.shared
     @AppStorage(AppFormat.hidesAmountsKey) private var hidesAmounts = false
 
-    private var toReviewCount: Int { toReview.count + incomingToCheck.count }
+    @Query private var expenses: [Expense]
+
+    private var toReviewCount: Int {
+        toReview.count + incomingToCheck.count + BalanceGaps.shared.toAsk(expenses: expenses).count
+    }
 
     /// The current period, if its check-in hasn't been done yet.
     private var periodNeedingCheckIn: BudgetPeriod? {

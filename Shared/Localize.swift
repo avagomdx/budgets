@@ -3,8 +3,11 @@ import Foundation
 /// A text in the language of the app (Shared/nl.lproj). Texts that go straight into a SwiftUI view, like
 /// Text("Income"), are looked up by SwiftUI; everything that is a String first goes through this.
 func L(_ text: String.LocalizationValue) -> String {
-    String(localized: text)
+    String(localized: text, bundle: textBundle)
 }
+
+/// Where the texts come from. The widget changes it to the language that was chosen in the app.
+var textBundle = Bundle.main
 
 extension String {
     /// For a fixed text that is stored or listed in English, like the names of the icon groups.

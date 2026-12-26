@@ -14,6 +14,7 @@ struct OverviewView: View {
     @Query(filter: #Predicate<Expense> { $0.needsReview == true }) private var toReview: [Expense]
     @Query(sort: \PlannedPayment.date) private var plannedPayments: [PlannedPayment]
     @AppStorage("bankPromptDismissed") private var bankPromptDismissed = false
+    @State private var asking: BalanceGap?
     @State private var selectedPeriodID: PersistentIdentifier?
     @State private var showingBreakdown = false
     @State private var confirmingEarlyStart = false
@@ -110,6 +111,7 @@ struct OverviewView: View {
                 case .dayByDay(let period): DayByDayView(period: period)
                 }
             }
+            .sheet(item: $asking) { ExpenseFormView(gap: $0) }
             .sheet(isPresented: $addingCategory) {
                 CategoryEditSheet(category: nil, period: period)
             }
@@ -233,9 +235,13 @@ struct OverviewView: View {
             }
         }
 
-        if !toReview.isEmpty && !period.isUpcoming {
+        let gaps = period.isCurrent ? BalanceGaps.shared.toAsk(expenses: expenses) : []
+        if (!toReview.isEmpty || !gaps.isEmpty) && !period.isUpcoming {
             Section {
-                ReviewBanner(count: toReview.count)
+                if !toReview.isEmpty { ReviewBanner(count: toReview.count) }
+                ForEach(gaps) { gap in
+                    MoneyOutRow(gap: gap) { asking = gap }
+                }
             }
         }
 

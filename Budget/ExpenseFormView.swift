@@ -10,6 +10,8 @@ struct ExpenseFormView: View {
     @AppStorage("lastCategoryName") private var lastCategoryName = ""
 
     private let expense: Expense?
+    /// Money that left your account; this is the payment it was for.
+    private let gap: BalanceGap?
 
     @State private var amountText: String
     @State private var date: Date
@@ -47,10 +49,11 @@ struct ExpenseFormView: View {
     /// The bank didn't say who was paid, so you can.
     private let isNameless: Bool
 
-    init(expense: Expense? = nil, amountText: String = "") {
+    init(expense: Expense? = nil, amountText: String = "", gap: BalanceGap? = nil) {
         self.expense = expense
-        _amountText = State(initialValue: expense?.money.editableAmount ?? amountText)
-        _date = State(initialValue: expense?.date ?? .now)
+        self.gap = gap
+        _amountText = State(initialValue: expense?.money.editableAmount ?? gap?.amount.editableAmount ?? amountText)
+        _date = State(initialValue: expense?.date ?? gap?.date ?? .now)
         _note = State(initialValue: expense?.note ?? "")
         _memo = State(initialValue: expense?.memo ?? "")
         _shownName = State(initialValue: expense?.title ?? "")
@@ -174,7 +177,7 @@ struct ExpenseFormView: View {
                     quickPayments = QuickPayment.suggestions(from: (try? context.fetch(FetchDescriptor<Expense>())) ?? [])
                 }
                 cashOnHand = CashWallet.currentBalance(context: context)
-                if !isEditing {
+                if !isEditing, gap == nil {
                     // With a bank connected, bank payments come in by themselves: what you add yourself
                     // is usually cash (when you have cash). Without a bank, it's usually a bank payment.
                     let hasBank = ((try? context.fetch(FetchDescriptor<BankConnection>())) ?? []).contains(where: \.isValid)
@@ -183,7 +186,7 @@ struct ExpenseFormView: View {
                 if selectedCategory == nil {
                     selectedCategory = categories.first { $0.name == lastCategoryName } ?? categories.first
                 }
-                if !isEditing {
+                if !isEditing, gap == nil {
                     // Small delay so the keyboard opens cleanly after the sheet animation.
                     try? await Task.sleep(for: .milliseconds(350))
                     amountFocused = true
@@ -397,18 +400,22 @@ struct ExpenseFormView: View {
                 DatePicker("Date", selection: $date, displayedComponents: .date)
                     .labelsHidden()
             }
-            HStack(spacing: 12) {
-                fieldIcon(paymentMethod == "cash" ? "banknote" : "creditcard")
-                Picker("Paid with", selection: $paymentMethod) {
-                    Text("Bank").tag("bank")
-                    Text("Cash").tag("cash")
+            if gap == nil {
+                HStack(spacing: 12) {
+                    fieldIcon(paymentMethod == "cash" ? "banknote" : "creditcard")
+                    Picker("Paid with", selection: $paymentMethod) {
+                        Text("Bank").tag("bank")
+                        Text("Cash").tag("cash")
+                    }
+                    .pickerStyle(.segmented)
                 }
-                .pickerStyle(.segmented)
             }
         } header: {
             Text("Details")
         } footer: {
-            if paymentMethod == "cash" {
+            if gap != nil {
+                Text("Your bank hasn't booked it yet. Once it does, this becomes that payment, with your name and category.")
+            } else if paymentMethod == "cash" {
                 if let cashOnHand {
                     Text("Comes off your cash (\(cashOnHand.asCurrency) now).")
                 } else {
@@ -562,6 +569,7 @@ struct ExpenseFormView: View {
             newExpense.receiptData = receiptData
             newExpense.hasReceipt = receiptData != nil
             newExpense.paymentMethod = paymentMethod
+            if let gap { BalanceGaps.shared.assign(gap, to: newExpense) }
             saveExtras(newExpense)
         }
         context.saveOrReport()

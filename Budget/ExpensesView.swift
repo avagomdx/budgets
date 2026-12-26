@@ -21,6 +21,7 @@ struct ExpensesView: View {
     @State private var deleting: Expense?
     @State private var editingIncoming: IncomingPayment?
     @State private var sharing: Expense?
+    @State private var asking: BalanceGap?
     @State private var isFetchingPeriod = false
     @State private var fetchResult: String?
     @State private var filter = PaymentFilter()
@@ -133,6 +134,7 @@ struct ExpensesView: View {
 
                 if !isSearching && !filter.isOn && !isSelecting {
                     ToCheckSection(classifying: $classifying, editing: $editing, sharing: $sharing)
+                    MoneyOutSection(asking: $asking)
                     IncomingToCheckSection(editing: $editingIncoming)
                 }
 
@@ -225,6 +227,9 @@ struct ExpensesView: View {
             .searchable(text: $searchText, prompt: L("Name, category, note or amount"))
             .sheet(item: $editing) { expense in
                 ExpenseFormView(expense: expense)
+            }
+            .sheet(item: $asking) { gap in
+                ExpenseFormView(gap: gap)
             }
             .sheet(item: $sharing) { expense in
                 SplitExpenseSheet(expense: expense)
