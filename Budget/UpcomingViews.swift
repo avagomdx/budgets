@@ -109,7 +109,7 @@ private struct UntilPaydaySections: View {
                         AxisGridLine()
                         AxisValueLabel {
                             if let amount = value.as(Double.self) {
-                                Text(amount.formatted(.number.precision(.fractionLength(0))))
+                                Text(AppFormat.hidesAmounts ? "" : amount.formatted(.number.precision(.fractionLength(0))))
                             }
                         }
                     }

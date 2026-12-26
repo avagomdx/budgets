@@ -112,6 +112,6 @@ enum ExchangeRates {
 extension Decimal {
     /// In another currency than yours, e.g. "US$ 12,00".
     func formatted(currency code: String) -> String {
-        formatted(.currency(code: code).locale(AppFormat.locale))
+        AppFormat.hidesAmounts ? AppFormat.hiddenAmount : formatted(.currency(code: code).locale(AppFormat.locale))
     }
 }

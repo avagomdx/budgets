@@ -352,6 +352,7 @@ struct TransactionKindActions: ViewModifier {
     @Environment(\.modelContext) private var context
     @State private var markingFixed: Expense?
     @State private var linkingPlanned: Expense?
+    @State private var saving: Expense?
 
     func body(content: Content) -> some View {
         content
@@ -364,6 +365,9 @@ struct TransactionKindActions: ViewModifier {
                 }
                 Button("A planned payment") {
                     linkingPlanned = item
+                }
+                Button("Money I'm saving") {
+                    saving = item
                 }
                 Button("Cash from an ATM") {
                     CashWallet.convertToWithdrawal(item, context: context)
@@ -382,6 +386,9 @@ struct TransactionKindActions: ViewModifier {
             }
             .sheet(item: $linkingPlanned, onDismiss: { onDone?() }) { item in
                 LinkPlannedPaymentView(expense: item)
+            }
+            .sheet(item: $saving, onDismiss: { onDone?() }) { item in
+                ChooseGoalView(expense: item)
             }
     }
 }

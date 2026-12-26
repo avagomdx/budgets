@@ -257,7 +257,8 @@ struct SurvivalNumbers {
                            categories: (try? context.fetch(FetchDescriptor<BudgetCategory>())) ?? [],
                            withdrawals: (try? context.fetch(FetchDescriptor<CashWithdrawal>())) ?? [],
                            connections: (try? context.fetch(FetchDescriptor<BankConnection>())) ?? [],
-                           periods: periods, goals: (try? context.fetch(FetchDescriptor<SavingsGoal>())) ?? [])
+                           periods: periods, goals: (try? context.fetch(FetchDescriptor<SavingsGoal>())) ?? [],
+                           trips: (try? context.fetch(FetchDescriptor<TripBudget>())) ?? [])
         return (current, next, numbers)
     }
 
@@ -327,7 +328,7 @@ struct SurvivalNumbers {
     static func make(current: BudgetPeriod, next: BudgetPeriod?, expenses: [Expense], planned: [PlannedPayment],
                      templates: [FixedCostTemplate], categories: [BudgetCategory],
                      withdrawals: [CashWithdrawal], connections: [BankConnection],
-                     periods: [BudgetPeriod], goals: [SavingsGoal]) -> SurvivalNumbers {
+                     periods: [BudgetPeriod], goals: [SavingsGoal], trips: [TripBudget] = []) -> SurvivalNumbers {
         let hasBank = connections.contains(where: \.isValid)
         let now = Date.now
         let fixedLeft = (current.fixedCosts ?? []).reduce(0) { total, cost in
@@ -352,7 +353,8 @@ struct SurvivalNumbers {
         }
 
         let setAside = SetAside.items(current: current, periods: periods, templates: templates, goals: goals,
-                                      hasBank: hasBank, now: now).reduce(Decimal(0)) { $0 + $1.amount }
+                                      hasBank: hasBank, trips: trips, expenses: expenses,
+                                      now: now).reduce(Decimal(0)) { $0 + $1.amount }
         let calendar = Calendar.current
         let elapsed = (calendar.dateComponents([.day], from: calendar.startOfDay(for: current.startDate),
                                                to: calendar.startOfDay(for: now)).day ?? 0) + 1
@@ -405,6 +407,7 @@ struct SurvivalSections: View {
     @Query private var withdrawals: [CashWithdrawal]
     @Query private var connections: [BankConnection]
     @Query private var goals: [SavingsGoal]
+    @Query private var trips: [TripBudget]
 
     @AppStorage("surviveCurrentUsesBudgets") private var currentUsesBudgets = true
     @AppStorage("surviveNextUsesBudgets") private var nextUsesBudgets = true
@@ -421,7 +424,7 @@ struct SurvivalSections: View {
             let numbers = SurvivalNumbers.make(current: current, next: next, expenses: expenses, planned: planned,
                                                templates: templates, categories: categories,
                                                withdrawals: withdrawals, connections: connections,
-                                               periods: periods, goals: goals)
+                                               periods: periods, goals: goals, trips: trips)
             if Money.isKnown(connections: connections) {
                 Section {
                     PaydayCard(period: current, numbers: numbers, usesBudgets: $currentUsesBudgets,

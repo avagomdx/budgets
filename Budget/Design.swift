@@ -1,3 +1,4 @@
+import Charts
 import SwiftUI
 
 // The small parts every screen shares, so the app looks and moves the same everywhere.
@@ -52,6 +53,8 @@ struct FillBar: View {
     let fraction: Double
     var color: Color = .accentColor
     var height: CGFloat = 8
+    /// A thin line at this point (0 to 1), like today's place in the period.
+    var marker: Double? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var shown: Double = 0
@@ -67,6 +70,13 @@ struct FillBar: View {
                         .fill(color.gradient)
                         // Never smaller than a dot, so a little is still something.
                         .frame(width: max(height, geometry.size.width * shown))
+                }
+                if let marker {
+                    Capsule()
+                        .fill(Color.primary.opacity(0.65))
+                        .frame(width: 2, height: height + 6)
+                        .offset(x: min(max(geometry.size.width * marker - 1, 0), geometry.size.width - 2))
+                        .frame(height: height)
                 }
             }
         }
@@ -357,5 +367,12 @@ struct ToastView: View {
         .animation(.spring(duration: 0.4, bounce: 0.25), value: toast.message)
         .padding(.top, 4)
         .padding(.horizontal, 24)
+    }
+}
+
+extension View {
+    /// No amounts next to a chart while they're hidden.
+    func privateAxis() -> some View {
+        chartYAxis(AppFormat.hidesAmounts ? .hidden : .automatic)
     }
 }

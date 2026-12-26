@@ -1,6 +1,24 @@
 import Foundation
 
 enum AppFormat {
+    static let hidesAmountsKey = "hidesAmounts"
+    /// Shows dots instead of amounts, for when someone looks along. Kept here, because it's read for
+    /// every amount on the screen.
+    static var hidesAmounts = UserDefaults.standard.bool(forKey: hidesAmountsKey) {
+        didSet { UserDefaults.standard.set(hidesAmounts, forKey: hidesAmountsKey) }
+    }
+    static let hiddenAmount = "•••"
+
+    /// For text that leaves the app (Siri, a payment request): with the real amounts.
+    @MainActor
+    static func withAmounts<Result>(_ make: @MainActor () throws -> Result) rethrows -> Result {
+        let hidden = hidesAmounts
+        guard hidden else { return try make() }
+        hidesAmounts = false
+        defer { hidesAmounts = hidden }
+        return try make()
+    }
+
     /// Follows the device's language and region settings.
     static var locale: Locale { .autoupdatingCurrent }
 
@@ -9,7 +27,7 @@ enum AppFormat {
 
     /// Short symbol for the currency, e.g. "€" or "$".
     static var currencySymbol: String {
-        let symbol = Decimal(0).asCurrency
+        let symbol = Decimal(0).formatted(.currency(code: currencyCode).locale(locale))
             .filter { !$0.isNumber && $0 != "." && $0 != "," && !$0.isWhitespace }
         return symbol.isEmpty ? currencyCode : symbol
     }
@@ -51,6 +69,11 @@ extension Decimal {
 
     /// Formatted as currency, e.g. "€12.50"
     var asCurrency: String {
+        AppFormat.hidesAmounts ? AppFormat.hiddenAmount : realCurrency
+    }
+
+    /// Also when amounts are hidden.
+    var realCurrency: String {
         formatted(.currency(code: AppFormat.currencyCode).locale(AppFormat.locale))
     }
 

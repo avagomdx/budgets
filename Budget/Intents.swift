@@ -46,9 +46,9 @@ struct AddExpenseIntent: AppIntent {
 
         let message: String
         if let category {
-            message = "Added \(rounded.asCurrency) to \(category.name)."
+            message = "Added \(rounded.realCurrency) to \(category.name)."
         } else {
-            message = "Added \(rounded.asCurrency). You can pick a category in the app."
+            message = "Added \(rounded.realCurrency). You can pick a category in the app."
         }
         return .result(dialog: IntentDialog(stringLiteral: message))
     }
@@ -67,7 +67,7 @@ struct LeftToSpendIntent: AppIntent {
         }
         let context = ModelContext(container)
         // The same numbers as on Home.
-        let message = SurvivalNumbers.summary(context: context) ?? "Open Budget to set up your first period."
+        let message = AppFormat.withAmounts { SurvivalNumbers.summary(context: context) } ?? "Open Budget to set up your first period."
         return .result(dialog: IntentDialog(stringLiteral: message))
     }
 }

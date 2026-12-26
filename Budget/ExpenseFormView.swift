@@ -27,6 +27,10 @@ struct ExpenseFormView: View {
     @State private var parts: [PartDraft]
     /// Other categories it counts for in full.
     @State private var also: [BudgetCategory]
+    @State private var subName: String
+    @Query(sort: \TripBudget.startDate, order: .reverse) private var trips: [TripBudget]
+    /// The trip you chose; nil = as its date says.
+    @State private var tripKey: String?
     @State private var receiptData: Data?
     @State private var didLoadReceipt = false
     @State private var confirmDelete = false
@@ -57,6 +61,8 @@ struct ExpenseFormView: View {
             PartDraft(category: $0.category, amountText: $0.money.editableAmount)
         })
         _also = State(initialValue: expense?.alsoCounted ?? [])
+        _subName = State(initialValue: expense?.shownSub ?? "")
+        _tripKey = State(initialValue: (expense?.tripKey).flatMap { $0.isEmpty ? nil : $0 })
         let method = expense?.paymentMethod ?? ""
         _paymentMethod = State(initialValue: method == "cash" ? "cash" : "bank")
         isFromBank = expense?.source == "bank"
@@ -93,6 +99,7 @@ struct ExpenseFormView: View {
                 } header: {
                     Text(parts.isEmpty ? "Category" : "Main category")
                 }
+                extrasSection
 
                 if !isFromBank {
                     manualDetailsSection
@@ -183,6 +190,50 @@ struct ExpenseFormView: View {
                 }
             }
         }
+    }
+
+    private var tripChoices: [TripBudget] {
+        let recent = Calendar.current.date(byAdding: .day, value: -60, to: .now) ?? .now
+        return trips.filter { $0.key == tripKey || $0.endDate > recent || $0.contains(date) }
+    }
+
+    /// What belongs to its day, unless you chose something else.
+    private var shownTrip: Binding<String> {
+        Binding(get: {
+            tripKey ?? trips.first { $0.countsAll && $0.contains(date) }?.key ?? Trips.none
+        }, set: { tripKey = $0 })
+    }
+
+    /// Subcategory and trip, only when you use them.
+    @ViewBuilder
+    private var extrasSection: some View {
+        let subs = selectedCategory?.subList ?? []
+        let choices = tripChoices
+        if !subs.isEmpty || !choices.isEmpty {
+            Section {
+                if !subs.isEmpty {
+                    Picker("Subcategory", selection: Binding(get: { subs.contains(subName) ? subName : "" }, set: { subName = $0 })) {
+                        Text("None").tag("")
+                        ForEach(subs, id: \.self) { Text($0).tag($0) }
+                    }
+                }
+                if !choices.isEmpty {
+                    Picker("Trip or project", selection: shownTrip) {
+                        Text("None").tag(Trips.none)
+                        ForEach(choices) { Text($0.name).tag($0.key) }
+                    }
+                }
+            }
+        }
+    }
+
+    private func saveExtras(_ target: Expense) {
+        let sub = selectedCategory?.subList.contains(subName) == true ? subName : ""
+        Subcategories.set(sub, for: target, context: context)
+        guard let tripKey else { return }
+        // "None" only has to be kept when its date says otherwise.
+        let isAutomatic = trips.contains { $0.countsAll && $0.contains(date) }
+        target.tripKey = tripKey == Trips.none && !isAutomatic ? "" : tripKey
     }
 
     /// "Add $12.50 to Groceries": what the button at the bottom does.
@@ -489,6 +540,7 @@ struct ExpenseFormView: View {
             if isFromBank, !isNameless {
                 PaymentActions.rename(expense, to: shownName, context: context)
             }
+            saveExtras(expense)
             if wasToCheck, offer == nil {
                 trust = ShopTrust.offer(after: expense, context: context)
             }
@@ -510,6 +562,7 @@ struct ExpenseFormView: View {
             newExpense.receiptData = receiptData
             newExpense.hasReceipt = receiptData != nil
             newExpense.paymentMethod = paymentMethod
+            saveExtras(newExpense)
         }
         context.saveOrReport()
         Notifications.checkBudgets(context: context)

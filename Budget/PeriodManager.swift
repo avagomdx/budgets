@@ -68,7 +68,7 @@ enum PeriodManager {
         context.saveOrReport()
     }
 
-    /// Sets a category's budget in one period.
+    /// Sets a category's usual budget in one period (what was moved or left over stays on top).
     static func setBudget(_ amount: Decimal, for category: BudgetCategory, in period: BudgetPeriod,
                           context: ModelContext) {
         let id = category.persistentModelID
@@ -87,7 +87,7 @@ enum PeriodManager {
     static func copyBudgets(into period: BudgetPeriod, from source: BudgetPeriod?, context: ModelContext) {
         let categories = (try? context.fetch(FetchDescriptor<BudgetCategory>())) ?? []
         for category in categories {
-            let amount = source.map { $0.budget(for: category) } ?? category.startingBudget
+            let amount = source.map { $0.baseBudget(for: category) } ?? category.startingBudget
             let id = category.persistentModelID
             if let existing = (period.budgets ?? []).first(where: { $0.category?.persistentModelID == id }) {
                 existing.money = amount
@@ -241,6 +241,7 @@ enum PeriodManager {
         for item in (try? context.fetch(FetchDescriptor<IncomingPayment>())) ?? [] { context.delete(item) }
         for item in (try? context.fetch(FetchDescriptor<ExpensePart>())) ?? [] { context.delete(item) }
         for item in (try? context.fetch(FetchDescriptor<ExpectedIncome>())) ?? [] { context.delete(item) }
+        for item in (try? context.fetch(FetchDescriptor<TripBudget>())) ?? [] { context.delete(item) }
         context.saveOrReport()
         SpendingHistory.shared.clear()
     }

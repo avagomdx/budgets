@@ -144,14 +144,10 @@ struct SettingsView: View {
                 IconLabel("Bank connections", icon: "building.columns.fill", color: .blue)
             }
             NavigationLink {
-                RulesView()
+                ShopsAndRulesView()
             } label: {
-                IconLabel("Category rules", icon: "wand.and.stars", color: .purple)
-            }
-            NavigationLink {
-                ShopTypesView()
-            } label: {
-                IconLabel("Shop types", icon: "storefront.fill", color: .teal)
+                IconLabel("Shops and rules", icon: "wand.and.stars", color: .purple,
+                          subtitle: "Which category a payment gets")
             }
         } header: {
             Text("Bank")
@@ -310,6 +306,7 @@ struct NotificationsSecurityView: View {
     @AppStorage(Notifications.Kind.planned.rawValue) private var notifyPlanned = false
     @AppStorage(Notifications.Kind.bankAccess.rawValue) private var notifyBankAccess = true
     @AppStorage(Notifications.Kind.accountShort.rawValue) private var notifyAccountShort = true
+    @AppStorage(Notifications.Kind.subscriptions.rawValue) private var notifySubscriptions = true
     @AppStorage(Notifications.Kind.fixedCosts.rawValue) private var notifyFixedCosts = false
     @AppStorage(Notifications.fixedCostDaysKey) private var fixedCostDays = 1
     @AppStorage(AppLock.enabledKey) private var lockEnabled = false
@@ -329,6 +326,7 @@ struct NotificationsSecurityView: View {
         .onChange(of: notifyPlanned) { _, on in notificationsChanged(on) }
         .onChange(of: notifyBankAccess) { _, on in notificationsChanged(on) }
         .onChange(of: notifyAccountShort) { _, on in notificationsChanged(on) }
+        .onChange(of: notifySubscriptions) { _, on in notificationsChanged(on) }
         .onChange(of: notifyFixedCosts) { _, on in notificationsChanged(on) }
         .onChange(of: fixedCostDays) { _, _ in notificationsChanged(false) }
     }
@@ -342,6 +340,7 @@ struct NotificationsSecurityView: View {
             Toggle("Planned payments (day before)", isOn: $notifyPlanned)
             Toggle("Bank access ends soon", isOn: $notifyBankAccess)
             Toggle("Too little on an account for a fixed cost", isOn: $notifyAccountShort)
+            Toggle("Last days to cancel a subscription", isOn: $notifySubscriptions)
         } header: {
             Text("Notifications")
         } footer: {

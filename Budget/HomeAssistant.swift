@@ -796,7 +796,8 @@ struct HomeAssistantSnapshot: Encodable, Equatable {
         let survival = SurvivalNumbers.make(current: current, next: next, expenses: expenses, planned: planned,
                                             templates: templates, categories: categories,
                                             withdrawals: withdrawals, connections: connections,
-                                            periods: periods, goals: goals)
+                                            periods: periods, goals: goals,
+                                            trips: (try? context.fetch(FetchDescriptor<TripBudget>())) ?? [])
         let usesBudgets = UserDefaults.standard.object(forKey: HomeAssistant.homeUsesBudgetsKey) as? Bool ?? true
         let moneyKnown = Money.isKnown(connections: connections)
         let leftAtPayday = moneyKnown ? survival.leftAtPayday(useBudgets: usesBudgets) : nil

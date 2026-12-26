@@ -12,10 +12,12 @@ enum SetAside {
         let amount: Decimal
         let detail: String
         let isGoal: Bool
+        var isTrip = false
     }
 
     static func items(current: BudgetPeriod, periods: [BudgetPeriod], templates: [FixedCostTemplate],
-                      goals: [SavingsGoal], hasBank: Bool, now: Date = .now) -> [Item] {
+                      goals: [SavingsGoal], hasBank: Bool, trips: [TripBudget] = [], expenses: [Expense] = [],
+                      now: Date = .now) -> [Item] {
         costs(current: current, periods: periods, templates: templates, hasBank: hasBank, now: now)
             + goals.compactMap { goal -> Item? in
                 let amount = kept(for: goal, current: current, periods: periods, templates: templates,
@@ -23,6 +25,10 @@ enum SetAside {
                 guard amount > 0 else { return nil }
                 return Item(id: "goal-\(goal.persistentModelID.hashValue)", name: goal.name, icon: goal.icon,
                             amount: amount, detail: "Savings goal", isGoal: true)
+            }
+            + Trips.reserved(trips, until: current.endDate, expenses: expenses, now: now).map {
+                Item(id: "trip-" + $0.trip.key, name: $0.trip.name, icon: $0.trip.icon, amount: $0.amount,
+                     detail: $0.trip.dates, isGoal: false, isTrip: true)
             }
     }
 
@@ -85,11 +91,13 @@ struct SetAsideView: View {
     @Query(sort: \FixedCostTemplate.sortOrder) private var templates: [FixedCostTemplate]
     @Query(sort: \SavingsGoal.createdAt) private var goals: [SavingsGoal]
     @Query private var connections: [BankConnection]
+    @Query private var trips: [TripBudget]
+    @Query private var expenses: [Expense]
 
     var body: some View {
         let items = SetAside.items(current: period, periods: periods, templates: templates, goals: goals,
-                                   hasBank: connections.contains { $0.isValid })
-        let costs = items.filter { !$0.isGoal }
+                                   hasBank: connections.contains { $0.isValid }, trips: trips, expenses: expenses)
+        let costs = items.filter { !$0.isGoal && !$0.isTrip }
         let saved = items.filter(\.isGoal)
         List {
             Section {
@@ -103,6 +111,17 @@ struct SetAsideView: View {
                     Text("Costs you spread")
                 } footer: {
                     Text("What you put aside in earlier periods for bills that come once a quarter or once a year. This period's part is in \"Still going out\".")
+                }
+            }
+            let kept = items.filter(\.isTrip)
+            if !kept.isEmpty {
+                Section {
+                    ForEach(kept) { row($0) }
+                    NavigationLink("All trips and projects") { TripsView() }
+                } header: {
+                    Text("Trips and projects")
+                } footer: {
+                    Text("What's left of their budgets.")
                 }
             }
             if !saved.isEmpty {

@@ -177,6 +177,7 @@ enum BankSync {
             // so it isn't added a second time below.
             PendingPayments.reconcile(pending: pending, booked: recent,
                                       allAccountsFetched: all.failedAccounts == 0, context: context)
+            Saving.record(recent, context: context)
             var added = addForReview(recent, ownIBANs: fetched.ownIBANs, context: context)
             added += IncomingPayments.record(recent, ownIBANs: fetched.ownIBANs, history: fetched.transactions,
                                              context: context)
@@ -286,6 +287,7 @@ enum BankSync {
         }
         names[""] = nil
         amounts[""] = nil
+        let subs = Subcategories.remembered(expenses)
         fillAccountNames(expenses, from: transactions)
         let fixedPaymentIDs = FixedCostMatcher.recordedPaymentIDs(context: context)
         var manual = expenses.filter { $0.source.isEmpty && $0.externalID.isEmpty && !$0.isCash && $0.money > 0 }
@@ -318,6 +320,7 @@ enum BankSync {
             expense.category = rule?.category ?? remembered[key]
                 ?? AutoCategory.suggest(for: transaction.categoryText, mcc: transaction.mcc, amount: transaction.amount,
                                         in: categories, rules: rules)
+            expense.subName = subs[key] ?? ""
             // Only what's left for you to do.
             if !isTrusted { added += 1 }
         }
@@ -384,6 +387,10 @@ enum FixedCostMatcher {
         var keys = Set(templates.map { MerchantKey.make($0.name) })
         for template in templates {
             keys.formUnion(template.bankKeyList)
+        }
+        // Money that goes to a savings goal isn't spending either.
+        for goal in (try? context.fetch(FetchDescriptor<SavingsGoal>())) ?? [] {
+            keys.formUnion(goal.transferKeyList)
         }
         keys.formUnion(UserDefaults.standard.stringArray(forKey: skippedKey) ?? [])
         keys.remove("")
@@ -758,6 +765,7 @@ enum Notifications {
         case fixedCosts = "notifyFixedCosts"
         case bankAccess = "notifyBankAccess"
         case accountShort = "notifyAccountShort"
+        case subscriptions = "notifySubscriptions"
     }
 
     /// How many days before a fixed cost is charged its reminder comes (0 = on the day).
@@ -776,7 +784,7 @@ enum Notifications {
 
     static func isEnabled(_ kind: Kind) -> Bool {
         // The ones about your bank are on unless you turn them off: without them you'd miss payments.
-        UserDefaults.standard.object(forKey: kind.rawValue) as? Bool ?? (kind == .bankAccess || kind == .accountShort)
+        UserDefaults.standard.object(forKey: kind.rawValue) as? Bool ?? [.bankAccess, .accountShort, .subscriptions].contains(kind)
     }
 
     static func requestPermission() async -> Bool {
@@ -799,6 +807,7 @@ enum Notifications {
         reschedulePlanned(context: context)
         rescheduleFixedCosts(context: context)
         rescheduleBankAccess(context: context)
+        rescheduleSubscriptions(context: context)
 
         let periods = (try? context.fetch(FetchDescriptor<BudgetPeriod>(sortBy: [SortDescriptor(\.startDate)]))) ?? []
         guard let current = periods.last(where: { $0.isCurrent }) else { return }
@@ -854,6 +863,28 @@ enum Notifications {
 
     static func cancelPlanned(key: String) {
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["planned-" + key])
+    }
+
+    /// At 9:00, a week before the last day to cancel a subscription.
+    static func rescheduleSubscriptions(context: ModelContext) {
+        let center = UNUserNotificationCenter.current()
+        let templates = (try? context.fetch(FetchDescriptor<FixedCostTemplate>())) ?? []
+        center.removePendingNotificationRequests(withIdentifiers: templates.map { "cancel-" + $0.key })
+        guard isEnabled(.subscriptions) else { return }
+        let calendar = Calendar.current
+        for template in templates {
+            guard let last = template.nextCancelBy(),
+                  let day = calendar.date(byAdding: .day, value: -7, to: last) else { continue }
+            var components = calendar.dateComponents([.year, .month, .day], from: day)
+            components.hour = 9
+            guard let fireDate = calendar.date(from: components), fireDate > .now else { continue }
+            let content = UNMutableNotificationContent()
+            content.title = "Keep \(template.name)?"
+            content.body = "You can cancel until \(last.shortDayTitle). It costs \(FixedCostMonitor.yearlyAmount(template).asCurrency) a year."
+            content.sound = .default
+            let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
+            center.add(UNNotificationRequest(identifier: "cancel-" + template.key, content: content, trigger: trigger))
+        }
     }
 
     /// A reminder at 9:00 the day before each upcoming planned payment.
@@ -1037,7 +1068,10 @@ enum Insights {
 
 enum GoalMath {
     /// Saved so far: money added by hand plus the linked savings fixed cost in every period since the goal started.
-    static func progress(of goal: SavingsGoal, periods: [BudgetPeriod]) -> Decimal {
+    static func progress(of goal: SavingsGoal, periods: [BudgetPeriod],
+                         balances: [String: Decimal] = Money.accountBalances) -> Decimal {
+        // An account that's only for this goal says it all.
+        if !goal.accountUID.isEmpty, let balance = balances[goal.accountUID] { return max(0, balance) }
         guard !goal.linkedSavingsKey.isEmpty else { return goal.saved }
         let goalStart = periods.last(where: { $0.startDate <= goal.createdAt })?.startDate ?? goal.createdAt
         var linked: Decimal = 0

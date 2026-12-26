@@ -513,6 +513,9 @@ struct FixedCostEditView: View {
     @State private var isLoan = false
     @State private var loanText = ""
     @State private var rateText = ""
+    @State private var isSubscription = false
+    @State private var hasCancelBy = false
+    @State private var cancelBy = Calendar.current.date(byAdding: .month, value: 1, to: .now) ?? .now
 
     init(period: BudgetPeriod, target: FixedCostEditTarget, amount: Decimal? = nil) {
         self.period = period
@@ -586,10 +589,12 @@ struct FixedCostEditView: View {
                 }
 
                 if (fromNowOn || !canChooseScope) && !isSavings {
-                    loanSection
+                    if !isLoan { subscriptionSection }
+                    if !isSubscription { loanSection }
                 }
 
                 if let template {
+                    PriceHistorySection(template: template)
                     FixedCostBankSection(template: template)
                 }
 
@@ -652,6 +657,22 @@ struct FixedCostEditView: View {
                               spec: FixedCostSpec(amount: amount, frequency: frequency, mode: mode, anchorDate: anchorDate))
     }
 
+    private var subscriptionSection: some View {
+        Section {
+            Toggle("Subscription", isOn: $isSubscription.animation(.budgetChange))
+            if isSubscription {
+                Toggle("Remind me to cancel", isOn: $hasCancelBy.animation(.budgetChange))
+                if hasCancelBy {
+                    DatePicker("Last day to cancel", selection: $cancelBy, displayedComponents: .date)
+                }
+            }
+        } footer: {
+            if isSubscription, hasCancelBy {
+                Text("You get a reminder a week before" + (frequency == .yearly ? ", every year." : "."))
+            }
+        }
+    }
+
     private var loanSection: some View {
         Section {
             Toggle("Pays off a loan", isOn: $isLoan.animation(.budgetChange))
@@ -676,6 +697,11 @@ struct FixedCostEditView: View {
 
     /// For a cost from a default: show the default's details (how often, per occurrence).
     private func loadTemplate() {
+        if let template, template.isSubscription {
+            isSubscription = true
+            hasCancelBy = template.cancelBy != nil
+            cancelBy = template.nextCancelBy() ?? cancelBy
+        }
         if let template, template.isLoan {
             isLoan = true
             loanText = template.loanMoney.editableAmount
@@ -714,6 +740,8 @@ struct FixedCostEditView: View {
             target.anchorDate = anchorDate
             target.isSavings = isSavings
             target.category = category
+            target.isSubscription = isSubscription && !isSavings
+            target.cancelBy = target.isSubscription && hasCancelBy ? cancelBy : nil
             let owed = isLoan && !isSavings ? loanText.parsedAmount ?? 0 : 0
             target.loanDate = owed > 0 ? loanDate : nil
             target.loanMoney = owed
@@ -745,7 +773,7 @@ struct CheckInView: View {
     @Query(sort: \BudgetPeriod.startDate) private var periods: [BudgetPeriod]
     @Query private var expenses: [Expense]
     @Query(sort: \SavingsGoal.createdAt) private var goals: [SavingsGoal]
-    @State private var movedToGoalName: String?
+    @AppStorage(Saving.leftoverGoalKey) private var leftoverGoal = ""
 
     let period: BudgetPeriod
     @State private var incomeTarget: IncomeEditTarget?
@@ -782,26 +810,28 @@ struct CheckInView: View {
                 }
                 .listRowBackground(Color.clear)
 
+                if let previous = PeriodManager.previous(of: period, in: periods) {
+                    Section {
+                        NavigationLink {
+                            LookBackView(period: previous)
+                        } label: {
+                            IconLabel("How did last period go?", icon: "clock.arrow.circlepath", color: .purple,
+                                      subtitle: "Budgets, savings and where it went")
+                        }
+                    }
+                }
+
                 PeriodIncomeSections(period: period, showsExtra: false) { incomeTarget = $0 }
 
                 if previousLeftover != 0 {
                     Section {
                         AmountRow(title: "From last period", amount: previousLeftover,
                                   color: previousLeftover < 0 ? Color.red : Color.primary)
-                        if previousLeftover > 0 && !goals.isEmpty && movedToGoalName == nil {
-                            Menu {
-                                ForEach(goals) { goal in
-                                    Button(goal.name) {
-                                        moveLeftover(to: goal)
-                                    }
-                                }
-                            } label: {
-                                Label("Put it in a savings goal instead", systemImage: "star")
+                        if previousLeftover > 0 && !goals.isEmpty {
+                            Picker("It goes to", selection: $leftoverGoal) {
+                                Text("This period").tag("")
+                                ForEach(goals) { Text($0.name).tag($0.key) }
                             }
-                        }
-                        if let movedToGoalName {
-                            Label("Moved to \(movedToGoalName)", systemImage: "checkmark.circle")
-                                .foregroundStyle(.green)
                         }
                     } footer: {
                         Text(leftoverFooter)
@@ -810,9 +840,11 @@ struct CheckInView: View {
 
                 PeriodFixedCostSections(period: period) { costTarget = $0 }
 
+                BudgetCheckSection(period: period)
+
                 Section {
                     AmountRow(title: "Left to spend this period",
-                              amount: previousLeftover + period.availableToSpend)
+                              amount: previousLeftover + period.availableToSpend - (chosenGoal == nil ? 0 : previousLeftover))
                         .fontWeight(.semibold)
                 }
             }
@@ -821,6 +853,9 @@ struct CheckInView: View {
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 BottomButton(title: "Start this period") {
                     Haptics.success()
+                    if let chosenGoal {
+                        Saving.moveLeftover(previousLeftover, to: chosenGoal, in: period, context: context)
+                    }
                     period.isCheckedIn = true
                     context.saveOrReport()
                 }
@@ -838,22 +873,52 @@ struct CheckInView: View {
         }
     }
 
+    /// The goal that gets what's left, if there is something left.
+    private var chosenGoal: SavingsGoal? {
+        guard previousLeftover > 0, !leftoverGoal.isEmpty else { return nil }
+        return goals.first { $0.key == leftoverGoal }
+    }
+
     private var leftoverFooter: String {
-        previousLeftover >= 0
+        if let chosenGoal {
+            return "What you didn't spend goes to \(chosenGoal.name), at every payday until you change it here."
+        }
+        return previousLeftover >= 0
             ? "What you didn't spend last period is added to this one automatically."
             : "You spent more than you had last period, so it's taken off this one."
     }
+}
 
-    /// Saves last period's left-over money: it goes out as savings in this period.
-    private func moveLeftover(to goal: SavingsGoal) {
-        let amount = previousLeftover
-        let order = ((period.fixedCosts ?? []).map(\.sortOrder).max() ?? 0) + 1
-        let cost = PeriodFixedCost(name: "To " + goal.name, amount: amount, isSavings: true,
-                                   sortOrder: order, templateKey: "", detail: "Left over from last period")
-        context.insert(cost)
-        cost.period = period
-        goal.saved += amount
-        context.saveOrReport()
-        movedToGoalName = goal.name
+/// In the payday check: budgets that don't match what you really spend.
+struct BudgetCheckSection: View {
+    let period: BudgetPeriod
+    @Environment(\.modelContext) private var context
+    @Query private var expenses: [Expense]
+    @Query(sort: \BudgetCategory.sortOrder) private var categories: [BudgetCategory]
+    @Query(sort: \BudgetPeriod.startDate) private var periods: [BudgetPeriod]
+
+    var body: some View {
+        let data = SpendingAnalysis.Inputs(context: context, expenses: expenses, categories: categories, periods: periods)
+        let suggestions = SpendingAnalysis.suggestions(for: categories, data: data, ranges: SpendingAnalysis.ranges(periods: periods))
+        let count = categories.filter { category in
+            suggestions[category.persistentModelID].map { $0.amount != period.baseBudget(for: category) } ?? false
+        }.count
+        Section {
+            NavigationLink {
+                PeriodBudgetsView(period: period)
+            } label: {
+                AmountRow(title: "Budgets", subtitle: "Same as last period", amount: period.totalBudgets)
+            }
+            if count > 0 {
+                NavigationLink {
+                    SuggestBudgetsView(period: period)
+                } label: {
+                    IconLabel(count == 1 ? "1 budget could be better" : "\(count) budgets could be better",
+                              icon: "wand.and.stars", color: .purple, subtitle: "From what you spent in your last periods")
+                }
+            }
+        } header: {
+            Text("Budgets")
+        }
     }
 }

@@ -22,6 +22,14 @@ final class BudgetCategory {
     }
     /// Move unspent (or overspent) budget to the next period.
     var carryOver: Bool = false
+    /// The first period whose rest moves on (its start). See `BudgetCarry`.
+    var carrySince: Date?
+    /// Subcategories, one per line. See `Subcategories`.
+    var subNames: String = ""
+    var subList: [String] {
+        get { subNames.split(separator: "\n").map(String.init) }
+        set { subNames = newValue.joined(separator: "\n") }
+    }
     var sortOrder: Int = 0
 
     @Relationship(deleteRule: .cascade, inverse: \Expense.category)
@@ -110,6 +118,11 @@ final class Expense {
     var alsoCategories: [BudgetCategory]? = []
     var hasAlso: Bool = false
 
+    /// Its subcategory; read it with `shownSub`.
+    var subName: String = ""
+    /// The trip or project it belongs to, when you chose that yourself (see `Trips`).
+    var tripKey: String = ""
+
     /// Money others paid you back for this payment.
     @Relationship(deleteRule: .nullify, inverse: \IncomingPayment.expense)
     var repayments: [IncomingPayment]? = []
@@ -194,6 +207,9 @@ final class FixedCostTemplate {
     var isSavings: Bool = false
     var sortOrder: Int = 0
     var category: BudgetCategory?
+    /// A subscription, and the last day to cancel it (or its trial).
+    var isSubscription: Bool = false
+    var cancelBy: Date?
     /// Merchant keys of bank payments that belong to this fixed cost, one per line.
     /// Used so these payments aren't imported as expenses as well.
     var bankKeys: String = ""
@@ -324,12 +340,22 @@ extension BudgetPeriod {
     /// This period's budget for a category (0 = no budget).
     func budget(for category: BudgetCategory) -> Decimal {
         let id = category.persistentModelID
-        return (budgets ?? []).first { $0.category?.persistentModelID == id }?.money ?? 0
+        return (budgets ?? []).first { $0.category?.persistentModelID == id }?.total ?? 0
+    }
+
+    func budgetItem(for category: BudgetCategory) -> PeriodBudget? {
+        let id = category.persistentModelID
+        return (budgets ?? []).first { $0.category?.persistentModelID == id }
+    }
+
+    /// Your usual budget, without what was moved or left over. The next period gets the same.
+    func baseBudget(for category: BudgetCategory) -> Decimal {
+        budgetItem(for: category)?.money ?? 0
     }
 
     /// All budgets of this period added up.
     var totalBudgets: Decimal {
-        (budgets ?? []).filter { $0.category != nil }.reduce(0) { $0 + $1.money }
+        (budgets ?? []).filter { $0.category != nil }.reduce(0) { $0 + $1.total }
     }
 
     /// One-off payments planned in this period (matched by date).
@@ -355,6 +381,20 @@ final class PeriodBudget {
         get { Decimal(money: amount) }
         set { amount = newValue.double }
     }
+    /// Moved from or to other budgets, in this period only.
+    private var moved: Double = 0
+    var movedMoney: Decimal {
+        get { Decimal(money: moved) }
+        set { moved = newValue.double }
+    }
+    /// Left over from (or overspent in) the period before, for categories that keep it.
+    private var carried: Double = 0
+    var carriedMoney: Decimal {
+        get { Decimal(money: carried) }
+        set { carried = newValue.double }
+    }
+    /// What you can spend in this period.
+    var total: Decimal { max(0, money + movedMoney + carriedMoney) }
     var period: BudgetPeriod?
     var category: BudgetCategory?
 
@@ -618,6 +658,18 @@ final class SavingsGoal {
     var linkedSavingsKey: String = ""
     var createdAt: Date = Date.now
     var icon: String = "star"
+    /// Its own ID, for settings and backups.
+    var key: String = ""
+    /// The bank account whose balance it follows (`BankAccountLink.uid`); empty = none.
+    var accountUID: String = ""
+    /// Payees whose payments are savings for this goal, one per line, counted from `transfersSince`.
+    var transferKeys: String = ""
+    var transfersSince: Date?
+    /// Bank payments already added, one per line.
+    var countedIDs: String = ""
+    var transferKeyList: [String] { transferKeys.split(separator: "\n").map(String.init) }
+    var countedIDList: [String] { countedIDs.split(separator: "\n").map(String.init) }
+
     /// Where the money is (see `Place`); empty when you haven't said.
     var placeRaw: String = ""
 
@@ -640,6 +692,7 @@ final class SavingsGoal {
         self.savedAmount = savedAmount.double
         self.linkedSavingsKey = linkedSavingsKey
         self.createdAt = .now
+        self.key = UUID().uuidString
     }
 }
 

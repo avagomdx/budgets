@@ -14,6 +14,7 @@ struct BudgetApp: App {
         CategoryRule.self, SavingsGoal.self,
         PlannedPayment.self, CashWithdrawal.self, PeriodBudget.self,
         IncomingPayment.self, ExpensePart.self, ExpectedIncome.self,
+        TripBudget.self,
     ])
 
     /// A new store name, so data from the first version is not carried over.
@@ -99,6 +100,7 @@ struct MainView: View {
     @Query(filter: #Predicate<IncomingPayment> { $0.kindRaw == "" }) private var incomingToCheck: [IncomingPayment]
     @State private var showingAdd = false
     @State private var syncProgress = SyncProgress.shared
+    @AppStorage(AppFormat.hidesAmountsKey) private var hidesAmounts = false
 
     private var toReviewCount: Int { toReview.count + incomingToCheck.count }
 
@@ -110,16 +112,20 @@ struct MainView: View {
     var body: some View {
         TabView {
             OverviewView(showingAdd: $showingAdd)
+                .id(hidesAmounts)
                 .tabItem { Label("Home", systemImage: "house.fill") }
 
             ExpensesView(showingAdd: $showingAdd)
+                .id(hidesAmounts)
                 .tabItem { Label("Transactions", systemImage: "list.bullet.rectangle") }
                 .badge(toReviewCount)
 
             PlanView()
+                .id(hidesAmounts)
                 .tabItem { Label("Plan", systemImage: "calendar") }
 
             SettingsView()
+                .id(hidesAmounts)
                 .tabItem { Label("Settings", systemImage: "gearshape") }
         }
         .blur(radius: syncProgress.isCovering ? 7 : 0)
@@ -159,6 +165,7 @@ struct MainView: View {
                 HomeAssistant.scheduleBackgroundRefresh()
             }
         }
+        .background(BudgetCarryWatcher())
         .task {
             QuickActions.register()
             refresh()
@@ -171,6 +178,8 @@ extension MainView {
     func refresh() {
         PeriodManager.ensureCurrentPeriod(context: context)
         PlannedRepeat.extend(context: context)
+        Saving.fillKeys(context: context)
+        BudgetCarry.refresh(context: context)
         Notifications.reschedule(context: context)
         Task {
             await BankSync.syncIfNeeded(context: context)

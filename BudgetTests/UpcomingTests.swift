@@ -105,7 +105,9 @@ final class UpcomingTests: XCTestCase {
         let gymLeft = FixedCostStatus.stillToPay(june.fixedCosts!.first { $0.name == "Gym" }!, templates: [rent, gym],
                                                  hasBank: false, now: now)
         XCTAssertEqual(events.reduce(Decimal(0)) { $0 + $1.amount }, -(900 + 120 + gymLeft))
-        XCTAssertEqual(events.last { $0.name == "Rent" }.map { Calendar.current.component(.day, from: $0.date) }, 25)
+        // The same day of the month as its anchor, in the time zone of the device.
+        XCTAssertEqual(events.last { $0.name == "Rent" }.map { Calendar.current.component(.day, from: $0.date) },
+                       Calendar.current.component(.day, from: rent.anchorDate))
 
         let days = Timeline.days(start: 2000, events: events, dailySpending: d("160"), until: june.lastDay, now: now)
         XCTAssertEqual(days.count, 16)

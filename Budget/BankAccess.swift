@@ -51,6 +51,11 @@ enum BankAccess {
                     ?? new.first(where: { $0.iban.isEmpty && account.iban.isEmpty && $0.name == account.name }) else { continue }
                 match.isEnabled = account.isEnabled
                 if Money.excludedAccounts.contains(account.uid) { Money.setExcluded(match.uid, true) }
+                // Goals that follow this account keep doing that.
+                let oldUID = account.uid
+                for goal in (try? context.fetch(FetchDescriptor<SavingsGoal>())) ?? [] where goal.accountUID == oldUID {
+                    goal.accountUID = match.uid
+                }
             }
             context.delete(old)
         }

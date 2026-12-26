@@ -211,8 +211,14 @@ final class ScreenshotTests: XCTestCase {
         try save("24-planned", NavigationStack { PlannedPaymentsView(period: period) })
         try save("25-setup", SetupWizardView())
         try save("26-setup-budgets", SetupWizardView(step: .budgets))
-        try save("27-spending", height: 1200, NavigationStack { SpendingHistoryView() })
-        try save("28-trends", height: 1100, NavigationStack { TrendsView() })
+        try save("27-insights", height: 2200, wait: 3, NavigationStack { InsightsView() })
+        try save("27b-insights-year", height: 2200, wait: 3, NavigationStack { InsightsView(span: .year) })
+        try save("27c-insights-all", height: 1500, wait: 3, NavigationStack { InsightsView(span: .all) })
+        try save("28-look-back", height: 1300, NavigationStack { LookBackView(period: period) })
+        try save("28b-shops-and-rules", height: 1000, NavigationStack { ShopsAndRulesView() })
+        AppFormat.hidesAmounts = true
+        try save("1d-home-hidden", height: 1500, wait: 4, MainView())
+        AppFormat.hidesAmounts = false
         try save("29-check-in", height: 1100, CheckInView(period: period))
         Toast.shared.show("$12.50 added to Groceries", icon: "cart", color: .green)
         try save("30-home-dark", height: 1500, dark: true, MainView())
@@ -236,6 +242,40 @@ final class ScreenshotTests: XCTestCase {
                                accountName: "Current account"),
         ], ownIBANs: [], plannedIDs: [], withdrawalIDs: ["r2"], context: context)
         try save("33-bank-report", NavigationStack { BankReportView() })
+
+        // Budgets, trips and subscriptions.
+        let allCategories = try context.fetch(FetchDescriptor<BudgetCategory>(sortBy: [SortDescriptor(\.sortOrder)]))
+        let everything = try context.fetch(FetchDescriptor<Expense>())
+        if let busiest = allCategories.max(by: {
+            PeriodManager.spent(in: period, category: $0, expenses: everything) < PeriodManager.spent(in: period, category: $1, expenses: everything)
+        }) {
+            busiest.subList = ["Supermarket", "Eating out"]
+            for (index, item) in everything.filter({ $0.category === busiest && period.contains($0.date) }).enumerated() where index % 3 != 2 {
+                item.subName = busiest.subList[index % 2]
+            }
+            try save("39-category", height: 1500, wait: 4, NavigationStack { CategoryDetailView(category: busiest, period: period) })
+            try save("39b-move-budget", height: 1000, MoveBudgetView(category: busiest, period: period, amount: 35))
+            try save("39c-category-edit", height: 1500, CategoryEditSheet(category: busiest, period: period))
+        }
+        let trip = TripBudget(name: "City trip", icon: "airplane", colorName: "teal", amount: 600,
+                              startDate: .now.addingTimeInterval(-3 * 86_400), endDate: .now.addingTimeInterval(4 * 86_400))
+        context.insert(trip)
+        try save("40-trip", height: 1200, wait: 4, NavigationStack { TripDetailView(trip: trip) })
+        try save("40b-trip-edit", height: 1200, TripEditView(trip: trip))
+        try save("40c-home-trip", height: 2300, wait: 4, MainView())
+        for template in templates.prefix(2) { template.isSubscription = true }
+        templates.first?.cancelBy = .now.addingTimeInterval(20 * 86_400)
+        try save("41-subscriptions", height: 1100, NavigationStack { SubscriptionsView() })
+        try save("41b-price-history", NavigationStack {
+            PriceHistoryView(name: "Streaming", points: [
+                .init(date: .now.addingTimeInterval(-500 * 86_400), amount: d("9.99")),
+                .init(date: .now.addingTimeInterval(-260 * 86_400), amount: d("11.99")),
+                .init(date: .now.addingTimeInterval(-40 * 86_400), amount: d("13.99")),
+            ])
+        })
+        if let goal = try context.fetch(FetchDescriptor<SavingsGoal>()).first {
+            try save("42-goal", height: 1400, GoalEditView(goal: goal))
+        }
 
         // The sync, by itself and pulled down.
         let progress = SyncProgress.shared
