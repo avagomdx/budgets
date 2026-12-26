@@ -8,6 +8,8 @@ import SwiftData
 enum Money {
     static let bankUpdatedKey = "bankBalanceUpdated"
     private static let balancesKey = "bankBalancesByAccount"
+    /// The accounts that gave their balance the last time it was asked.
+    private(set) static var refreshed: Set<String> = []
     private static let manualKey = "bankBalanceManual"
     private static let excludedKey = "moneyExcludedAccounts"
 
@@ -85,6 +87,7 @@ enum Money {
         let connections = ((try? context.fetch(FetchDescriptor<BankConnection>())) ?? []).filter(\.isValid)
         guard !connections.isEmpty, let client = try? EnableBankingClient.fromSettings() else { return false }
         var balances = accountBalances
+        refreshed = []
         var found = false
         let home = ExchangeRates.home(context: context)
         for connection in connections {
@@ -96,6 +99,7 @@ enum Money {
                         amount = ExchangeRates.convert(amount, from: currency, to: home, on: .now, in: table) ?? amount
                     }
                     balances[account.uid] = amount
+                    refreshed.insert(account.uid)
                     found = true
                 }
             }

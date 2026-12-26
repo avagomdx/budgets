@@ -232,6 +232,20 @@ final class ScreenshotTests: XCTestCase {
             item.needsReview = true
         }
         try save("32-to-check", height: 1200, wait: 3, ExpensesView(showingAdd: .constant(false)))
+        // Money left the account, and the bank hasn't said what for.
+        let current = try XCTUnwrap(bank.accounts?.first)
+        for balance in ["100", "96.73"] {
+            BalanceGaps.shared.update(accounts: [current], transactions: [
+                FetchedTransaction(id: "g1", date: .now, amount: d("5"), isDebit: true, counterparty: "",
+                                   accountName: current.displayName),
+            ], from: .now.addingTimeInterval(-5 * 86_400), balances: [current.uid: d(balance)],
+               home: current.currency.uppercased(), context: context)
+        }
+        try save("32b-money-out", height: 1200, wait: 3, ExpensesView(showingAdd: .constant(false)))
+        try save("32c-money-out-home", height: 1700, wait: 4, MainView())
+        let gap = try XCTUnwrap(BalanceGaps.shared.toAsk(expenses: []).first)
+        try save("32d-money-out-form", height: 1200, wait: 2, ExpenseFormView(gap: gap))
+        BalanceGaps.shared.reset()
 
         BankReport.shared.update(transactions: [
             FetchedTransaction(id: "r1", date: .now, amount: d("3.27"), isDebit: true, counterparty: "Supermarket",

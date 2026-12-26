@@ -226,6 +226,7 @@ enum PeriodManager {
 
     /// Deletes all budget data so the setup wizard can run again. Bank connections are kept.
     static func resetAllData(context: ModelContext) {
+        BalanceGaps.shared.reset()
         for item in (try? context.fetch(FetchDescriptor<Expense>())) ?? [] { context.delete(item) }
         for item in (try? context.fetch(FetchDescriptor<IncomeEntry>())) ?? [] { context.delete(item) }
         for item in (try? context.fetch(FetchDescriptor<PeriodFixedCost>())) ?? [] { context.delete(item) }
