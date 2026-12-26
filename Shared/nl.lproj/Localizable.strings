@@ -31,7 +31,7 @@
 " You can delete the .pem file from Files now." = " Je kunt het .pem-bestand nu uit Bestanden verwijderen.";
 " You can send it to: %@" = " Je kunt het overmaken naar: %@";
 " · %@ each time" = " · %@ per keer";
-" · %@ recognised at your bank" = " · %@ herkend bij je bank";
+" · %lld recognised at your bank" = " · %lld herkend bij je bank";
 " · %lld uncertain" = " · %lld onzeker";
 " · also in " = " · ook in ";
 " · amount varies, typical amount shown" = " · bedrag wisselt, gebruikelijk bedrag getoond";
@@ -44,7 +44,6 @@
 " · over " = " · boven ";
 " · savings" = " · spaargeld";
 " · under " = " · onder ";
-"\"With my money\": on an account that counts in \"Money now\". Then it comes off what's left at payday, so you don't spend it by accident." = "\"Bij mijn geld\": op een rekening die meetelt in \"Geld nu\". Dan gaat het af van wat je op salarisdag over hebt, zodat je het niet per ongeluk uitgeeft.";
 "%@ %@ on %@." = "%@ %@ op %@.";
 "%@ %@ than " = "%@ %@ dan ";
 "%@ (%@) is then counted as that planned payment instead of as an expense, so it isn't counted twice." = "%@ (%@) telt dan als die geplande betaling in plaats van als uitgave, dus niet dubbel.";
@@ -53,7 +52,6 @@
 "%@ a day for %@" = "%@ per dag, %@ lang";
 "%@ added" = "%@ toegevoegd";
 "%@ at payday" = "%@ op salarisdag";
-"%@ changed" = "%@ gewijzigd";
 "%@ goes out: fixed costs and planned payments." = "Er gaat %@ af: vaste lasten en geplande betalingen.";
 "%@ is %@ short for what's taken from it before payday. The first one it can't pay is %@, %@." = "%@ komt %@ tekort voor wat er tot je salaris nog vanaf gaat. De eerste die niet betaald kan worden is %@, %@.";
 "%@ is checked by itself now" = "%@ wordt nu vanzelf goedgekeurd";
@@ -63,19 +61,15 @@
 "%@ left" = "%@ over";
 "%@ left of %@ this period." = "Nog %@ over van %@ deze periode.";
 "%@ left → %@" = "%@ over → %@";
-"%@ new expenses this period" = "%@ nieuwe uitgaven deze periode";
+"%@ of %@" = "%@ van %@";
 "%@ over" = "%@ te veel";
 "%@ paid back, so it costs you %@. That comes off the main category first." = "%@ terugbetaald, dus het kost jou %@. Dat gaat eerst van de hoofdcategorie af.";
-"%@ payments from your history" = "%@ betalingen uit je geschiedenis";
-"%@ payments received" = "%@ betalingen ontvangen";
 "%@ payments · %@ fixed" = "%@ betalingen · %@ vast";
 "%@ per period needed" = "%@ per periode nodig";
-"%@ percent" = "%@ procent";
 "%@ Recognised at your bank." = "%@ Herkend bij je bank.";
 "%@ saved" = "%@ bewaard";
 "%@ to %@" = "%@ naar %@";
 "%@ to come" = "nog %@ te ontvangen";
-"%@ uncertain payments" = "%@ onzekere betalingen";
 "%@ · %lld× in 6 months · last %@" = "%@ · %lld× in 6 maanden · laatst %@";
 "%@, %lld items" = "%@, %lld items";
 "%@: %@ %@, %lld%% less than usual (%@)" = "%@: %@ %@, %lld%% minder dan normaal (%@)";
@@ -88,6 +82,7 @@
 "%lld ATM withdrawals went to your cash and are hidden." = "%lld geldopnames gingen naar je contante geld en zijn verborgen.";
 "%lld budgets could be better" = "%lld budgetten kunnen beter";
 "%lld categories" = "%lld categorieën";
+"%lld changed" = "%lld gewijzigd";
 "%lld days" = "%lld dagen";
 "%lld days before" = "%lld dagen ervoor";
 "%lld days to payday" = "%lld dagen tot je salaris";
@@ -95,8 +90,10 @@
 "%lld icons" = "%lld pictogrammen";
 "%lld imported payments are fixed costs" = "%lld geïmporteerde betalingen zijn vaste lasten";
 "%lld in %@" = "%lld in %@";
+"%lld new expenses this period" = "%lld nieuwe uitgaven deze periode";
 "%lld new payments" = "%lld nieuwe betalingen";
 "%lld new payments to check" = "%lld nieuwe betalingen om na te kijken";
+"%lld of %lld" = "%lld van %lld";
 "%lld of %lld budgets kept" = "%lld van %lld budgetten gehaald";
 "%lld of %lld expenses got a category. The rest weren't recognized." = "%lld van %lld uitgaven kregen een categorie. De rest werd niet herkend.";
 "%lld of %lld paid back" = "%lld van %lld terugbetaald";
@@ -104,15 +101,20 @@
 "%lld payments are fixed costs and are hidden." = "%lld betalingen zijn vaste lasten en zijn verborgen.";
 "%lld payments are planned payments and are hidden." = "%lld betalingen zijn geplande betalingen en zijn verborgen.";
 "%lld payments deleted" = "%lld betalingen verwijderd";
+"%lld payments from your history" = "%lld betalingen uit je geschiedenis";
+"%lld payments received" = "%lld betalingen ontvangen";
 "%lld payments · %@ on average" = "%lld betalingen · gemiddeld %@";
 "%lld people" = "%lld personen";
 "%lld people paid back" = "%lld personen terugbetaald";
+"%lld percent" = "%lld procent";
 "%lld periods" = "%lld periodes";
 "%lld selected · " = "%lld geselecteerd · ";
 "%lld transactions" = "%lld transacties";
 "%lld transactions were already imported and are hidden." = "%lld transacties waren al geïmporteerd en zijn verborgen.";
+"%lld uncertain payments" = "%lld onzekere betalingen";
 "%lld × %@ weekly" = "%lld × %@ per week";
 "%lld× in 6 months · last %@" = "%lld× in 6 maanden · laatst %@";
+"%lld× · last %@" = "%lld× · laatst %@";
 "+ %@ uncertain" = "+ %@ onzeker";
 ", also " = ", ook ";
 ", every year." = ", elk jaar.";
@@ -141,7 +143,7 @@
 "1 person" = "1 persoon";
 "1 person paid back" = "1 persoon terugbetaald";
 "1 uncertain payment" = "1 onzekere betaling";
-"A category for all fuel stations, restaurants…" = "Een categorie voor alle tankstations, restaurants…";
+"\"With my money\": on an account that counts in \"Money now\". Then it comes off what's left at payday, so you don't spend it by accident." = "\"Bij mijn geld\": op een rekening die meetelt in \"Geld nu\". Dan gaat het af van wat je op salarisdag over hebt, zodat je het niet per ongeluk uitgeeft.";
 "A date it's charged" = "Een datum van afschrijving";
 "A free application can only read accounts you've linked here. You'll log in at your bank once more in Budget, in the last step." = "Een gratis application kan alleen rekeningen lezen die je hier koppelt. In de laatste stap log je in Budget nog één keer in bij je bank.";
 "A name you change counts for every payment to this shop. Your bank calls it \"%@\"." = "Een naam die je wijzigt, geldt voor elke betaling aan deze winkel. Je bank noemt hem \"%@\".";
@@ -239,7 +241,7 @@
 "Ask me" = "Vraag het mij";
 "Asks for Face ID (or your passcode) when you open Budget." = "Vraagt om Face ID (of je toegangscode) als je Budget opent.";
 "Assigned to budgets" = "Verdeeld over budgetten";
-"At most %@ fit on the card, in the order of your categories on Home. A category only shows when it has a budget this period." = "Er passen er hooguit %@ op de kaart, in de volgorde van je categorieën op Home. Een categorie staat er alleen op als hij deze periode een budget heeft.";
+"At most %lld fit on the card, in the order of your categories on Home. A category only shows when it has a budget this period." = "Er passen er hooguit %lld op de kaart, in de volgorde van je categorieën op Home. Een categorie staat er alleen op als hij deze periode een budget heeft.";
 "At this pace you'll be about %@ short at payday" = "In dit tempo kom je ongeveer %@ tekort op salarisdag";
 "At this pace you'll have about %@ left at payday" = "In dit tempo houd je ongeveer %@ over op salarisdag";
 "at worst " = "op zijn laagst ";
@@ -255,6 +257,7 @@
 "Automatic backup" = "Automatische back-up";
 "Automatic backup folder" = "Map met automatische back-up";
 "Automatic: Budget picks the category whose name fits. Ask me: these payments always wait for your OK. Your rules per shop still go first." = "Automatisch: Budget kiest de categorie waarvan de naam past. Vraag het mij: deze betalingen wachten altijd op jouw akkoord. Je regels per winkel gaan nog steeds voor.";
+"Average" = "Gemiddelde";
 "Average / week" = "Gemiddeld / week";
 "avg %@" = "gem. %@";
 "Back" = "Terug";
@@ -410,6 +413,7 @@
 "Data" = "Gegevens";
 "Date" = "Datum";
 "day" = "dag";
+"Day" = "Dag";
 "Day by day" = "Dag voor dag";
 "Day of the period" = "Dag van de periode";
 "days" = "dagen";
@@ -620,7 +624,7 @@
 "Imported" = "Opgehaald";
 "Imported %lld %@" = "%lld %@ geïmporteerd";
 "Importing your accounts, balances and payments. This takes a few seconds." = "Je rekeningen, saldo's en betalingen worden opgehaald. Dit duurt een paar seconden.";
-"In %@ days" = "Over %@ dagen";
+"In %lld days" = "Over %lld dagen";
 "in %lld days" = "over %lld dagen";
 "In AltStore, tap Update next to Budget. Your data stays." = "Tik in AltStore op Update naast Budget. Je gegevens blijven staan.";
 "In Home Assistant: click your name at the bottom left → Security → Long-lived access tokens → Create token. Copy it and paste it here." = "In Home Assistant: klik linksonder op je naam → Beveiliging → Langlevende toegangstokens → Token aanmaken. Kopieer het en plak het hier.";
@@ -659,7 +663,7 @@
 "It's payday!" = "Je salaris is er!";
 "It's removed from this period." = "Het verdwijnt uit deze periode.";
 "It's something else" = "Het is iets anders";
-"Its %@ payments and its fixed costs stay, without a category." = "De %@ betalingen en de vaste lasten blijven staan, zonder categorie.";
+"Its %lld payments and its fixed costs stay, without a category." = "De %lld betalingen en de vaste lasten blijven staan, zonder categorie.";
 "Its payments and fixed costs stay, without a category." = "De betalingen en vaste lasten blijven staan, zonder categorie.";
 "Its payments stay in your transactions." = "De betalingen blijven bij je transacties staan.";
 "Keep %@?" = "%@ houden?";
@@ -671,6 +675,7 @@
 "Key imported" = "Sleutel geïmporteerd";
 "Key imported. Fill in the application ID below." = "Sleutel geïmporteerd. Vul hieronder de application ID in.";
 "Key imported. The application ID was filled in from the file name." = "Sleutel geïmporteerd. De application ID is ingevuld vanuit de bestandsnaam.";
+"Kind" = "Soort";
 "Known shop" = "Bekende winkel";
 "Language" = "Taal";
 "Last backup" = "Laatste back-up";
@@ -844,6 +849,7 @@
 "Nothing here." = "Hier staat niets.";
 "Nothing in this period" = "Niets in deze periode";
 "Nothing in this period fits the filter." = "Niets in deze periode past bij het filter.";
+"Nothing left" = "Niets over";
 "Nothing more comes in or goes out before payday." = "Er komt niets meer bij of af voor je salaris.";
 "Nothing new" = "Niets nieuws";
 "Nothing new to check: everything from your bank in this period is here." = "Niets nieuws om na te kijken: alles van je bank in deze periode staat hier.";
@@ -965,6 +971,7 @@
 "Planned period" = "Geplande periode";
 "Preview" = "Voorbeeld";
 "Previous period" = "Vorige periode";
+"Price" = "Prijs";
 "Price history" = "Prijsgeschiedenis";
 "Private key imported" = "Private key geïmporteerd";
 "Private key imported." = "Private key geïmporteerd.";
@@ -1103,7 +1110,7 @@
 "Start the next period today?" = "De volgende periode vandaag starten?";
 "Start this period" = "Start deze periode";
 "Starts on %@. Change its income and fixed costs in Plan." = "Begint op %@. Pas het inkomen en de vaste lasten aan in Plan.";
-"Step %@ of %lld · %@" = "Stap %@ van %lld · %@";
+"Step %lld of %lld · %@" = "Stap %lld van %lld · %@";
 "Still going out" = "Gaat er nog af";
 "Still going out before payday" = "Gaat er voor je salaris nog af";
 "Still owed" = "Nog te betalen";

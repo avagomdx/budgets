@@ -79,7 +79,7 @@ jobs:
 
       # "[nl]" in the commit message: the same pictures, in Dutch.
       - name: Take the screenshots in Dutch
-        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[nl]')
+        if: ${{ !cancelled() && github.event_name == 'push' && contains(github.event.head_commit.message, '[nl]') }}
         env:
           TEST_RUNNER_SCREENSHOT_DIR: ${{ github.workspace }}/screenshots/nl
         run: |
