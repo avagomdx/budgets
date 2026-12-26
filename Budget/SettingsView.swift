@@ -144,14 +144,10 @@ struct SettingsView: View {
                 IconLabel("Bank connections", icon: "building.columns.fill", color: .blue)
             }
             NavigationLink {
-                RulesView()
+                ShopsAndRulesView()
             } label: {
-                IconLabel("Category rules", icon: "wand.and.stars", color: .purple)
-            }
-            NavigationLink {
-                ShopTypesView()
-            } label: {
-                IconLabel("Shop types", icon: "storefront.fill", color: .teal)
+                IconLabel("Shops and rules", icon: "wand.and.stars", color: .purple,
+                          subtitle: "Which category a payment gets")
             }
         } header: {
             Text("Bank")
@@ -267,7 +263,7 @@ struct SettingsView: View {
             }
             .buttonStyle(.plain)
         } header: {
-            Text("Pay day")
+            Text("Payday")
         } footer: {
             if let currentPeriod {
                 Text("Current period: \(AppFormat.periodTitle(start: currentPeriod.startDate, lastDay: currentPeriod.lastDay)). Next payday: \(currentPeriod.endDate.shortDayTitle).")
@@ -308,6 +304,9 @@ struct NotificationsSecurityView: View {
     @AppStorage(Notifications.Kind.weekly.rawValue) private var notifyWeekly = false
     @AppStorage(Notifications.Kind.fixedCostChanges.rawValue) private var notifyFixedChanges = false
     @AppStorage(Notifications.Kind.planned.rawValue) private var notifyPlanned = false
+    @AppStorage(Notifications.Kind.bankAccess.rawValue) private var notifyBankAccess = true
+    @AppStorage(Notifications.Kind.accountShort.rawValue) private var notifyAccountShort = true
+    @AppStorage(Notifications.Kind.subscriptions.rawValue) private var notifySubscriptions = true
     @AppStorage(Notifications.Kind.fixedCosts.rawValue) private var notifyFixedCosts = false
     @AppStorage(Notifications.fixedCostDaysKey) private var fixedCostDays = 1
     @AppStorage(AppLock.enabledKey) private var lockEnabled = false
@@ -325,6 +324,9 @@ struct NotificationsSecurityView: View {
         .onChange(of: notifyWeekly) { _, on in notificationsChanged(on) }
         .onChange(of: notifyFixedChanges) { _, on in notificationsChanged(on) }
         .onChange(of: notifyPlanned) { _, on in notificationsChanged(on) }
+        .onChange(of: notifyBankAccess) { _, on in notificationsChanged(on) }
+        .onChange(of: notifyAccountShort) { _, on in notificationsChanged(on) }
+        .onChange(of: notifySubscriptions) { _, on in notificationsChanged(on) }
         .onChange(of: notifyFixedCosts) { _, on in notificationsChanged(on) }
         .onChange(of: fixedCostDays) { _, _ in notificationsChanged(false) }
     }
@@ -336,10 +338,13 @@ struct NotificationsSecurityView: View {
             Toggle("Weekly summary (Sunday)", isOn: $notifyWeekly)
             Toggle("Fixed cost changes", isOn: $notifyFixedChanges)
             Toggle("Planned payments (day before)", isOn: $notifyPlanned)
+            Toggle("Bank access ends soon", isOn: $notifyBankAccess)
+            Toggle("Too little on an account for a fixed cost", isOn: $notifyAccountShort)
+            Toggle("Last days to cancel a subscription", isOn: $notifySubscriptions)
         } header: {
             Text("Notifications")
         } footer: {
-            Text("The weekly summary uses your numbers from the last time you opened the app.")
+            Text("The weekly summary uses your numbers from the last sync.")
         }
     }
 
@@ -492,7 +497,7 @@ struct CategoriesSettingsView: View {
         let total = candidates.count
         var count = 0
         for expense in candidates {
-            if let category = AutoCategory.suggest(for: expense.note, in: categories, rules: rules) {
+            if let category = AutoCategory.suggest(for: expense.note, amount: expense.money, in: categories, rules: rules) {
                 expense.category = category
                 count += 1
             }
@@ -561,7 +566,7 @@ struct PaydaySheet: View {
                     }
                 }
             }
-            .navigationTitle("Pay day")
+            .navigationTitle("Payday")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

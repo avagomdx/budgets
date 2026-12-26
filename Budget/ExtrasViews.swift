@@ -83,6 +83,8 @@ enum ReceiptImage {
 /// Section for the expense form: add a receipt from the camera or photo library.
 struct ReceiptSection: View {
     @Binding var data: Data?
+    /// The full photo, to read the total from.
+    var onImage: ((UIImage) -> Void)? = nil
 
     @State private var photoItem: PhotosPickerItem?
     @State private var showingCamera = false
@@ -136,6 +138,7 @@ struct ReceiptSection: View {
             Task {
                 if let raw = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: raw) {
                     data = ReceiptImage.compressed(image)
+                    onImage?(image)
                 }
                 photoItem = nil
             }
@@ -143,6 +146,7 @@ struct ReceiptSection: View {
         .sheet(isPresented: $showingCamera) {
             CameraPicker(onImage: { image in
                 data = ReceiptImage.compressed(image)
+                onImage?(image)
             }, onFinish: {
                 showingCamera = false
             })

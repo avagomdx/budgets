@@ -112,22 +112,31 @@ enum AutoCategory {
         let reason: String
     }
 
+    /// Your rule for a payment: the most precise one (with an amount, then the longest text).
+    static func rule(for text: String, amount: Decimal?, in rules: [CategoryRule]) -> CategoryRule? {
+        let lowerText = text.lowercased()
+        let words = " " + MerchantKey.tokens(text).joined(separator: " ") + " "
+        return rules
+            .filter { rule in
+                guard !rule.pattern.isEmpty, rule.category != nil, rule.allows(amount) else { return false }
+                // A short pattern ("ah") only as a whole word, or it would match inside other names.
+                return (rule.pattern.count > 3 && lowerText.contains(rule.pattern))
+                    || words.contains(" " + rule.pattern + " ")
+            }
+            .max { ($0.limit == .any ? 0 : 1, $0.pattern.count) < ($1.limit == .any ? 0 : 1, $1.pattern.count) }
+    }
+
     /// The best category for a payment and how sure that is, or nil when nothing matches.
     /// Order: your rules, shops you categorised before, your choice for the shop type, known shop
     /// names, the merchant code, general words.
-    static func classify(text: String, mcc: String = "", in categories: [BudgetCategory],
+    static func classify(text: String, mcc: String = "", amount: Decimal? = nil, in categories: [BudgetCategory],
                          rules userRules: [CategoryRule] = [],
                          remembered: [String: BudgetCategory] = [:]) -> Classification? {
         let lowerText = text.lowercased()
         let words = " " + MerchantKey.tokens(text).joined(separator: " ") + " "
 
-        for rule in userRules.sorted(by: { $0.pattern.count > $1.pattern.count }) {
-            guard !rule.pattern.isEmpty, let category = rule.category else { continue }
-            // A short pattern ("ah") only as a whole word, or it would match inside other names.
-            let inText = rule.pattern.count > 3 && lowerText.contains(rule.pattern)
-            if inText || words.contains(" " + rule.pattern + " ") {
-                return Classification(category: category, confidence: .certain, reason: "Your rule")
-            }
+        if let category = rule(for: text, amount: amount, in: userRules)?.category {
+            return Classification(category: category, confidence: .certain, reason: "Your rule")
         }
 
         if let category = remembered[MerchantKey.make(text)] {
@@ -175,9 +184,9 @@ enum AutoCategory {
     }
 
     /// The best matching category for a payment, or nil. Your own rules go first.
-    static func suggest(for text: String, mcc: String = "", in categories: [BudgetCategory],
+    static func suggest(for text: String, mcc: String = "", amount: Decimal? = nil, in categories: [BudgetCategory],
                         rules userRules: [CategoryRule] = []) -> BudgetCategory? {
-        classify(text: text, mcc: mcc, in: categories, rules: userRules)?.category
+        classify(text: text, mcc: mcc, amount: amount, in: categories, rules: userRules)?.category
     }
 
     /// Your category whose name matches, trying the names in order (so "Travel" wins over

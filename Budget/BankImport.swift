@@ -5,10 +5,13 @@ import SwiftData
 
 struct FetchedTransaction: Identifiable, Hashable {
     /// Bank transaction ID (or a stable fallback), used to skip duplicates.
-    let id: String
+    private(set) var id: String
     let date: Date
-    /// Always positive.
-    let amount: Decimal
+    /// Always positive, in your own currency once it comes out of `BankLink.fetchTransactions`.
+    private(set) var amount: Decimal
+    /// What was paid in another currency (empty for payments in your own).
+    private(set) var originalAmount: Decimal = 0
+    private(set) var originalCurrency = ""
     let isDebit: Bool
     let counterparty: String
     let details: String
@@ -29,9 +32,18 @@ struct FetchedTransaction: Identifiable, Hashable {
 
     /// The same payment with another ID.
     func with(id newID: String) -> FetchedTransaction {
-        FetchedTransaction(id: newID, date: date, amount: amount, isDebit: isDebit, counterparty: counterparty,
-                           details: details, counterpartyIBAN: counterpartyIBAN, accountName: accountName,
-                           currency: currency, isPending: isPending, mcc: mcc)
+        var copy = self
+        copy.id = newID
+        return copy
+    }
+
+    /// The same payment in your own currency.
+    func converted(to newAmount: Decimal, from currency: String) -> FetchedTransaction {
+        var copy = self
+        copy.originalAmount = amount
+        copy.originalCurrency = currency
+        copy.amount = newAmount
+        return copy
     }
 
     init(id: String, date: Date, amount: Decimal, isDebit: Bool, counterparty: String, details: String = "",
@@ -446,6 +458,44 @@ enum BankLink {
         return connection
     }
 
+    /// A payment without an ID of the bank gets one that starts with the account's ID, and that one
+    /// is new every time you connect the bank again. This gives such a payment the ID it already has
+    /// in Budget, so connecting again doesn't add everything a second time.
+    private static func keepingKnownIDs(_ transactions: [FetchedTransaction], context: ModelContext) -> [FetchedTransaction] {
+        let accounts = Set(((try? context.fetch(FetchDescriptor<BankAccountLink>())) ?? []).map(\.uid))
+        guard transactions.contains(where: { tail(of: $0.id, accounts: accounts, known: true) != nil }) else { return transactions }
+        let expenses = (try? context.fetch(FetchDescriptor<Expense>())) ?? []
+        var stored = expenses.map { $0.pendingInfo?.id ?? $0.externalID }
+        stored += BankSync.dismissedValues
+        stored += ((try? context.fetch(FetchDescriptor<PlannedPayment>())) ?? []).map(\.externalID)
+        stored += ((try? context.fetch(FetchDescriptor<CashWithdrawal>())) ?? []).map(\.externalID)
+        stored += ((try? context.fetch(FetchDescriptor<IncomingPayment>())) ?? []).map(\.externalID)
+        stored += FixedCostMatcher.recordedPaymentIDs(context: context)
+        stored += SpendingHistory.shared.payments.map(\.id)
+        return keepingKnownIDs(transactions, accounts: accounts, stored: stored)
+    }
+
+    nonisolated static func keepingKnownIDs(_ transactions: [FetchedTransaction], accounts: Set<String>,
+                                            stored: [String]) -> [FetchedTransaction] {
+        var old: [String: String] = [:]
+        for id in stored {
+            if let rest = tail(of: id, accounts: accounts, known: false) { old[rest] = id }
+        }
+        guard !old.isEmpty else { return transactions }
+        return transactions.map { item in
+            tail(of: item.id, accounts: accounts, known: true).flatMap { old[$0] }.map { item.with(id: $0) } ?? item
+        }
+    }
+
+    /// The part after the account ("|2026-12-24|3.27|…"), for an ID made by Budget. `known`: whether
+    /// the account has to be one that's connected now, or one that isn't any more.
+    nonisolated private static func tail(of id: String, accounts: Set<String>, known: Bool) -> String? {
+        guard !id.hasPrefix("fp|"), !id.hasPrefix(Expense.pendingPrefix), let bar = id.firstIndex(of: "|"),
+              id[bar...].filter({ $0 == "|" }).count >= 4,
+              accounts.contains(String(id[..<bar])) == known else { return nil }
+        return String(id[bar...])
+    }
+
     /// Two coffees of the same price on one day, from a bank that gives no ID and no name, look
     /// exactly the same. The second one gets its own ID, so it isn't taken for the first.
     /// Only for one account's payments, straight from the bank.
@@ -515,6 +565,12 @@ enum BankLink {
         // The booked one wins from a pending one with the same ID.
         var seen: Set<String> = []
         let unique = (result.filter { !$0.isPending } + result.filter(\.isPending)).filter { seen.insert($0.id).inserted }
-        return (unique.sorted { $0.date > $1.date }, ownIBANs, failed)
+        let known = keepingKnownIDs(unique, context: context)
+        let home = ExchangeRates.home(context: context)
+        let foreign = Set(known.map { $0.currency.uppercased() }).filter { $0.count == 3 && $0 != "XXX" && $0 != home }
+        guard !foreign.isEmpty else { return (known.sorted { $0.date > $1.date }, ownIBANs, failed) }
+        let table = await ExchangeRates.load(foreign, to: home, from: known.map(\.date).min() ?? from)
+        let converted = ExchangeRates.inHomeCurrency(known, home: home, table: table)
+        return (converted.sorted { $0.date > $1.date }, ownIBANs, failed)
     }
 }

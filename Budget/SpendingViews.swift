@@ -330,7 +330,7 @@ struct SuggestBudgetsView: View {
                                                        ranges: SpendingAnalysis.ranges(periods: periods))
         let changes = categories.filter { category in
             guard let suggestion = suggestions[category.persistentModelID] else { return false }
-            return suggestion.amount != period.budget(for: category)
+            return suggestion.amount != period.baseBudget(for: category)
         }
         let selected = chosen ?? Set(changes.map(\.persistentModelID))
         let later = periods.filter { $0.startDate > period.startDate }
@@ -338,7 +338,7 @@ struct SuggestBudgetsView: View {
         List {
             if suggestions.isEmpty {
                 Section {
-                    Text("Budget needs two full periods of your payments to suggest budgets. Get your bank's history under Plan → Spending per category, or wait until you've used Budget a bit longer.")
+                    Text("Budget needs two full periods of your payments to suggest budgets. Get your bank's history under Settings → Shops and rules, or wait until you've used Budget a bit longer.")
                         .foregroundStyle(.secondary)
                 }
             } else if changes.isEmpty {
@@ -360,7 +360,7 @@ struct SuggestBudgetsView: View {
                                 CategoryIcon(category: category)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(category.name)
-                                    Text("\(budgetText(period.budget(for: category))) → \(budgetText(suggestion.amount))")
+                                    Text("\(budgetText(period.baseBudget(for: category))) → \(budgetText(suggestion.amount))")
                                         .font(.subheadline.weight(.medium))
                                         .monospacedDigit()
                                     Text("Spent \(suggestion.low.asCurrency) – \(suggestion.high.asCurrency) per period"
@@ -415,128 +415,6 @@ struct SuggestBudgetsView: View {
     }
 }
 
-// MARK: - Spending per category (Plan → Insights)
-
-struct SpendingHistoryView: View {
-    @Environment(\.modelContext) private var context
-    @Query private var expenses: [Expense]
-    @Query(sort: \BudgetCategory.sortOrder) private var categories: [BudgetCategory]
-    @Query(sort: \BudgetPeriod.startDate) private var periods: [BudgetPeriod]
-    @Query private var connections: [BankConnection]
-    @Query private var rules: [CategoryRule]
-    @State private var history = SpendingHistory.shared
-    @State private var fetching = false
-    @State private var message: String?
-
-    private var hasBank: Bool { connections.contains { $0.isValid } }
-
-    var body: some View {
-        let _ = (history.version, rules.count)
-        let data = SpendingAnalysis.Inputs(context: context, expenses: expenses, categories: categories, periods: periods)
-        let ranges = SpendingAnalysis.ranges(periods: periods)
-        let complete = ranges.filter { data.isComplete($0) }
-        let entriesPerRange = complete.prefix(6).map { SpendingAnalysis.entries(in: $0, data: data) }
-        let toCheck = CheckPaymentsView.shops(context: context, expenses: expenses, categories: categories,
-                                              periods: periods, category: nil).count
-        let current = periods.last { $0.isCurrent } ?? periods.last
-
-        List {
-            Section {
-                if let coveredFrom = data.coveredFrom {
-                    LabeledContent("Payments known from", value: coveredFrom.formatted(date: .abbreviated, time: .omitted))
-                }
-                LabeledContent("Full periods", value: "\(complete.count)")
-                if hasBank {
-                    Button {
-                        fetchHistory()
-                    } label: {
-                        HStack {
-                            Label("Get history from your bank", systemImage: "arrow.down.circle")
-                            Spacer()
-                            if fetching { ProgressView() }
-                        }
-                    }
-                    .disabled(fetching)
-                }
-            } header: {
-                Text("History")
-            } footer: {
-                Text("Right after you connect a bank, it often gives a year or more of payments; later, often only 90 days. Budget fetches the history when you connect a bank. For more history, connect your bank again (Settings → Bank connections) and it's fetched right away.")
-            }
-
-            Section {
-                NavigationLink {
-                    CheckPaymentsView()
-                } label: {
-                    LabeledContent {
-                        Text(toCheck == 0 ? "None" : "\(toCheck)")
-                            .foregroundStyle(toCheck == 0 ? Color.secondary : Color.orange)
-                    } label: {
-                        Label("Uncertain shops", systemImage: "questionmark.circle")
-                    }
-                }
-                if let current {
-                    NavigationLink {
-                        SuggestBudgetsView(period: current)
-                    } label: {
-                        Label("Suggest budgets", systemImage: "wand.and.stars")
-                    }
-                }
-            }
-
-            Section {
-                ForEach(categories) { category in
-                    let values = entriesPerRange.map { SpendingAnalysis.total(for: category, in: $0).counted }
-                    if let current {
-                        NavigationLink {
-                            CategoryDetailView(category: category, period: current)
-                        } label: {
-                            HStack(spacing: 12) {
-                                CategoryIcon(category: category)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(category.name)
-                                    if !values.isEmpty {
-                                        Text("Usually \(SpendingAnalysis.median(values).asCurrency) per period")
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            } header: {
-                Text("Per category")
-            } footer: {
-                Text(complete.isEmpty
-                     ? "Tap a category for every period and its payments. What you usually spend appears after a full period."
-                     : "\"Usually\": the middle of your last \(min(complete.count, 6)) full periods. Tap a category for every period and its payments.")
-            }
-        }
-        .navigationTitle("Spending per category")
-        .navigationBarTitleDisplayMode(.inline)
-        .alert("History", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
-            Button("OK", role: .cancel) { message = nil }
-        } message: {
-            Text(message ?? "")
-        }
-    }
-
-    private func fetchHistory() {
-        fetching = true
-        Task {
-            do {
-                let from = try await SpendingHistory.shared.fetchLongHistory(context: context)
-                message = from.map { "Budget now knows your payments from \($0.formatted(date: .long, time: .omitted))." }
-                    ?? "Your bank didn't send older payments."
-            } catch {
-                message = error.localizedDescription
-            }
-            fetching = false
-        }
-    }
-}
-
 // MARK: - Shop types (Settings)
 
 /// Per shop type (merchant category codes the bank sends with card payments): which category it
@@ -580,7 +458,7 @@ struct ShopTypesView: View {
                 Section {
                     Label("None of your payments has a shop type yet.", systemImage: "info.circle")
                 } footer: {
-                    Text("Banks send a shop type (merchant category code) with card payments, but not every bank does. Without them, Budget goes by the shop's name and your rules (Settings → Category rules).")
+                    Text("Banks send a shop type (merchant category code) with card payments, but not every bank does. Without them, Budget goes by the shop's name and your rules (Settings → Shops and rules).")
                 }
             }
 

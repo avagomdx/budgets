@@ -1,3 +1,4 @@
+import Charts
 import SwiftUI
 
 // The small parts every screen shares, so the app looks and moves the same everywhere.
@@ -52,6 +53,8 @@ struct FillBar: View {
     let fraction: Double
     var color: Color = .accentColor
     var height: CGFloat = 8
+    /// A thin line at this point (0 to 1), like today's place in the period.
+    var marker: Double? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var shown: Double = 0
@@ -67,6 +70,13 @@ struct FillBar: View {
                         .fill(color.gradient)
                         // Never smaller than a dot, so a little is still something.
                         .frame(width: max(height, geometry.size.width * shown))
+                }
+                if let marker {
+                    Capsule()
+                        .fill(Color.primary.opacity(0.65))
+                        .frame(width: 2, height: height + 6)
+                        .offset(x: min(max(geometry.size.width * marker - 1, 0), geometry.size.width - 2))
+                        .frame(height: height)
                 }
             }
         }
@@ -292,25 +302,37 @@ final class Toast {
         let text: String
         let icon: String
         let color: Color
+        var actionTitle: String?
         let id = UUID()
     }
 
     private(set) var message: Message?
+    @ObservationIgnored private var action: (() -> Void)?
     @ObservationIgnored private var hideTask: Task<Void, Never>?
 
-    func show(_ text: String, icon: String = "checkmark.circle.fill", color: Color = .green) {
-        message = Message(text: text, icon: icon, color: color)
+    func show(_ text: String, icon: String = "checkmark.circle.fill", color: Color = .green,
+              actionTitle: String? = nil, action: (() -> Void)? = nil) {
+        message = Message(text: text, icon: icon, color: color, actionTitle: actionTitle)
+        self.action = action
         hideTask?.cancel()
         hideTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(2.2))
+            try? await Task.sleep(for: .seconds(action == nil ? 2.2 : 6))
             guard !Task.isCancelled else { return }
-            self?.message = nil
+            self?.hide()
         }
+    }
+
+    /// Runs what the button in the message does ("Undo"), once.
+    func runAction() {
+        let run = action
+        hide()
+        run?()
     }
 
     func hide() {
         hideTask?.cancel()
         message = nil
+        action = nil
     }
 }
 
@@ -325,6 +347,11 @@ struct ToastView: View {
                         .foregroundStyle(message.color)
                     Text(message.text)
                         .lineLimit(1)
+                    if let title = message.actionTitle {
+                        Button(title) { toast.runAction() }
+                            .fontWeight(.semibold)
+                            .padding(.leading, 6)
+                    }
                 }
                 .font(.subheadline.weight(.medium))
                 .padding(.horizontal, 16)
@@ -340,5 +367,12 @@ struct ToastView: View {
         .animation(.spring(duration: 0.4, bounce: 0.25), value: toast.message)
         .padding(.top, 4)
         .padding(.horizontal, 24)
+    }
+}
+
+extension View {
+    /// No amounts next to a chart while they're hidden.
+    func privateAxis() -> some View {
+        chartYAxis(AppFormat.hidesAmounts ? .hidden : .automatic)
     }
 }

@@ -79,9 +79,20 @@ struct PlannedPaymentsView: View {
         .confirmationDialog("Delete \(deleting?.name ?? "")?",
                             isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                             titleVisibility: .visible, presenting: deleting) { payment in
-            Button("Delete", role: .destructive) {
-                deleting = nil
-                delete([payment])
+            if payment.repeats != .never {
+                Button("Only this one", role: .destructive) {
+                    deleting = nil
+                    PlannedRepeat.skip(payment, context: context)
+                }
+                Button("This one and all later ones", role: .destructive) {
+                    deleting = nil
+                    PlannedRepeat.stop(at: payment, context: context)
+                }
+            } else {
+                Button("Delete", role: .destructive) {
+                    deleting = nil
+                    delete([payment])
+                }
             }
             Button("Cancel", role: .cancel) { deleting = nil }
         }
@@ -162,7 +173,8 @@ struct PlannedPaymentRow: View {
         if payment.isOverdue {
             return "Planned for " + day + (payment.isCash ? " · cash, not marked as paid yet" : " · not seen at your bank yet")
         }
-        let start = payment.isCash ? day + " · cash" : day
+        let start = day + (payment.isCash ? " · cash" : "")
+            + (payment.repeats == .never ? "" : " · " + payment.repeats.title.lowercased())
         return payment.note.isEmpty ? start : start + " · " + payment.note
     }
 
@@ -203,11 +215,16 @@ struct PlannedPaymentEditView: View {
     @State private var isPaid: Bool
     @State private var paymentMethod: String
     @State private var confirmDelete = false
+    @State private var repeats: RepeatRule
+    /// The date before you changed it.
+    private let originalDate: Date
 
-    init(payment: PlannedPayment?, defaultDate: Date) {
+    init(payment: PlannedPayment?, defaultDate: Date, amount: Decimal? = nil) {
         self.payment = payment
+        originalDate = payment?.date ?? defaultDate
         _name = State(initialValue: payment?.name ?? "")
-        _amountText = State(initialValue: payment?.money.editableAmount ?? "")
+        _amountText = State(initialValue: (payment?.money ?? amount)?.editableAmount ?? "")
+        _repeats = State(initialValue: payment?.repeats ?? .never)
         _date = State(initialValue: payment?.date ?? defaultDate)
         _note = State(initialValue: payment?.note ?? "")
         _payeeName = State(initialValue: payment?.payeeName ?? "")
@@ -228,6 +245,13 @@ struct PlannedPaymentEditView: View {
                     TextField("What for, e.g. Credit card", text: $name)
                     AmountField(placeholder: "0.00", text: $amountText)
                     DatePicker("Date", selection: $date, displayedComponents: .date)
+                    Picker("Repeat", selection: $repeats) {
+                        ForEach(RepeatRule.allCases) { Text($0.title).tag($0) }
+                    }
+                } footer: {
+                    if repeats != .never {
+                        Text("The next one is planned by itself, with the same amount. What you change here also counts for the ones after it.")
+                    }
                 }
 
                 Section {
@@ -288,10 +312,53 @@ struct PlannedPaymentEditView: View {
             }
             .confirmationDialog("Delete this planned payment?", isPresented: $confirmDelete,
                                 titleVisibility: .visible) {
-                Button("Delete", role: .destructive) { deletePayment() }
+                if let payment, payment.repeats != .never {
+                    Button("Only this one", role: .destructive) {
+                        dismiss()
+                        PlannedRepeat.skip(payment, context: context)
+                    }
+                    Button("This one and all later ones", role: .destructive) {
+                        dismiss()
+                        PlannedRepeat.stop(at: payment, context: context)
+                    }
+                } else {
+                    Button("Delete", role: .destructive) { deletePayment() }
+                }
                 Button("Cancel", role: .cancel) {}
             }
         }
+    }
+
+    /// The later ones follow what you changed. With another rhythm or day they're made again.
+    private func saveRepeat(of target: PlannedPayment) {
+        let from = min(originalDate, date)
+        let later = target.seriesKey.isEmpty ? [] : ((try? context.fetch(FetchDescriptor<PlannedPayment>())) ?? [])
+            .filter { $0.seriesKey == target.seriesKey && $0.key != target.key && $0.date > from && !$0.isPaid }
+        let day = Calendar.current.component(.day, from: date)
+        let isSameRhythm = target.repeats == repeats && (payment == nil || movedDays == 0)
+        if isSameRhythm {
+            for item in later {
+                item.name = target.name
+                item.money = target.money
+                item.note = target.note
+                item.payeeKey = target.payeeKey
+                item.payeeName = target.payeeName
+                item.paymentMethod = target.paymentMethod
+            }
+        } else {
+            for item in later {
+                Notifications.cancelPlanned(key: item.key)
+                context.delete(item)
+            }
+        }
+        if repeats != .never, target.seriesKey.isEmpty { target.seriesKey = UUID().uuidString }
+        if !isSameRhythm || payment == nil { target.repeatDay = day }
+        target.repeats = repeats
+    }
+
+    private var movedDays: Int {
+        let calendar = Calendar.current
+        return calendar.dateComponents([.day], from: calendar.startOfDay(for: originalDate), to: calendar.startOfDay(for: date)).day ?? 0
     }
 
     private func save() {
@@ -320,7 +387,9 @@ struct PlannedPaymentEditView: View {
                 target.externalID = ""
             }
         }
+        saveRepeat(of: target)
         context.saveOrReport()
+        PlannedRepeat.extend(context: context)
 
         // It may already have been imported as an expense.
         PlannedMatcher.absorbImportedExpenses(context: context)

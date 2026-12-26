@@ -2,7 +2,7 @@ import SwiftUI
 import SwiftData
 
 /// One block per period: income, fixed costs, spent and what was left. Opened from the Plan tab.
-struct HistoryView: View {
+struct HistorySections: View {
     @Query(sort: \BudgetPeriod.startDate) private var periods: [BudgetPeriod]
     @Query private var expenses: [Expense]
     /// Not used directly; makes the list update when planned payments change.
@@ -36,19 +36,9 @@ struct HistoryView: View {
     }
 
     var body: some View {
-        List {
-            if periods.isEmpty {
-                ContentUnavailableView("No history yet", systemImage: "clock",
-                                       description: Text("Your pay periods will show up here."))
-                    .listRowBackground(Color.clear)
-            }
-
-            ForEach(blocks) { block in
-                section(for: block)
-            }
+        ForEach(blocks) { block in
+            section(for: block)
         }
-        .navigationTitle("All periods")
-        .navigationBarTitleDisplayMode(.inline)
     }
 
     private func section(for block: Block) -> some View {
@@ -88,6 +78,7 @@ struct HistoryView: View {
                           subtitle: "Income minus everything that went out",
                           amount: block.result,
                           color: block.result < 0 ? Color.red : Color.green)
+                NavigationLink("Look back") { LookBackView(period: period) }
             }
         } header: {
             HStack {

@@ -129,7 +129,7 @@ enum SpendingAnalysis {
 
     private static func signature(_ data: Inputs, remembered: [String: BudgetCategory]) -> String {
         let categories = data.categories.map { "\($0.persistentModelID.hashValue):\($0.name)" }.joined(separator: ",")
-        let rules = data.rules.map { "\($0.pattern)>\($0.category?.persistentModelID.hashValue ?? 0)" }.joined(separator: ",")
+        let rules = data.rules.map { "\($0.pattern)\($0.limitRaw)\($0.limitMoney)>\($0.category?.persistentModelID.hashValue ?? 0)" }.joined(separator: ",")
         let memory = remembered.map { "\($0.key)>\($0.value.persistentModelID.hashValue)" }.sorted().joined(separator: ",")
         let shopTypes = MerchantCodes.choices.map { "\($0.key)>\($0.value)" }.sorted().joined(separator: ",")
         return [categories, rules, memory, shopTypes, "\(data.history.version)"].joined(separator: "|")
@@ -158,6 +158,9 @@ enum SpendingAnalysis {
         }
 
         var result: [Entry] = []
+        // Your own names for shops.
+        var names: [String: String] = [:]
+        for expense in data.expenses where !expense.shownName.isEmpty { names[MerchantKey.make(expense.note)] = expense.shownName }
         var expenseIDs: Set<String> = []
         for expense in data.expenses {
             if !expense.externalID.isEmpty { expenseIDs.insert(expense.externalID) }
@@ -165,7 +168,7 @@ enum SpendingAnalysis {
             // One entry per category it counts for, with what counts there.
             for (index, share) in expense.countedShares.enumerated() {
                 result.append(Entry(id: "expense-\(expense.persistentModelID.hashValue)-\(index)", date: expense.date,
-                                    amount: share.amount, name: expense.note,
+                                    amount: share.amount, name: expense.title,
                                     merchantKey: MerchantKey.make(expense.note),
                                     source: .expense(expense), category: share.category, confidence: .certain,
                                     reason: "Expense"))
@@ -183,12 +186,12 @@ enum SpendingAnalysis {
             if let cached = cache.results[payment.id] {
                 classification = cached
             } else {
-                classification = AutoCategory.classify(text: payment.text, mcc: payment.mcc, in: data.categories,
+                classification = AutoCategory.classify(text: payment.text, mcc: payment.mcc, amount: payment.amount, in: data.categories,
                                                        rules: data.rules, remembered: remembered)
                 cache.results[payment.id] = classification
             }
             result.append(Entry(id: "bank-" + payment.id, date: payment.date, amount: payment.amount,
-                                name: payment.name, merchantKey: key, source: .bank(payment),
+                                name: names[key] ?? NiceName.make(payment.name), merchantKey: key, source: .bank(payment),
                                 category: classification?.category,
                                 confidence: classification?.confidence ?? .unsure,
                                 reason: classification?.reason ?? "No category found"))

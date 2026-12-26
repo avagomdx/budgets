@@ -37,9 +37,8 @@ struct FixedCostFields: View {
                     }
                 }
                 .pickerStyle(.segmented)
-
-                DatePicker("A date it's charged", selection: $anchorDate, displayedComponents: .date)
             }
+            DatePicker("A date it's charged", selection: $anchorDate, displayedComponents: .date)
         } header: {
             Text("Frequency")
         } footer: {
@@ -56,7 +55,7 @@ struct FixedCostFields: View {
     private var frequencyExplanation: String {
         switch frequency {
         case .monthly:
-            return "Counted once in every period."
+            return "Counted once in every period, on the same day of the month as the date above."
         case .weekly:
             return mode == .whenDue
                 ? "Counted for every week it's charged in the period (4 or 5 times), based on the date above."

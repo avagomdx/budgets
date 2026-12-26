@@ -7,12 +7,18 @@ import UserNotifications
 @MainActor
 enum BankSync {
     static let autoSyncKey = "bankAutoSync"
+    static let backgroundKey = "bankBackgroundSync"
     private static let lastSyncKey = "bankLastAutoSync"
     private static let dismissedKey = "bankDismissedTransactionIDs"
     private static let lastMonitorKey = "fixedCostMonitorLastRun"
 
     static var isEnabled: Bool {
         UserDefaults.standard.object(forKey: autoSyncKey) as? Bool ?? true
+    }
+
+    /// Whether your iPhone may sync the bank while Budget is closed.
+    static func syncsInBackground(context: ModelContext) -> Bool {
+        isEnabled && (UserDefaults.standard.object(forKey: backgroundKey) as? Bool ?? true) && canSync(context: context)
     }
 
     /// One sync at a time (opening the app can ask twice).
@@ -104,21 +110,26 @@ enum BankSync {
     /// Fetches new bank transactions and adds them as expenses to check.
     /// Runs every time you open the app (at most once a minute), telling the banks you're using it.
     /// If that can't be told, it's a background fetch: at most once an hour, because many banks
-    /// allow only about four of those a day. `force` skips the waiting. Returns how many were added.
+    /// allow only about four of those a day. `force` skips the waiting. `background`: while the app
+    /// is closed, at most once every six hours and without the weekly extras. Returns how many were added.
     @discardableResult
-    static func syncIfNeeded(context: ModelContext, force: Bool = false) async -> Int {
+    static func syncIfNeeded(context: ModelContext, force: Bool = false, background: Bool = false) async -> Int {
         guard force || isEnabled else { return 0 }
         guard canSync(context: context), !isSyncing else { return 0 }
         isSyncing = true
         defer { isSyncing = false }
         let progress = SyncProgress.shared
         let banks = validConnections(context: context).map { (id: $0.sessionID, name: $0.bankName) }
-        let checksFixedCosts = isMonitorDue && Notifications.isEnabled(.fixedCostChanges)
+        let checksFixedCosts = !background && isMonitorDue && Notifications.isEnabled(.fixedCostChanges)
         if force {
             progress.start(banks: banks, checksFixedCosts: checksFixedCosts)
         }
-        await BankPresence.prepare()
-        let wait: TimeInterval = BankPresence.isPresent ? 60 : 3600
+        if background {
+            BankPresence.headers = [:]
+        } else {
+            await BankPresence.prepare()
+        }
+        let wait: TimeInterval = background ? 6 * 3600 : (BankPresence.isPresent ? 60 : 3600)
         // Covered now = you pulled down in the meantime, so don't skip it.
         if !force, !progress.isCovering, let last = lastSync, Date.now.timeIntervalSince(last) < wait { return 0 }
 
@@ -130,7 +141,7 @@ enum BankSync {
             from = overlap
         }
         // About once a week, look further back to learn which payments are fixed costs.
-        let shouldLearn = FixedCostMatcher.needsLearning
+        let shouldLearn = !background && FixedCostMatcher.needsLearning
         let fetchFrom = shouldLearn ? min(from, FixedCostMatcher.learningStart) : from
 
         if !force {
@@ -161,10 +172,12 @@ enum BankSync {
             let recent = fetched.transactions.filter {
                 $0.date >= startOfFrom && !plannedIDs.contains($0.id) && !withdrawalIDs.contains($0.id)
             }
+            ExchangeRates.repair(with: all.transactions.filter { $0.date >= startOfFrom }, context: context)
             // Pending expenses that are booked now take over their booked payment first,
             // so it isn't added a second time below.
             PendingPayments.reconcile(pending: pending, booked: recent,
                                       allAccountsFetched: all.failedAccounts == 0, context: context)
+            Saving.record(recent, context: context)
             var added = addForReview(recent, ownIBANs: fetched.ownIBANs, context: context)
             added += IncomingPayments.record(recent, ownIBANs: fetched.ownIBANs, history: fetched.transactions,
                                              context: context)
@@ -185,8 +198,11 @@ enum BankSync {
                 progress.fail(SyncProgress.balanceID, detail: "The bank didn't give the balance this time.")
             }
             Notifications.checkBudgets(context: context)
+            AccountCheck.notify(context: context)
             progress.begin(SyncProgress.fixedCostsID, detail: "Looking for changed prices, once a week")
-            await runWeeklyMonitorIfDue(context: context)
+            if !background {
+                await runWeeklyMonitorIfDue(context: context)
+            }
             progress.complete(SyncProgress.fixedCostsID)
             progress.finish(added: added)
             return added
@@ -232,6 +248,7 @@ enum BankSync {
         let expense = manual.remove(at: index)
         expense.externalID = pending ? Expense.pendingExternalID(for: transaction) : transaction.id
         expense.source = "bank"
+        expense.accountName = transaction.accountName
         expense.namedByYou = transaction.isNameless
         if expense.note.isEmpty {
             expense.note = transaction.counterparty
@@ -261,6 +278,17 @@ enum BankSync {
         }
         // Payments without a name say nothing about each other.
         remembered[""] = nil
+        var names: [String: String] = [:]
+        var amounts: [String: [Decimal]] = [:]
+        for expense in expenses where expense.source == "bank" {
+            let key = MerchantKey.make(expense.note)
+            if !expense.shownName.isEmpty { names[key] = expense.shownName }
+            if !expense.needsReview { amounts[key, default: []].append(expense.money) }
+        }
+        names[""] = nil
+        amounts[""] = nil
+        let subs = Subcategories.remembered(expenses)
+        fillAccountNames(expenses, from: transactions)
         let fixedPaymentIDs = FixedCostMatcher.recordedPaymentIDs(context: context)
         var manual = expenses.filter { $0.source.isEmpty && $0.externalID.isEmpty && !$0.isCash && $0.money > 0 }
 
@@ -278,15 +306,36 @@ enum BankSync {
                                   note: transaction.counterparty, category: nil)
             expense.externalID = pending ? Expense.pendingExternalID(for: transaction) : transaction.id
             expense.source = "bank"
-            expense.needsReview = true
+            let key = transaction.merchantKey
+            let rule = AutoCategory.rule(for: transaction.categoryText, amount: transaction.amount, in: rules)
+            // A shop you trust doesn't have to be checked, unless it's much more than usual.
+            let isTrusted = rule?.isTrusted == true
+                && !ShopTrust.isUnusual(transaction.amount, earlier: amounts[key] ?? [])
+            expense.needsReview = !isTrusted
+            expense.shownName = names[key] ?? ""
+            expense.accountName = transaction.accountName
+            expense.originalCurrency = transaction.originalCurrency
+            expense.originalMoney = transaction.originalAmount
             context.insert(expense)
-            expense.category = remembered[transaction.merchantKey]
-                ?? AutoCategory.suggest(for: transaction.categoryText, mcc: transaction.mcc,
+            expense.category = rule?.category ?? remembered[key]
+                ?? AutoCategory.suggest(for: transaction.categoryText, mcc: transaction.mcc, amount: transaction.amount,
                                         in: categories, rules: rules)
-            added += 1
+            expense.subName = subs[key] ?? ""
+            // Only what's left for you to do.
+            if !isTrusted { added += 1 }
         }
         context.saveOrReport()
         return added
+    }
+
+    /// Payments from before the app kept which account they were paid from.
+    static func fillAccountNames(_ expenses: [Expense], from transactions: [FetchedTransaction]) {
+        let missing = expenses.filter { $0.source == "bank" && $0.accountName.isEmpty }
+        guard !missing.isEmpty else { return }
+        let accounts = Dictionary(transactions.map { ($0.id, $0.accountName) }, uniquingKeysWith: { first, _ in first })
+        for expense in missing {
+            expense.accountName = accounts[expense.externalID] ?? expense.pendingInfo?.account ?? ""
+        }
     }
 
     private static var isMonitorDue: Bool {
@@ -338,6 +387,10 @@ enum FixedCostMatcher {
         var keys = Set(templates.map { MerchantKey.make($0.name) })
         for template in templates {
             keys.formUnion(template.bankKeyList)
+        }
+        // Money that goes to a savings goal isn't spending either.
+        for goal in (try? context.fetch(FetchDescriptor<SavingsGoal>())) ?? [] {
+            keys.formUnion(goal.transferKeyList)
         }
         keys.formUnion(UserDefaults.standard.stringArray(forKey: skippedKey) ?? [])
         keys.remove("")
@@ -498,8 +551,17 @@ enum FixedCostMatcher {
                     < abs(second.money - second.paidMoney - transaction.amount)
             }
             guard let best else { continue }
+            let isWhole = best.paidMoney == 0 && abs(transaction.amount - best.money) <= max(1, best.money / 4)
             best.recordPayment(id: transaction.id, amount: transaction.amount)
             changed = true
+            // Its usual day follows the bank (a weekend later is still the same day).
+            if isWhole, let template = templates.first(where: { $0.key == best.templateKey }), template.frequency == .monthly,
+               transaction.date > .now.addingTimeInterval(-62 * 86_400) {
+                let due = FixedCostStatus.dueDate(of: template, in: period)
+                if due.map({ abs(transaction.date.timeIntervalSince($0)) > 4.5 * 86_400 }) ?? true {
+                    template.anchorDate = transaction.date
+                }
+            }
         }
         if changed {
             context.saveOrReport()
@@ -701,6 +763,9 @@ enum Notifications {
         case fixedCostChanges = "notifyFixedCostChanges"
         case planned = "notifyPlanned"
         case fixedCosts = "notifyFixedCosts"
+        case bankAccess = "notifyBankAccess"
+        case accountShort = "notifyAccountShort"
+        case subscriptions = "notifySubscriptions"
     }
 
     /// How many days before a fixed cost is charged its reminder comes (0 = on the day).
@@ -718,7 +783,8 @@ enum Notifications {
     private static let sentBudgetAlertsKey = "sentBudgetAlerts"
 
     static func isEnabled(_ kind: Kind) -> Bool {
-        UserDefaults.standard.bool(forKey: kind.rawValue)
+        // The ones about your bank are on unless you turn them off: without them you'd miss payments.
+        UserDefaults.standard.object(forKey: kind.rawValue) as? Bool ?? [.bankAccess, .accountShort, .subscriptions].contains(kind)
     }
 
     static func requestPermission() async -> Bool {
@@ -740,6 +806,8 @@ enum Notifications {
         center.removePendingNotificationRequests(withIdentifiers: ["payday", "weekly-summary"])
         reschedulePlanned(context: context)
         rescheduleFixedCosts(context: context)
+        rescheduleBankAccess(context: context)
+        rescheduleSubscriptions(context: context)
 
         let periods = (try? context.fetch(FetchDescriptor<BudgetPeriod>(sortBy: [SortDescriptor(\.startDate)]))) ?? []
         guard let current = periods.last(where: { $0.isCurrent }) else { return }
@@ -757,25 +825,66 @@ enum Notifications {
         }
 
         if isEnabled(.weekly) {
-            let expenses = (try? context.fetch(FetchDescriptor<Expense>())) ?? []
-            let left = PeriodManager.leftToSpend(in: current, expenses: expenses)
-            let days = PeriodManager.daysLeft(in: current)
             var components = DateComponents()
             components.weekday = 1  // Sunday
             components.hour = 18
             let content = UNMutableNotificationContent()
             content.title = "Your week in Budget"
-            content.body = left > 0
-                ? "\(left.asCurrency) left for \(days) days, about \((left / Decimal(max(days, 1))).asCurrency) a day."
-                : "You're \((-left).asCurrency) over for this period."
+            content.body = SurvivalNumbers.summary(context: context) ?? "Open Budget to see how you're doing."
             content.sound = .default
             let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
             center.add(UNNotificationRequest(identifier: "weekly-summary", content: content, trigger: trigger))
         }
     }
 
+    /// A week and a day before a bank stops giving Budget access.
+    static func rescheduleBankAccess(context: ModelContext) {
+        let center = UNUserNotificationCenter.current()
+        let ids = ["bank-access-week", "bank-access-day"]
+        center.removePendingNotificationRequests(withIdentifiers: ids)
+        let connections = (try? context.fetch(FetchDescriptor<BankConnection>())) ?? []
+        // Per bank the newest connection counts.
+        let newest = Dictionary(grouping: connections, by: \.bankName).values.compactMap { $0.max { $0.validUntil < $1.validUntil } }
+        guard isEnabled(.bankAccess), let first = newest.filter(\.isValid).min(by: { $0.validUntil < $1.validUntil }) else { return }
+        let calendar = Calendar.current
+        for (id, days) in zip(ids, [BankAccess.warningDays, 1]) {
+            guard let day = calendar.date(byAdding: .day, value: -days, to: first.validUntil) else { continue }
+            var components = calendar.dateComponents([.year, .month, .day], from: day)
+            components.hour = 10
+            guard let fireDate = calendar.date(from: components), fireDate > .now else { continue }
+            let content = UNMutableNotificationContent()
+            content.title = "Connect \(first.bankName) again"
+            content.body = BankAccess.text(for: first, now: fireDate)
+            content.sound = .default
+            let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
+            center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+        }
+    }
+
     static func cancelPlanned(key: String) {
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["planned-" + key])
+    }
+
+    /// At 9:00, a week before the last day to cancel a subscription.
+    static func rescheduleSubscriptions(context: ModelContext) {
+        let center = UNUserNotificationCenter.current()
+        let templates = (try? context.fetch(FetchDescriptor<FixedCostTemplate>())) ?? []
+        center.removePendingNotificationRequests(withIdentifiers: templates.map { "cancel-" + $0.key })
+        guard isEnabled(.subscriptions) else { return }
+        let calendar = Calendar.current
+        for template in templates {
+            guard let last = template.nextCancelBy(),
+                  let day = calendar.date(byAdding: .day, value: -7, to: last) else { continue }
+            var components = calendar.dateComponents([.year, .month, .day], from: day)
+            components.hour = 9
+            guard let fireDate = calendar.date(from: components), fireDate > .now else { continue }
+            let content = UNMutableNotificationContent()
+            content.title = "Keep \(template.name)?"
+            content.body = "You can cancel until \(last.shortDayTitle). It costs \(FixedCostMonitor.yearlyAmount(template).asCurrency) a year."
+            content.sound = .default
+            let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
+            center.add(UNNotificationRequest(identifier: "cancel-" + template.key, content: content, trigger: trigger))
+        }
     }
 
     /// A reminder at 9:00 the day before each upcoming planned payment.
@@ -957,9 +1066,14 @@ enum Insights {
 
 // MARK: - Savings goals
 
+@MainActor
 enum GoalMath {
     /// Saved so far: money added by hand plus the linked savings fixed cost in every period since the goal started.
-    static func progress(of goal: SavingsGoal, periods: [BudgetPeriod]) -> Decimal {
+    static func progress(of goal: SavingsGoal, periods: [BudgetPeriod],
+                         balances known: [String: Decimal]? = nil) -> Decimal {
+        let balances = known ?? Money.accountBalances
+        // An account that's only for this goal says it all.
+        if !goal.accountUID.isEmpty, let balance = balances[goal.accountUID] { return max(0, balance) }
         guard !goal.linkedSavingsKey.isEmpty else { return goal.saved }
         let goalStart = periods.last(where: { $0.startDate <= goal.createdAt })?.startDate ?? goal.createdAt
         var linked: Decimal = 0

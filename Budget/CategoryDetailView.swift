@@ -15,6 +15,9 @@ struct CategoryDetailView: View {
     @State private var editor: Editor?
     @State private var deleting: Expense?
     @State private var editingCost: PeriodFixedCost?
+    @State private var moving = false
+    /// Only the payments of one subcategory ("" = those without one).
+    @State private var shownSub: String?
 
     /// The category editor, opened at the top or at the budget.
     private enum Editor: Identifiable {
@@ -34,6 +37,7 @@ struct CategoryDetailView: View {
         let items = expenses.filter {
             period.contains($0.date) && $0.counted(in: category) != nil
         }
+        let shownItems = shownSub.map { sub in items.filter { ($0.category === category ? $0.shownSub ?? "" : "") == sub } } ?? items
         let spent = items.reduce(Decimal(0)) { $0 + ($1.counted(in: category) ?? 0) }
         let fixedItems = period.sortedFixedCosts.filter { $0.category?.persistentModelID == id }
         let fixedTotal = fixedItems.reduce(Decimal(0)) { $0 + $1.money }
@@ -64,6 +68,10 @@ struct CategoryDetailView: View {
                 budgetCard(spent: spent, budget: budget, suggestion: suggestion)
             } header: {
                 Text(AppFormat.periodTitle(start: period.startDate, lastDay: period.lastDay))
+            }
+
+            if !category.subList.isEmpty, !items.isEmpty {
+                subSection(items, spent: spent)
             }
 
             if toCheck > 0 {
@@ -102,11 +110,11 @@ struct CategoryDetailView: View {
             }
 
             Section {
-                if items.isEmpty {
+                if shownItems.isEmpty {
                     Text("No expenses in this period")
                         .foregroundStyle(.secondary)
                 }
-                ForEach(items) { expense in
+                ForEach(shownItems) { expense in
                     Button {
                         editing = expense
                     } label: {
@@ -115,10 +123,10 @@ struct CategoryDetailView: View {
                     .buttonStyle(.plain)
                 }
                 .onDelete { offsets in
-                    deleting = offsets.first.map { items[$0] }
+                    deleting = offsets.first.map { shownItems[$0] }
                 }
             } header: {
-                Text("Payments")
+                Text(shownSub.map { "Payments · " + ($0.isEmpty ? "No subcategory" : $0) } ?? "Payments")
             }
         }
         .navigationTitle(category.name)
@@ -129,6 +137,9 @@ struct CategoryDetailView: View {
             }
         }
         .deletePaymentDialog($deleting)
+        .sheet(isPresented: $moving) {
+            MoveBudgetView(category: category, period: period, amount: max(0, spent - budget))
+        }
         .sheet(item: $editingCost) { cost in
             FixedCostEditView(period: period, target: .edit(cost))
         }
@@ -148,12 +159,58 @@ struct CategoryDetailView: View {
         }
     }
 
+    private func subSection(_ items: [Expense], spent: Decimal) -> some View {
+        Section {
+            ForEach(Subcategories.totals(items, in: category), id: \.name) { total in
+                let id = total.name ?? ""
+                Button {
+                    withAnimation(.budgetChange) { shownSub = shownSub == id ? nil : id }
+                    Haptics.selection()
+                } label: {
+                    VStack(spacing: 6) {
+                        HStack {
+                            Text(total.name ?? "No subcategory")
+                                .fontWeight(shownSub == id ? .semibold : .regular)
+                            Spacer()
+                            AmountText(amount: total.amount)
+                            if shownSub == id {
+                                Image(systemName: "checkmark").foregroundStyle(Color.accentColor)
+                            }
+                        }
+                        FillBar(fraction: total.amount.fraction(of: spent),
+                                color: total.name == nil ? .gray : category.color, height: 5)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        } header: {
+            Text("Subcategories")
+        } footer: {
+            Text("Tap one to see only its payments. Open a payment to give it a subcategory.")
+        }
+    }
+
+    /// What changed this period's budget, besides your usual one.
+    private var budgetNote: String? {
+        guard let item = period.budgetItem(for: category), item.movedMoney != 0 || item.carriedMoney != 0 else { return nil }
+        var parts = [item.money.asCurrency + " usually"]
+        if item.carriedMoney != 0 {
+            parts.append((item.carriedMoney > 0 ? "+ " : "− ") + abs(item.carriedMoney).asCurrency + " from last period")
+        }
+        if item.movedMoney != 0 {
+            parts.append((item.movedMoney > 0 ? "+ " : "− ") + abs(item.movedMoney).asCurrency + " moved")
+        }
+        return parts.joined(separator: ", ")
+    }
+
     /// Spent against the budget, with a pencil on the budget, and the suggestion if it differs.
     @ViewBuilder
     private func budgetCard(spent: Decimal, budget: Decimal, suggestion: SpendingAnalysis.Suggestion?) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             if budget > 0 {
-                FillBar(fraction: spent.fraction(of: budget), color: spent > budget ? .red : category.color, height: 10)
+                FillBar(fraction: spent.fraction(of: budget), color: spent > budget ? .red : category.color, height: 10,
+                        marker: period.isCurrent ? Insights.elapsedFraction(of: period) : nil)
             }
             HStack {
                 if budget > 0 {
@@ -175,7 +232,27 @@ struct CategoryDetailView: View {
             .font(.caption)
             .monospacedDigit()
 
-            if let suggestion, suggestion.amount != budget {
+            if let budgetNote {
+                Text(budgetNote)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+
+            if !period.isUpcoming, period.endDate > .now, budget > 0 || spent > 0 {
+                Button {
+                    moving = true
+                } label: {
+                    Label(budget > 0 && spent > budget ? "Cover it from another budget" : "Move budget here",
+                          systemImage: "arrow.left.arrow.right")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .tint(spent > budget && budget > 0 ? .red : .accentColor)
+                .padding(.top, 4)
+            }
+
+            if let suggestion, suggestion.amount != period.baseBudget(for: category) {
                 HStack {
                     Label("Suggested: \(suggestion.amount.asCurrency)", systemImage: "wand.and.stars")
                         .foregroundStyle(.secondary)

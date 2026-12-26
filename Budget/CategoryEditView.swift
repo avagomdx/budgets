@@ -21,6 +21,8 @@ struct CategoryEditView: View {
     @State private var colorName: String
     @State private var budgetText: String?
     @State private var alsoLater = true
+    @State private var carries: Bool
+    @State private var subNames: [String]
     /// Picked by you: then typing a name no longer changes the icon.
     @State private var iconChosen: Bool
     @FocusState private var budgetFocused: Bool
@@ -44,6 +46,8 @@ struct CategoryEditView: View {
         _icon = State(initialValue: category?.icon ?? CategoryFactory.icon(for: name))
         _colorName = State(initialValue: category?.colorName ?? "")
         _iconChosen = State(initialValue: category != nil)
+        _carries = State(initialValue: category?.carryOver == true && category?.carrySince != nil)
+        _subNames = State(initialValue: category?.subList ?? [])
     }
 
     private var trimmedName: String {
@@ -61,7 +65,7 @@ struct CategoryEditView: View {
 
     private var currentBudget: Decimal {
         guard let category, let targetPeriod else { return 0 }
-        return targetPeriod.budget(for: category)
+        return targetPeriod.baseBudget(for: category)
     }
 
     private var budgetValue: Decimal? {
@@ -102,6 +106,14 @@ struct CategoryEditView: View {
             budgetSection
 
             ChangeScopePicker(fromNowOn: $alsoLater, isNew: category == nil)
+
+            Section {
+                Toggle("Keep what's left", isOn: $carries)
+            } footer: {
+                Text("What you don't spend is added to next period's budget. If you spend more, it's taken off. Handy for things like clothes or the car.")
+            }
+
+            SubcategorySection(names: $subNames)
 
             CategoryStylePicker(icon: chosenIcon, colorName: $colorName, name: trimmedName)
 
@@ -213,6 +225,8 @@ struct CategoryEditView: View {
                 }
             }
         }
+        target.subList = subNames
+        BudgetCarry.set(carries, for: target, context: context)
         context.saveOrReport()
         SpendingHistory.shared.touch()
         Haptics.success()

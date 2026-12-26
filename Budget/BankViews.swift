@@ -140,7 +140,7 @@ struct BankSetupSections: View {
 
     private func connectionRow(_ connection: BankConnection) -> some View {
         Button {
-            if !connection.isValid { reconnect(connection) }
+            if !connection.isValid || endsSoon(connection) { reconnect(connection) }
         } label: {
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
@@ -148,6 +148,11 @@ struct BankSetupSections: View {
                     Spacer()
                     if reconnecting == connection.bankName {
                         ProgressView()
+                    } else if endsSoon(connection) {
+                        Label("Ends \(connection.validUntil.formatted(date: .abbreviated, time: .omitted)) · Connect again",
+                              systemImage: "arrow.clockwise")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
                     } else if connection.isValid {
                         Text("Until \(connection.validUntil.formatted(date: .abbreviated, time: .omitted))")
                             .font(.caption)
@@ -168,14 +173,16 @@ struct BankSetupSections: View {
         .buttonStyle(.plain)
     }
 
+    private func endsSoon(_ connection: BankConnection) -> Bool {
+        connection.isValid && !BankAccess.ending([connection]).isEmpty
+    }
+
     /// Opens the same bank's login again; the new connection replaces the expired one.
     private func reconnect(_ connection: BankConnection) {
         reconnecting = connection.bankName
         Task {
             do {
-                let bank = ASPSP(name: connection.bankName, country: connection.bankCountry,
-                                 maximumConsentValidity: nil, logo: nil)
-                openURL(try await BankLink.start(bank: bank))
+                openURL(try await BankAccess.reconnectURL(connection))
             } catch {
                 message = error.localizedDescription
             }
@@ -204,6 +211,7 @@ struct BankSetupSections: View {
 struct BankSettingsView: View {
     @Query private var connections: [BankConnection]
     @AppStorage(BankSync.autoSyncKey) private var autoSync = true
+    @AppStorage(BankSync.backgroundKey) private var backgroundSync = true
 
     private var hasValidConnection: Bool {
         connections.contains { $0.isValid }
@@ -215,8 +223,11 @@ struct BankSettingsView: View {
 
             Section {
                 Toggle("Sync when opening the app", isOn: $autoSync)
+                if autoSync {
+                    Toggle("Also when Budget is closed", isOn: $backgroundSync)
+                }
             } footer: {
-                Text("Every time you open Budget, new payments are added as expenses with a category, in a \"To check\" list; payments your bank hasn't booked yet show as \"Pending\". Transfers between your own accounts and fixed costs are skipped. You can also pull down on Transactions to sync.")
+                Text("While Budget is closed, your iPhone decides when it may sync: at most a few times a day. That way budget alerts can come before you open the app.\n\nEvery time you open Budget, new payments are added as expenses with a category, in a \"To check\" list; payments your bank hasn't booked yet show as \"Pending\". Transfers between your own accounts and fixed costs are skipped. You can also pull down on Transactions to sync.")
             }
 
             Section {
@@ -953,7 +964,7 @@ struct TransactionImportView: View {
             .buttonStyle(.borderless)
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(transaction.counterparty)
+                Text(NiceName.make(transaction.counterparty))
                     .lineLimit(1)
                 Text("\(transaction.date.formatted(.dateTime.day().month(.abbreviated))) · \(transaction.accountName)")
                     .font(.caption)
@@ -1055,7 +1066,7 @@ struct TransactionImportView: View {
                 }
                 let category = transaction.isDebit
                     ? (remembered[transaction.merchantKey]
-                        ?? AutoCategory.suggest(for: transaction.categoryText, mcc: transaction.mcc,
+                        ?? AutoCategory.suggest(for: transaction.categoryText, mcc: transaction.mcc, amount: transaction.amount,
                                                 in: categories, rules: rules))
                     : nil
                 newRows.append(Row(transaction: transaction,
@@ -1084,6 +1095,9 @@ struct TransactionImportView: View {
                                       note: transaction.counterparty, category: nil)
                 expense.externalID = transaction.id
                 expense.source = "bank"
+                expense.accountName = transaction.accountName
+                expense.originalCurrency = transaction.originalCurrency
+                expense.originalMoney = transaction.originalAmount
                 context.insert(expense)
                 expense.category = row.category
                 expenseCount += 1

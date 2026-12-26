@@ -39,6 +39,12 @@ struct OverviewView: View {
                     UpdateBanner(update: update)
                 }
 
+                ForEach(BankAccess.ending(bankConnections)) { connection in
+                    Section {
+                        BankAccessBanner(connection: connection)
+                    }
+                }
+
                 Section {
                     PeriodSwitcher(periods: periods, selectedID: $selectedPeriodID, allowsPlanning: true)
                 }
@@ -54,6 +60,15 @@ struct OverviewView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     menu
+                }
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        AppFormat.hidesAmounts.toggle()
+                        Haptics.selection()
+                    } label: {
+                        Image(systemName: AppFormat.hidesAmounts ? "eye.slash" : "eye")
+                    }
+                    .accessibilityLabel(AppFormat.hidesAmounts ? "Show amounts" : "Hide amounts")
                 }
                 ToolbarItem(placement: .primaryAction) {
                     Button {
@@ -90,6 +105,9 @@ struct OverviewView: View {
                 case .money: MoneyNowView()
                 case .stillToPay(let period): StillToPayView(period: period)
                 case .budgets(let period): PeriodBudgetsView(period: period)
+                case .setAside(let period): SetAsideView(period: period)
+                case .afford: AffordView()
+                case .dayByDay(let period): DayByDayView(period: period)
                 }
             }
             .sheet(isPresented: $addingCategory) {
@@ -200,6 +218,9 @@ struct OverviewView: View {
 
         if period.isCurrent || period.isUpcoming {
             SurvivalSections(destination: $destination, showsNextOpen: period.isUpcoming)
+            if period.isCurrent {
+                AccountShortSection(period: period) { destination = .money }
+            }
         } else {
             Section {
                 Button {
@@ -231,6 +252,10 @@ struct OverviewView: View {
         let withoutCategory = PeriodManager.spentWithoutCategory(in: period, expenses: expenses)
         let countsTwice = expenses.filter { $0.hasAlso && period.contains($0.date) && !$0.alsoCounted.isEmpty }
 
+        if period.isCurrent { TripsHomeSection() }
+        // Where you'd be today if you spend evenly, as a line in the bars.
+        let today: Double? = period.isCurrent ? Insights.elapsedFraction(of: period) : nil
+
         Section {
             ForEach(Array(categories.enumerated()), id: \.element.persistentModelID) { index, category in
                 NavigationLink {
@@ -241,7 +266,8 @@ struct OverviewView: View {
                               spent: perCategory[index],
                               fixed: PeriodManager.fixedCosts(in: period, category: category),
                               alsoNote: alsoNote(for: category, in: countsTwice),
-                              week: weekly[category.persistentModelID])
+                              week: weekly[category.persistentModelID],
+                              today: today)
                 }
                 // Swipe left to change or delete (asks first).
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
@@ -282,12 +308,17 @@ struct OverviewView: View {
                 Label("Add category", systemImage: "plus")
             }
         } header: {
-            BudgetsHeader(spent: spent, budget: period.totalBudgets) { destination = .budgets(period) }
+            BudgetsHeader(spent: spent, budget: period.totalBudgets, today: today) { destination = .budgets(period) }
         } footer: {
-            if !countsTwice.isEmpty {
+            if today != nil, period.totalBudgets > 0 {
+                Text("The line in a bar is today: where you'd be if you spend evenly."
+                     + (countsTwice.isEmpty ? "" : " Payments that count for more than one category are in each of them, but once in the total."))
+            } else if !countsTwice.isEmpty {
                 Text("Payments that count for more than one category are in each of them, but once in the total.")
             }
         }
+
+        if period.isCurrent { GoalsHomeSection() }
 
         if bankConnections.isEmpty && !bankPromptDismissed {
             bankPrompt
@@ -446,6 +477,7 @@ private struct LeftToSpendCard: View {
 private struct BudgetsHeader: View {
     let spent: Decimal
     let budget: Decimal
+    var today: Double? = nil
     let action: () -> Void
 
     private var isOver: Bool { budget > 0 && spent > budget }
@@ -459,7 +491,7 @@ private struct BudgetsHeader: View {
         VStack(spacing: 8) {
             titleRow
             if budget > 0 {
-                FillBar(fraction: spent.fraction(of: budget), color: isOver ? .red : .accentColor, height: 6)
+                FillBar(fraction: spent.fraction(of: budget), color: isOver ? .red : .accentColor, height: 6, marker: today)
             }
         }
         .textCase(nil)
@@ -505,6 +537,7 @@ private struct BudgetRow: View {
     var alsoNote: String? = nil
     /// Your weekly average and budget per week; nil for other periods.
     var week: WeeklySpending.Numbers? = nil
+    var today: Double? = nil
 
     private var isOver: Bool { budget > 0 && spent > budget }
 
@@ -535,7 +568,7 @@ private struct BudgetRow: View {
                         .foregroundStyle(isOver ? Color.red : Color.primary)
                 }
                 if budget > 0 {
-                    FillBar(fraction: spent.fraction(of: budget), color: isOver ? .red : category.color)
+                    FillBar(fraction: spent.fraction(of: budget), color: isOver ? .red : category.color, marker: today)
                 }
                 HStack(alignment: .top, spacing: 8) {
                     if budget > 0 {

@@ -42,13 +42,14 @@ struct AddExpenseIntent: AppIntent {
         expense.category = category
         try context.save()
         Notifications.checkBudgets(context: context)
+        WidgetFeed.update(context: context)
         await HomeAssistant.send()
 
         let message: String
         if let category {
-            message = "Added \(rounded.asCurrency) to \(category.name)."
+            message = "Added \(rounded.realCurrency) to \(category.name)."
         } else {
-            message = "Added \(rounded.asCurrency). You can pick a category in the app."
+            message = "Added \(rounded.realCurrency). You can pick a category in the app."
         }
         return .result(dialog: IntentDialog(stringLiteral: message))
     }
@@ -66,19 +67,8 @@ struct LeftToSpendIntent: AppIntent {
             throw StoreUnavailable(reason: storeError)
         }
         let context = ModelContext(container)
-        let periods = (try? context.fetch(FetchDescriptor<BudgetPeriod>(sortBy: [SortDescriptor(\.startDate)]))) ?? []
-        let expenses = (try? context.fetch(FetchDescriptor<Expense>())) ?? []
-
-        let message: String
-        if let current = periods.last(where: { $0.isCurrent }) {
-            let left = PeriodManager.leftToSpend(in: current, expenses: expenses)
-            let days = PeriodManager.daysLeft(in: current)
-            message = left > 0
-                ? "You have \(left.asCurrency) left for \(days) days, about \((left / Decimal(days)).asCurrency) a day."
-                : "You're \((-left).asCurrency) over budget this period."
-        } else {
-            message = "Open Budget to set up your first period."
-        }
+        // The same numbers as on Home.
+        let message = AppFormat.withAmounts { SurvivalNumbers.summary(context: context) } ?? "Open Budget to set up your first period."
         return .result(dialog: IntentDialog(stringLiteral: message))
     }
 }

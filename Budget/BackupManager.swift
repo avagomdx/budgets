@@ -20,6 +20,30 @@ struct BackupFile: Codable {
     var shopTypes: [String: String]?
     /// Money that came in at the bank, and what it is. Missing in backups from before 1.16.
     var incoming: [IncomingBackup]?
+    /// Extra income you expect later (from 1.23).
+    var expectedIncome: [ExpectedIncomeBackup]?
+    /// Trips and projects (from 1.24).
+    var trips: [TripBackup]?
+}
+
+struct TripBackup: Codable {
+    var key: String
+    var name: String
+    var icon: String
+    var colorName: String
+    var amount: Decimal
+    var startDate: Date
+    var endDate: Date
+    var countsAll: Bool
+    var reserves: Bool
+}
+
+struct ExpectedIncomeBackup: Codable {
+    var key: String
+    var name: String
+    var amount: Decimal
+    var date: Date
+    var repeatsYearly: Bool
 }
 
 struct IncomingBackup: Codable {
@@ -47,11 +71,19 @@ struct PlannedPaymentBackup: Codable {
     var externalID: String
     /// "cash" or empty (bank). Missing in backups from before 1.15.
     var paymentMethod: String?
+    /// Only for ones that repeat (from 1.23).
+    var repeats: RepeatRule?
+    var seriesKey: String?
+    var repeatDay: Int?
 }
 
 struct RuleBackup: Codable {
     var pattern: String
     var categoryID: String?
+    /// Only under or over an amount, and "check by itself" (from 1.22).
+    var limit: String?
+    var limitAmount: Decimal?
+    var isTrusted: Bool?
 }
 
 struct GoalBackup: Codable {
@@ -62,6 +94,13 @@ struct GoalBackup: Codable {
     var linkedSavingsKey: String?
     var createdAt: Date
     var icon: String
+    /// Where the money is (from 1.21).
+    var place: String?
+    /// How the bank keeps it up to date (from 1.24).
+    var key: String?
+    var transferKeys: String?
+    var transfersSince: Date?
+    var countedIDs: String?
 }
 
 struct PaydayBackup: Codable {
@@ -78,6 +117,9 @@ struct CategoryBackup: Codable {
     var budget: Decimal
     var carryOver: Bool
     var sortOrder: Int
+    /// From which period what's left moves on, and the subcategories (from 1.24).
+    var carrySince: Date?
+    var subcategories: [String]?
 }
 
 struct IncomeSourceBackup: Codable {
@@ -98,6 +140,13 @@ struct FixedCostTemplateBackup: Codable {
     var sortOrder: Int
     var categoryID: String?
     var bankKeys: String?
+    /// A loan you pay off with it (from 1.23).
+    var loanAmount: Decimal?
+    var loanDate: Date?
+    var loanRate: Decimal?
+    /// A subscription, and the last day to cancel it (from 1.24).
+    var isSubscription: Bool?
+    var cancelBy: Date?
 }
 
 struct PeriodBackup: Codable {
@@ -112,6 +161,8 @@ struct PeriodBackup: Codable {
 struct PeriodBudgetBackup: Codable {
     var categoryID: String?
     var amount: Decimal
+    /// Moved between budgets in this period (from 1.24).
+    var moved: Decimal?
 }
 
 struct IncomeEntryBackup: Codable {
@@ -145,6 +196,12 @@ struct ExpenseBackup: Codable {
     /// Your own note with a bank payment (from 1.20.3).
     var memo: String?
     var namedByYou: Bool?
+    /// Your own name for the shop, and the account it was paid from (from 1.22).
+    var shownName: String?
+    var accountName: String?
+    /// What was paid in another currency (from 1.21).
+    var originalAmount: Decimal?
+    var originalCurrency: String?
     var externalID: String?
     var source: String?
     var needsReview: Bool?
@@ -158,6 +215,9 @@ struct ExpenseBackup: Codable {
     var splitIncludesMe: Bool?
     /// Bank IDs (`IncomingBackup.externalID`) of the money that paid it back.
     var repaymentIDs: [String]?
+    /// Its subcategory and trip (from 1.24).
+    var subcategory: String?
+    var tripKey: String?
 }
 
 struct ExpensePartBackup: Codable {
@@ -217,7 +277,9 @@ enum BackupManager {
             categoryItems.append(CategoryBackup(id: ids[category.persistentModelID] ?? UUID().uuidString,
                                                 name: category.name, icon: category.icon,
                                                 colorName: category.colorName, budget: category.startingBudget,
-                                                carryOver: category.carryOver, sortOrder: category.sortOrder))
+                                                carryOver: category.carryOver, sortOrder: category.sortOrder,
+                                                carrySince: category.carrySince,
+                                                subcategories: category.subList.isEmpty ? nil : category.subList))
         }
 
         var sourceItems: [IncomeSourceBackup] = []
@@ -235,7 +297,12 @@ enum BackupManager {
                                                          isSavings: template.isSavings,
                                                          sortOrder: template.sortOrder,
                                                          categoryID: categoryID(of: template.category),
-                                                         bankKeys: template.bankKeys))
+                                                         bankKeys: template.bankKeys,
+                                                         loanAmount: template.isLoan ? template.loanMoney : nil,
+                                                         loanDate: template.isLoan ? template.loanDate : nil,
+                                                         loanRate: template.isLoan ? template.loanRate : nil,
+                                                         isSubscription: template.isSubscription ? true : nil,
+                                                         cancelBy: template.cancelBy))
         }
 
         var periodItems: [PeriodBackup] = []
@@ -257,7 +324,8 @@ enum BackupManager {
                                                         markedPaid: cost.markedPaid))
             }
             let budgetItems = (period.budgets ?? []).map { item in
-                PeriodBudgetBackup(categoryID: categoryID(of: item.category), amount: item.money)
+                PeriodBudgetBackup(categoryID: categoryID(of: item.category), amount: item.money,
+                                   moved: item.movedMoney == 0 ? nil : item.movedMoney)
             }
             periodItems.append(PeriodBackup(startDate: period.startDate, endDate: period.endDate,
                                             isCheckedIn: period.isCheckedIn,
@@ -284,6 +352,10 @@ enum BackupManager {
                                               categoryID: categoryID(of: expense.category),
                                               memo: expense.memo.isEmpty ? nil : expense.memo,
                                               namedByYou: expense.namedByYou ? true : nil,
+                                              shownName: expense.shownName.isEmpty ? nil : expense.shownName,
+                                              accountName: expense.accountName.isEmpty ? nil : expense.accountName,
+                                              originalAmount: expense.originalCurrency.isEmpty ? nil : expense.originalMoney,
+                                              originalCurrency: expense.originalCurrency.isEmpty ? nil : expense.originalCurrency,
                                               externalID: expense.externalID, source: expense.source,
                                               needsReview: expense.needsReview,
                                               paymentMethod: expense.paymentMethod,
@@ -291,13 +363,18 @@ enum BackupManager {
                                               alsoCategoryIDs: also.isEmpty ? nil : also,
                                               splitOthers: expense.splitOthers > 0 ? expense.splitOthers : nil,
                                               splitIncludesMe: expense.splitOthers > 0 ? expense.splitIncludesMe : nil,
-                                              repaymentIDs: repaymentIDs[expense.persistentModelID]?.sorted()))
+                                              repaymentIDs: repaymentIDs[expense.persistentModelID]?.sorted(),
+                                              subcategory: expense.subName.isEmpty ? nil : expense.subName,
+                                              tripKey: expense.tripKey.isEmpty ? nil : expense.tripKey))
         }
 
         let ruleModels = (try? context.fetch(FetchDescriptor<CategoryRule>())) ?? []
         var ruleItems: [RuleBackup] = []
         for item in ruleModels {
-            ruleItems.append(RuleBackup(pattern: item.pattern, categoryID: categoryID(of: item.category)))
+            ruleItems.append(RuleBackup(pattern: item.pattern, categoryID: categoryID(of: item.category),
+                                        limit: item.limit == .any ? nil : item.limitRaw,
+                                        limitAmount: item.limit == .any ? nil : item.limitMoney,
+                                        isTrusted: item.isTrusted ? true : nil))
         }
 
         let goalModels = (try? context.fetch(FetchDescriptor<SavingsGoal>())) ?? []
@@ -305,7 +382,12 @@ enum BackupManager {
         for goal in goalModels {
             goalItems.append(GoalBackup(name: goal.name, targetAmount: goal.target, deadline: goal.deadline,
                                         savedAmount: goal.saved, linkedSavingsKey: goal.linkedSavingsKey,
-                                        createdAt: goal.createdAt, icon: goal.icon))
+                                        createdAt: goal.createdAt, icon: goal.icon,
+                                        place: goal.placeRaw.isEmpty ? nil : goal.placeRaw,
+                                        key: goal.key.isEmpty ? nil : goal.key,
+                                        transferKeys: goal.transferKeys.isEmpty ? nil : goal.transferKeys,
+                                        transfersSince: goal.transfersSince,
+                                        countedIDs: goal.countedIDs.isEmpty ? nil : goal.countedIDs))
         }
 
         let plannedModels = (try? context.fetch(FetchDescriptor<PlannedPayment>(sortBy: [SortDescriptor(\.date)]))) ?? []
@@ -313,7 +395,10 @@ enum BackupManager {
             PlannedPaymentBackup(key: item.key, name: item.name, amount: item.money, date: item.date,
                                  note: item.note, isPaid: item.isPaid, paidDate: item.paidDate,
                                  payeeKey: item.payeeKey, payeeName: item.payeeName, externalID: item.externalID,
-                                 paymentMethod: item.paymentMethod)
+                                 paymentMethod: item.paymentMethod,
+                                 repeats: item.repeats == .never ? nil : item.repeats,
+                                 seriesKey: item.seriesKey.isEmpty ? nil : item.seriesKey,
+                                 repeatDay: item.repeats == .never ? nil : item.repeatDay)
         }
 
         let withdrawalModels = (try? context.fetch(FetchDescriptor<CashWithdrawal>())) ?? []
@@ -329,6 +414,16 @@ enum BackupManager {
         }
 
         let payday = PaydayBackup(day: rule.day, saturday: rule.saturday.rawValue, sunday: rule.sunday.rawValue)
+        let expectedItems = ((try? context.fetch(FetchDescriptor<ExpectedIncome>())) ?? []).map { item in
+            ExpectedIncomeBackup(key: item.key, name: item.name, amount: item.money, date: item.date,
+                                 repeatsYearly: item.repeatsYearly)
+        }
+
+        let tripItems = ((try? context.fetch(FetchDescriptor<TripBudget>())) ?? []).map { item in
+            TripBackup(key: item.key, name: item.name, icon: item.icon, colorName: item.colorName, amount: item.money,
+                       startDate: item.startDate, endDate: item.endDate, countsAll: item.countsAll, reserves: item.reserves)
+        }
+
         return BackupFile(version: 1, createdAt: .now, payday: payday,
                           categories: categoryItems, incomeSources: sourceItems,
                           fixedCostTemplates: templateItems, periods: periodItems, expenses: expenseItems,
@@ -336,7 +431,9 @@ enum BackupManager {
                           cash: CashBackup(counted: CashWallet.counted, countedAt: CashWallet.countedAt,
                                            withdrawals: withdrawalItems),
                           shopTypes: MerchantCodes.choices,
-                          incoming: incomingItems)
+                          incoming: incomingItems,
+                          expectedIncome: expectedItems.isEmpty ? nil : expectedItems,
+                          trips: tripItems.isEmpty ? nil : tripItems)
     }
 
     /// Writes a backup to a temporary file and returns its URL (for the share sheet).
@@ -374,6 +471,8 @@ enum BackupManager {
         for item in backup.categories {
             let category = BudgetCategory(name: item.name, icon: item.icon, colorName: item.colorName,
                                           budget: item.budget, carryOver: item.carryOver, sortOrder: item.sortOrder)
+            category.carrySince = item.carrySince
+            category.subList = item.subcategories ?? []
             context.insert(category)
             categories[item.id] = category
         }
@@ -396,6 +495,11 @@ enum BackupManager {
                                              sortOrder: item.sortOrder)
             template.key = item.key
             template.bankKeys = item.bankKeys ?? ""
+            template.loanMoney = item.loanAmount ?? 0
+            template.loanDate = item.loanDate
+            template.loanRate = item.loanRate ?? 0
+            template.isSubscription = item.isSubscription ?? false
+            template.cancelBy = item.cancelBy
             context.insert(template)
             template.category = categoryFor(item.categoryID)
         }
@@ -406,6 +510,7 @@ enum BackupManager {
             for budget in item.budgets ?? [] {
                 guard let category = categoryFor(budget.categoryID) else { continue }
                 let periodBudget = PeriodBudget(amount: budget.amount)
+                periodBudget.movedMoney = budget.moved ?? 0
                 context.insert(periodBudget)
                 periodBudget.period = period
                 periodBudget.category = category
@@ -437,11 +542,17 @@ enum BackupManager {
             expense.externalID = item.externalID ?? ""
             expense.memo = item.memo ?? ""
             expense.namedByYou = item.namedByYou ?? false
+            expense.shownName = item.shownName ?? ""
+            expense.accountName = item.accountName ?? ""
+            expense.originalMoney = item.originalAmount ?? 0
+            expense.originalCurrency = item.originalCurrency ?? ""
             expense.source = item.source ?? ""
             expense.needsReview = item.needsReview ?? false
             expense.paymentMethod = item.paymentMethod ?? ""
             expense.splitOthers = item.splitOthers ?? 0
             expense.splitIncludesMe = item.splitIncludesMe ?? true
+            expense.subName = item.subcategory ?? ""
+            expense.tripKey = item.tripKey ?? ""
             context.insert(expense)
             expense.category = categoryFor(item.categoryID)
             for (index, part) in (item.parts ?? []).enumerated() {
@@ -464,6 +575,9 @@ enum BackupManager {
             let rule = CategoryRule(pattern: item.pattern)
             context.insert(rule)
             rule.category = categoryFor(item.categoryID)
+            rule.limitRaw = item.limit ?? ""
+            rule.limitMoney = item.limitAmount ?? 0
+            rule.isTrusted = item.isTrusted ?? false
         }
 
         for item in backup.goals ?? [] {
@@ -471,6 +585,11 @@ enum BackupManager {
                                    savedAmount: item.savedAmount, linkedSavingsKey: item.linkedSavingsKey ?? "")
             goal.createdAt = item.createdAt
             goal.icon = item.icon
+            goal.placeRaw = item.place ?? ""
+            if let key = item.key { goal.key = key }
+            goal.transferKeys = item.transferKeys ?? ""
+            goal.transfersSince = item.transfersSince
+            goal.countedIDs = item.countedIDs ?? ""
             context.insert(goal)
         }
 
@@ -483,7 +602,26 @@ enum BackupManager {
             payment.payeeName = item.payeeName
             payment.externalID = item.externalID
             payment.paymentMethod = item.paymentMethod ?? ""
+            payment.repeats = item.repeats ?? .never
+            payment.seriesKey = item.seriesKey ?? ""
+            payment.repeatDay = item.repeatDay ?? 1
             context.insert(payment)
+        }
+
+        for item in backup.trips ?? [] {
+            let trip = TripBudget(name: item.name, icon: item.icon, colorName: item.colorName, amount: item.amount,
+                                  startDate: item.startDate, endDate: item.endDate)
+            trip.key = item.key
+            trip.countsAll = item.countsAll
+            trip.reserves = item.reserves
+            context.insert(trip)
+        }
+
+        for item in backup.expectedIncome ?? [] {
+            let income = ExpectedIncome(name: item.name, amount: item.amount, date: item.date,
+                                        repeatsYearly: item.repeatsYearly)
+            income.key = item.key
+            context.insert(income)
         }
 
         // Their income entries, cash and refunds are restored above with the rest.
@@ -514,6 +652,7 @@ enum BackupManager {
 
         context.saveOrReport()
         PeriodManager.ensureCurrentPeriod(context: context)
+        BudgetCarry.refresh(context: context)
     }
 
     /// Expenses and fixed costs as CSV. Uses ";" when the device uses a decimal comma,

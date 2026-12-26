@@ -97,6 +97,7 @@ final class ScreenshotTests: XCTestCase {
                                             ("New bike", "bicycle", d("800"), d("800"))] {
             let goal = SavingsGoal(name: name, targetAmount: target, deadline: nil, savedAmount: saved, linkedSavingsKey: "")
             goal.icon = icon
+            if name == "Summer holiday" { goal.place = .counted }
             context.insert(goal)
         }
         try context.save()
@@ -137,6 +138,32 @@ final class ScreenshotTests: XCTestCase {
         try save("11-new-payment", ExpenseFormView())
         UserDefaults.standard.set("Groceries", forKey: "lastCategoryName")
         try save("11b-new-payment-filled", ExpenseFormView(amountText: "12.50"))
+        // The coffee you pay cash again and again.
+        for daysAgo in 1...3 {
+            let coffee = Expense(amount: d("2.80"), date: .now.addingTimeInterval(-Double(daysAgo) * 86_400), note: "Coffee", category: nil)
+            coffee.paymentMethod = "cash"
+            context.insert(coffee)
+            coffee.category = groceries
+        }
+        try save("11c-new-payment-again", ExpenseFormView())
+        let rule = CategoryRule(pattern: "supermarket")
+        context.insert(rule)
+        rule.category = groceries
+        rule.isTrusted = true
+        let limited = CategoryRule(pattern: "department store")
+        context.insert(limited)
+        limited.category = groceries
+        limited.limit = .over
+        limited.limitMoney = 50
+        try save("34-rules", NavigationStack { RulesView() })
+        try save("34b-rule", RuleEditView(rule: limited))
+        let payment = Expense(amount: d("86.10"), date: .now, note: "ENERGY COMPANY N.V. ALGEMEEN DOORLOPEND INCASSANT", category: nil)
+        payment.source = "bank"
+        payment.accountName = "Current account"
+        context.insert(payment)
+        payment.category = groceries
+        try save("35-bank-payment", height: 1300, ExpenseFormView(expense: payment))
+        context.delete(payment)
         try save("12-plan", height: 1300, PlanView())
         try save("13-settings", height: 1400, SettingsView())
         try save("14-category", height: 1200, CategoryEditSheet(category: groceries, period: period))
@@ -152,15 +179,46 @@ final class ScreenshotTests: XCTestCase {
         rent.markedUnpaid = true
         energy.paidMoney = d("45")
         try save("21-still-to-pay", height: 1100, wait: 4, NavigationStack { StillToPayView(period: period) })
+        // Looking ahead.
+        let card = PlannedPayment(name: "Credit card", amount: d("210"), date: .now.addingTimeInterval(8 * 86_400))
+        card.repeats = .monthly
+        card.seriesKey = "card"
+        card.repeatDay = Calendar.current.component(.day, from: card.date)
+        context.insert(card)
+        context.insert(ExpectedIncome(name: "Holiday pay", amount: d("1480"), date: .now.addingTimeInterval(150 * 86_400), repeatsYearly: true))
+        let templates = try context.fetch(FetchDescriptor<FixedCostTemplate>())
+        if let energyTemplate = templates.first(where: { $0.name == "Energy" }) {
+            energyTemplate.loanMoney = 4200
+            energyTemplate.loanDate = .now
+            energyTemplate.loanRate = d("4.5")
+        }
+        try save("36-day-by-day", height: 1300, wait: 3, NavigationStack { DayByDayView(period: period) })
+        try save("36b-calendar", height: 1300, wait: 3, NavigationStack { DayByDayView(period: period, showsCalendar: true) })
+        try save("37-afford", height: 1100, wait: 3, NavigationStack { AffordView(amountText: "400") })
+        try save("38-planned-repeat", height: 1100, PlannedPaymentEditView(payment: card, defaultDate: .now))
+        try save("38b-income", height: 1100, NavigationStack { PeriodIncomeView(period: period) })
+        try save("38c-loan", height: 1300, FixedCostEditView(period: period, target: .edit(energy)))
         rent.markedUnpaid = false
         energy.paidMoney = 0
+        try save("21b-set-aside", NavigationStack { SetAsideView(period: period) })
+        let bank = try XCTUnwrap(context.fetch(FetchDescriptor<BankConnection>()).first)
+        let validUntil = bank.validUntil
+        bank.validUntil = .now.addingTimeInterval(3 * 86_400)
+        try save("1c-home-bank-ends", wait: 3, MainView())
+        bank.validUntil = validUntil
         try save("22-money-now", NavigationStack { MoneyNowView() })
         try save("23-budgets", height: 1000, NavigationStack { PeriodBudgetsView(period: period) })
         try save("24-planned", NavigationStack { PlannedPaymentsView(period: period) })
         try save("25-setup", SetupWizardView())
         try save("26-setup-budgets", SetupWizardView(step: .budgets))
-        try save("27-spending", height: 1200, NavigationStack { SpendingHistoryView() })
-        try save("28-trends", height: 1100, NavigationStack { TrendsView() })
+        try save("27-insights", height: 2200, wait: 3, NavigationStack { InsightsView() })
+        try save("27b-insights-year", height: 2200, wait: 3, NavigationStack { InsightsView(span: .year) })
+        try save("27c-insights-all", height: 1500, wait: 3, NavigationStack { InsightsView(span: .all) })
+        try save("28-look-back", height: 1300, NavigationStack { LookBackView(period: period) })
+        try save("28b-shops-and-rules", height: 1000, NavigationStack { ShopsAndRulesView() })
+        AppFormat.hidesAmounts = true
+        try save("1d-home-hidden", height: 1500, wait: 4, MainView())
+        AppFormat.hidesAmounts = false
         try save("29-check-in", height: 1100, CheckInView(period: period))
         Toast.shared.show("$12.50 added to Groceries", icon: "cart", color: .green)
         try save("30-home-dark", height: 1500, dark: true, MainView())
@@ -184,6 +242,40 @@ final class ScreenshotTests: XCTestCase {
                                accountName: "Current account"),
         ], ownIBANs: [], plannedIDs: [], withdrawalIDs: ["r2"], context: context)
         try save("33-bank-report", NavigationStack { BankReportView() })
+
+        // Budgets, trips and subscriptions.
+        let allCategories = try context.fetch(FetchDescriptor<BudgetCategory>(sortBy: [SortDescriptor(\.sortOrder)]))
+        let everything = try context.fetch(FetchDescriptor<Expense>())
+        if let busiest = allCategories.max(by: {
+            PeriodManager.spent(in: period, category: $0, expenses: everything) < PeriodManager.spent(in: period, category: $1, expenses: everything)
+        }) {
+            busiest.subList = ["Supermarket", "Eating out"]
+            for (index, item) in everything.filter({ $0.category === busiest && period.contains($0.date) }).enumerated() where index % 3 != 2 {
+                item.subName = busiest.subList[index % 2]
+            }
+            try save("39-category", height: 1500, wait: 4, NavigationStack { CategoryDetailView(category: busiest, period: period) })
+            try save("39b-move-budget", height: 1000, MoveBudgetView(category: busiest, period: period, amount: 35))
+            try save("39c-category-edit", height: 1500, CategoryEditSheet(category: busiest, period: period))
+        }
+        let trip = TripBudget(name: "City trip", icon: "airplane", colorName: "teal", amount: 600,
+                              startDate: .now.addingTimeInterval(-3 * 86_400), endDate: .now.addingTimeInterval(4 * 86_400))
+        context.insert(trip)
+        try save("40-trip", height: 1200, wait: 4, NavigationStack { TripDetailView(trip: trip) })
+        try save("40b-trip-edit", height: 1200, TripEditView(trip: trip))
+        try save("40c-home-trip", height: 2300, wait: 4, MainView())
+        for template in templates.prefix(2) { template.isSubscription = true }
+        templates.first?.cancelBy = .now.addingTimeInterval(20 * 86_400)
+        try save("41-subscriptions", height: 1100, NavigationStack { SubscriptionsView() })
+        try save("41b-price-history", NavigationStack {
+            PriceHistoryView(name: "Streaming", points: [
+                .init(date: .now.addingTimeInterval(-500 * 86_400), amount: d("9.99")),
+                .init(date: .now.addingTimeInterval(-260 * 86_400), amount: d("11.99")),
+                .init(date: .now.addingTimeInterval(-40 * 86_400), amount: d("13.99")),
+            ])
+        })
+        if let goal = try context.fetch(FetchDescriptor<SavingsGoal>()).first {
+            try save("42-goal", height: 1400, GoalEditView(goal: goal))
+        }
 
         // The sync, by itself and pulled down.
         let progress = SyncProgress.shared

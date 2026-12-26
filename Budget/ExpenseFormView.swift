@@ -16,11 +16,21 @@ struct ExpenseFormView: View {
     @State private var note: String
     /// Your own note with a bank payment.
     @State private var memo: String
+    /// What the shop is called in the app.
+    @State private var shownName: String
+    @State private var quickPayments: [QuickPayment] = []
+    @State private var scanning = false
+    /// The total found on the receipt, when you already typed another amount.
+    @State private var scannedTotal: Decimal?
     @State private var selectedCategory: BudgetCategory?
     /// Other categories a part of it goes to.
     @State private var parts: [PartDraft]
     /// Other categories it counts for in full.
     @State private var also: [BudgetCategory]
+    @State private var subName: String
+    @Query(sort: \TripBudget.startDate, order: .reverse) private var trips: [TripBudget]
+    /// The trip you chose; nil = as its date says.
+    @State private var tripKey: String?
     @State private var receiptData: Data?
     @State private var didLoadReceipt = false
     @State private var confirmDelete = false
@@ -43,6 +53,7 @@ struct ExpenseFormView: View {
         _date = State(initialValue: expense?.date ?? .now)
         _note = State(initialValue: expense?.note ?? "")
         _memo = State(initialValue: expense?.memo ?? "")
+        _shownName = State(initialValue: expense?.title ?? "")
         isNameless = expense?.source == "bank"
             && (expense?.namedByYou == true || MerchantKey.make(expense?.note ?? "").isEmpty)
         _selectedCategory = State(initialValue: expense?.category)
@@ -50,6 +61,8 @@ struct ExpenseFormView: View {
             PartDraft(category: $0.category, amountText: $0.money.editableAmount)
         })
         _also = State(initialValue: expense?.alsoCounted ?? [])
+        _subName = State(initialValue: expense?.shownSub ?? "")
+        _tripKey = State(initialValue: (expense?.tripKey).flatMap { $0.isEmpty ? nil : $0 })
         let method = expense?.paymentMethod ?? ""
         _paymentMethod = State(initialValue: method == "cash" ? "cash" : "bank")
         isFromBank = expense?.source == "bank"
@@ -68,6 +81,9 @@ struct ExpenseFormView: View {
                 if isFromBank {
                     bankDetailsSection
                 } else {
+                    if !isEditing, !quickPayments.isEmpty, amountText.isEmpty {
+                        quickSection
+                    }
                     amountSection
                 }
 
@@ -83,6 +99,7 @@ struct ExpenseFormView: View {
                 } header: {
                     Text(parts.isEmpty ? "Category" : "Main category")
                 }
+                extrasSection
 
                 if !isFromBank {
                     manualDetailsSection
@@ -95,7 +112,7 @@ struct ExpenseFormView: View {
                     sharedSection(expense)
                 }
 
-                ReceiptSection(data: $receiptData)
+                ReceiptSection(data: $receiptData) { image in read(image) }
 
                 if isEditing {
                     Section {
@@ -145,7 +162,17 @@ struct ExpenseFormView: View {
                     }
                 }
             }
+            .sheet(isPresented: $scanning) {
+                CameraPicker(onImage: { image in
+                    receiptData = ReceiptImage.compressed(image)
+                    read(image)
+                }, onFinish: { scanning = false })
+                .ignoresSafeArea()
+            }
             .task {
+                if !isEditing {
+                    quickPayments = QuickPayment.suggestions(from: (try? context.fetch(FetchDescriptor<Expense>())) ?? [])
+                }
                 cashOnHand = CashWallet.currentBalance(context: context)
                 if !isEditing {
                     // With a bank connected, bank payments come in by themselves: what you add yourself
@@ -163,6 +190,50 @@ struct ExpenseFormView: View {
                 }
             }
         }
+    }
+
+    private var tripChoices: [TripBudget] {
+        let recent = Calendar.current.date(byAdding: .day, value: -60, to: .now) ?? .now
+        return trips.filter { $0.key == tripKey || $0.endDate > recent || $0.contains(date) }
+    }
+
+    /// What belongs to its day, unless you chose something else.
+    private var shownTrip: Binding<String> {
+        Binding(get: {
+            tripKey ?? trips.first { $0.countsAll && $0.contains(date) }?.key ?? Trips.none
+        }, set: { tripKey = $0 })
+    }
+
+    /// Subcategory and trip, only when you use them.
+    @ViewBuilder
+    private var extrasSection: some View {
+        let subs = selectedCategory?.subList ?? []
+        let choices = tripChoices
+        if !subs.isEmpty || !choices.isEmpty {
+            Section {
+                if !subs.isEmpty {
+                    Picker("Subcategory", selection: Binding(get: { subs.contains(subName) ? subName : "" }, set: { subName = $0 })) {
+                        Text("None").tag("")
+                        ForEach(subs, id: \.self) { Text($0).tag($0) }
+                    }
+                }
+                if !choices.isEmpty {
+                    Picker("Trip or project", selection: shownTrip) {
+                        Text("None").tag(Trips.none)
+                        ForEach(choices) { Text($0.name).tag($0.key) }
+                    }
+                }
+            }
+        }
+    }
+
+    private func saveExtras(_ target: Expense) {
+        let sub = selectedCategory?.subList.contains(subName) == true ? subName : ""
+        Subcategories.set(sub, for: target, context: context)
+        guard let tripKey else { return }
+        // "None" only has to be kept when its date says otherwise.
+        let isAutomatic = trips.contains { $0.countsAll && $0.contains(date) }
+        target.tripKey = tripKey == Trips.none && !isAutomatic ? "" : tripKey
     }
 
     /// "Add $12.50 to Groceries": what the button at the bottom does.
@@ -212,10 +283,22 @@ struct ExpenseFormView: View {
                         .submitLabel(.done)
                 }
             } else {
-                LabeledContent("Name", value: note.isEmpty ? "Payment" : note)
+                HStack(spacing: 12) {
+                    Text("Name")
+                    TextField("Name", text: $shownName)
+                        .multilineTextAlignment(.trailing)
+                        .foregroundStyle(.secondary)
+                        .submitLabel(.done)
+                }
             }
             LabeledContent("Amount", value: amount.map { $0.asCurrency } ?? "")
+            if let expense, !expense.originalCurrency.isEmpty {
+                LabeledContent("Paid", value: expense.originalMoney.formatted(currency: expense.originalCurrency))
+            }
             LabeledContent("Date", value: date.dayTitle)
+            if let expense, !expense.accountName.isEmpty {
+                LabeledContent("From", value: expense.accountName)
+            }
             if !isNameless {
                 HStack(spacing: 12) {
                     fieldIcon("square.and.pencil")
@@ -224,7 +307,8 @@ struct ExpenseFormView: View {
                 }
             }
         } footer: {
-            Text(isNameless ? "This bank only gives the amount and the day, not who you paid." : "From your bank.")
+            Text(isNameless ? "This bank only gives the amount and the day, not who you paid."
+                 : "A name you change counts for every payment to this shop. Your bank calls it \"\(note)\".")
         }
     }
 
@@ -240,8 +324,57 @@ struct ExpenseFormView: View {
                     .font(.system(size: 44, weight: .bold, design: .rounded))
                     .focused($amountFocused)
                     .minimumScaleFactor(0.5)
+                if !isEditing, UIImagePickerController.isSourceTypeAvailable(.camera) {
+                    Button {
+                        Keyboard.dismiss()
+                        scanning = true
+                    } label: {
+                        Image(systemName: "doc.text.viewfinder")
+                            .font(.title2)
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Scan a receipt")
+                }
             }
             .padding(.vertical, 4)
+            if let scannedTotal, scannedTotal != amount {
+                Button {
+                    amountText = scannedTotal.editableAmount
+                } label: {
+                    Label("Use \(scannedTotal.asCurrency) from the receipt", systemImage: "doc.text.viewfinder")
+                }
+            }
+        }
+    }
+
+    /// The same payment again: one tap fills everything in.
+    private var quickSection: some View {
+        Section {
+            QuickPaymentRow(items: quickPayments) { item in
+                amountText = item.amount.editableAmount
+                note = item.note
+                selectedCategory = item.category
+                paymentMethod = item.isCash ? "cash" : "bank"
+                Keyboard.dismiss()
+            }
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets())
+        } header: {
+            Text("Again")
+        }
+    }
+
+    /// Reads the total from a receipt: filled in when there's no amount yet, otherwise offered.
+    private func read(_ image: UIImage) {
+        guard !isFromBank else { return }
+        Task {
+            guard let total = await ReceiptScanner.total(in: image) else { return }
+            if amount == nil {
+                amountText = total.editableAmount
+                Haptics.success()
+            } else {
+                scannedTotal = total
+            }
         }
     }
 
@@ -385,7 +518,9 @@ struct ExpenseFormView: View {
         let newAlso = also.filter { !taken.contains($0.persistentModelID) }
 
         var offer: RuleOffer?
+        var trust: ShopTrust.Offer?
         if let expense {
+            let wasToCheck = expense.needsReview
             if !newAlso.isEmpty || expense.hasAlso {
                 expense.setAlso(newAlso)
             }
@@ -402,6 +537,13 @@ struct ExpenseFormView: View {
             expense.memo = memo.trimmingCharacters(in: .whitespacesAndNewlines)
             expense.category = selectedCategory
             expense.needsReview = false
+            if isFromBank, !isNameless {
+                PaymentActions.rename(expense, to: shownName, context: context)
+            }
+            saveExtras(expense)
+            if wasToCheck, offer == nil {
+                trust = ShopTrust.offer(after: expense, context: context)
+            }
             expense.receiptData = receiptData
             expense.hasReceipt = receiptData != nil
             if !isFromBank {
@@ -420,6 +562,7 @@ struct ExpenseFormView: View {
             newExpense.receiptData = receiptData
             newExpense.hasReceipt = receiptData != nil
             newExpense.paymentMethod = paymentMethod
+            saveExtras(newExpense)
         }
         context.saveOrReport()
         Notifications.checkBudgets(context: context)
@@ -432,6 +575,13 @@ struct ExpenseFormView: View {
             ruleOffer = offer  // closes the screen after you answer
         } else {
             dismiss()
+            if let trust {
+                // Asked by the whole app, once this screen is gone.
+                Task {
+                    try? await Task.sleep(for: .milliseconds(700))
+                    ShopTrust.shared.offer = trust
+                }
+            }
         }
     }
 }

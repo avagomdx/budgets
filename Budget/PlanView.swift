@@ -35,7 +35,7 @@ struct PlanView: View {
                     }
                     periodSection(for: period)
                     moneySection(for: period)
-                    insightsSection(for: period)
+                    insightsSection
                 }
             }
             .navigationTitle("Plan")
@@ -128,6 +128,13 @@ struct PlanView: View {
             } label: {
                 IconLabel("Money now", icon: "building.columns.fill", color: .blue, subtitle: "Bank and cash")
             }
+            if let current = periods.last(where: { $0.isCurrent }) {
+                NavigationLink {
+                    DayByDayView(period: current, showsCalendar: true)
+                } label: {
+                    IconLabel("Calendar", icon: "calendar", color: .red, subtitle: "Everything that comes in and goes out")
+                }
+            }
             NavigationLink {
                 GoalsView()
             } label: {
@@ -137,35 +144,31 @@ struct PlanView: View {
                     IconLabel("Savings goals", icon: "star.fill", color: .yellow)
                 }
             }
+            NavigationLink {
+                TripsView()
+            } label: {
+                IconLabel("Trips and projects", icon: "airplane", color: .teal)
+            }
+            NavigationLink {
+                SubscriptionsView()
+            } label: {
+                let yearly = templates.filter(\.isSubscription).reduce(Decimal(0)) { $0 + FixedCostMonitor.yearlyAmount($1) }
+                IconLabel("Subscriptions", icon: "arrow.triangle.2.circlepath", color: .indigo,
+                          subtitle: yearly > 0 ? yearly.asCurrency + " a year" : nil)
+            }
         } header: {
             Text("Your money")
         }
     }
 
-    private func insightsSection(for period: BudgetPeriod) -> some View {
+    private var insightsSection: some View {
         Section {
             NavigationLink {
-                SpendingHistoryView()
+                InsightsView()
             } label: {
-                IconLabel("Spending per category", icon: "chart.bar.fill", color: .purple)
+                IconLabel("Insights", icon: "chart.bar.fill", color: .purple,
+                          subtitle: "Where it went, shops, years and all periods")
             }
-            NavigationLink {
-                CategoryBreakdownView(period: period)
-            } label: {
-                IconLabel("Fixed and variable per category", icon: "square.stack.fill", color: .indigo)
-            }
-            NavigationLink {
-                TrendsView()
-            } label: {
-                IconLabel("Trends", icon: "chart.line.uptrend.xyaxis", color: .pink)
-            }
-            NavigationLink {
-                HistoryView()
-            } label: {
-                IconLabel("All periods", icon: "clock.arrow.circlepath", color: .gray)
-            }
-        } header: {
-            Text("Insights")
         }
     }
 

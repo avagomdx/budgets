@@ -11,6 +11,7 @@ struct SplitExpenseView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \IncomingPayment.date, order: .reverse) private var incoming: [IncomingPayment]
     @State private var addingCash = false
+    @AppStorage("paymentRequestAccount") private var payTo = ""
 
     private var linked: [IncomingPayment] {
         let id = expense.persistentModelID
@@ -40,6 +41,7 @@ struct SplitExpenseView: View {
         List {
             summarySection
             peopleSection
+            requestSection
 
             if !linked.isEmpty {
                 Section {
@@ -108,7 +110,7 @@ struct SplitExpenseView: View {
         Section {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(expense.note.isEmpty ? "Payment" : expense.note)
+                    Text(expense.title)
                         .font(.headline)
                         .lineLimit(2)
                     Spacer()
@@ -137,6 +139,41 @@ struct SplitExpenseView: View {
             AmountRow(title: "Paid back", amount: expense.repaidMoney, sign: "+ ", color: .green)
             AmountRow(title: "It costs you now", subtitle: "This is what counts for your budget",
                       amount: expense.netMoney)
+        }
+    }
+
+    /// "Can you pay me back?", ready to send.
+    static func requestText(title: String, date: Date, total: Decimal, perPerson: Decimal, payTo: String) -> String {
+        let account = payTo.trimmingCharacters(in: .whitespacesAndNewlines)
+        return "Hi! I paid \(total.realCurrency) for \(title) on \(date.formatted(.dateTime.day().month(.wide))). "
+            + "Your part is \(perPerson.realCurrency)."
+            + (account.isEmpty ? "" : " You can send it to: \(account)")
+    }
+
+    @ViewBuilder
+    private var requestSection: some View {
+        if let perPerson = expense.perPerson, expense.isWaitingForOthers {
+            let text = Self.requestText(title: expense.title, date: expense.date, total: expense.money,
+                                        perPerson: perPerson, payTo: payTo)
+            Section {
+                TextField("Your IBAN or payment link (optional)", text: $payTo)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                ShareLink(item: text) {
+                    Label("Send a message", systemImage: "square.and.arrow.up")
+                }
+                Button {
+                    UIPasteboard.general.string = text
+                    Haptics.success()
+                    Toast.shared.show("Copied", icon: "doc.on.doc")
+                } label: {
+                    Label("Copy the message", systemImage: "doc.on.doc")
+                }
+            } header: {
+                Text("Ask for it")
+            } footer: {
+                Text("\"" + text + "\"")
+            }
         }
     }
 
@@ -297,7 +334,7 @@ private struct PaidBackForRow: View {
             HStack(spacing: 12) {
                 CategoryIcon(category: expense.category)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(expense.note.isEmpty ? (expense.category?.name ?? "Payment") : expense.note)
+                    Text(expense.title)
                         .lineLimit(1)
                     Text([expense.date.dayTitle, expense.sharedText].compactMap { $0 }.joined(separator: " · "))
                         .font(.caption)
@@ -327,8 +364,7 @@ private struct PaidBackForPicker: View {
     var body: some View {
         let query = searchText.trimmingCharacters(in: .whitespaces)
         let items = expenses.filter {
-            $0.source != "refund" && (query.isEmpty || $0.note.localizedCaseInsensitiveContains(query)
-                || ($0.categoryText?.localizedCaseInsensitiveContains(query) ?? false))
+            $0.source != "refund" && $0.matches(query)
         }
         List(items.prefix(200)) { expense in
             PaidBackForRow(expense: expense,

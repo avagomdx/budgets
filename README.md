@@ -9,10 +9,12 @@ A simple personal iOS app for budgeting from payday to payday.
 - "Left to spend" = income − fixed costs − spent, plus an estimate per day until the next payday
 - Fixed costs and savings with weekly, monthly, quarterly or yearly frequencies (only when due, or spread evenly)
 - Default income and fixed costs for every new period, editable per period
-- Payday check-in to confirm income and fixed costs, optionally carrying over last period's leftover
+- Payday check-in to confirm income and fixed costs, with a look back at the last period, better budgets, and a choice: keep what's left to spend or save it
 - "Salary came early" to start the next period today
 - Extra income during a period (refunds, Tikkies)
-- Category budgets per period, optionally carrying over what's left
+- Category budgets per period: move money between them, keep what's left per category, subcategories, and a separate budget for a trip or project
+- "Can I afford it?", your money day by day until payday, and a calendar with everything that comes in and goes out
+- Money you put aside (spread costs, savings goals) isn't counted as free to spend
 - Bank sync you can follow: pull down and the app shows step by step what it's doing; when it syncs by itself (every time you open the app) you just keep going, with a small button to see the steps
 - Home answers first: what's left at payday and whether you'll make it, with your money, what still goes out and your budgets as tiles you can tap
 - About 390 icons for categories and savings goals, by subject and with search in English and Dutch ("coffee", "vakantie"); icons that go with the name come first
@@ -25,9 +27,12 @@ A simple personal iOS app for budgeting from payday to payday.
 - Home Screen quick action: long-press the app icon → **New expense**
 - Bank import via Enable Banking (e.g. ABN AMRO, Revolut): detect recurring payments as fixed costs, or import all transactions after review
 - Automatic bank sync with a "To check" list, learned category rules and built-in shop categories
-- Notifications: payday, budget at 80%/100%, weekly summary, fixed cost changes, planned payments, and fixed costs a set number of days before they're charged
-- End-of-period forecast, trends per category, fixed cost check with yearly overview, bank balance check
-- Savings goals, Face ID lock, receipt photos, Siri & Shortcuts ("Add an expense in Budget")
+- Notifications: payday, budget at 80%/100%, weekly summary, fixed cost changes, planned payments, bank access that's about to end, and fixed costs a set number of days before they're charged
+- One Insights screen: this period against the same day of the last one, a year, or all periods, with your top 10 shops
+- Subscriptions with their last day to cancel, price history per fixed cost, loans with an end date
+- Search in all periods, also by amount; change several payments at once; undo after deleting; hide all amounts with one tap
+- Payments in another currency are converted with the European Central Bank's daily rate
+- Savings goals that keep themselves up to date from a savings account or your transfers, Face ID lock, receipt photos, Siri & Shortcuts ("Add an expense in Budget")
 - Automatic backup to iCloud Drive (only changed parts are written), backup & restore, CSV export
 - Home Assistant: send your numbers to a dashboard or touch screen (e.g. Tessera), see below
 - All data is stored on the device with SwiftData. There's no account or server.
