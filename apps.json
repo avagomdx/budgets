@@ -10,6 +10,15 @@
       "bundleIdentifier": "com.anthony.budget",
       "versions": [
         {
+          "version": "1.23.0",
+          "buildVersion": "59",
+          "date": "2026-12-26T21:48:36Z",
+          "localizedDescription": "Geld eraf zonder betaling? Budget vraagt nu waar het voor was, ook als Trade Republic de betaling nog niet doorgeeft",
+          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.23.0/Budget.ipa",
+          "size": 4327718,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.22.0",
           "buildVersion": "58",
           "date": "2026-12-26T17:36:55Z",
@@ -88,15 +97,6 @@
           "localizedDescription": "Split payments, shared payments with paybacks, clearer budgets on Home",
           "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.17.0/Budget.ipa",
           "size": 2900758,
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.16.0",
-          "buildVersion": "49",
-          "date": "2026-12-18T14:42:20Z",
-          "localizedDescription": "Money in, cash deposits, clearer Transactions",
-          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.16.0/Budget.ipa",
-          "size": 2729460,
           "minOSVersion": "17.0"
         }
       ],
