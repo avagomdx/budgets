@@ -86,6 +86,7 @@
 "%lld changed" = "%lld gewijzigd";
 "%lld days" = "%lld dagen";
 "%lld days before" = "%lld dagen ervoor";
+"%lld days to go" = "Nog %lld dagen";
 "%lld days to payday" = "%lld dagen tot je salaris";
 "%lld fixed costs changed or are new. Open Budget to check them." = "%lld vaste lasten zijn veranderd of nieuw. Open Budget om ze te controleren.";
 "%lld icons" = "%lld pictogrammen";
@@ -130,6 +131,7 @@
 "1 budget could be better" = "1 budget kan beter";
 "1 day" = "1 dag";
 "1 day before" = "1 dag ervoor";
+"1 day to go" = "Nog 1 dag";
 "1 day to payday" = "1 dag tot je salaris";
 "1 fixed cost changed or is new. Open Budget to check it." = "1 vaste last is veranderd of nieuw. Open Budget om hem te controleren.";
 "1 icon" = "1 pictogram";
@@ -896,8 +898,10 @@
 "Open Budget to check your income and fixed costs for the new period." = "Open Budget om je inkomen en vaste lasten voor de nieuwe periode te controleren.";
 "Open Budget to see how you're doing." = "Open Budget om te zien hoe je ervoor staat.";
 "Open Budget to set up your first period." = "Open Budget om je eerste periode in te stellen.";
+"Open Budget to start your new period." = "Open Budget om je nieuwe periode te starten.";
 "Open Enable Banking" = "Open Enable Banking";
 "Open Enable Banking with the button below." = "Open Enable Banking met de knop hieronder.";
+"Open the app once to fill this widget." = "Open de app één keer om deze widget te vullen.";
 "Optional. Shows where the money in this category goes. The budget stays for the whole category." = "Niet verplicht. Laat zien waar het geld in deze categorie heen gaat. Het budget blijft voor de hele categorie.";
 "Optional. With the number of people, Budget shows how many still have to pay and recognises their payments. It's fine if someone pays a different amount." = "Niet verplicht. Met het aantal mensen laat Budget zien hoeveel er nog moeten betalen en herkent het hun betalingen. Het geeft niet als iemand een ander bedrag betaalt.";
 "Optionally your bank, to import fixed costs and transactions" = "Als je wilt je bank, om vaste lasten en transacties te importeren";

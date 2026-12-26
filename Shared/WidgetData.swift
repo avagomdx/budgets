@@ -26,6 +26,8 @@ struct WidgetData: Codable, Equatable {
     let payday: Date
     let budgets: [Budget]
     let updated: Date
+    /// The language of the app, which can be another one than that of the iPhone.
+    var language: String? = Bundle.main.preferredLocalizations.first
 
     static let kind = "BudgetWidget"
     private static let key = "widgetData"
@@ -45,7 +47,12 @@ struct WidgetData: Codable, Equatable {
 
     static func load() -> WidgetData? {
         guard let file, let data = try? Data(contentsOf: file) else { return nil }
-        return try? JSONDecoder().decode(WidgetData.self, from: data)
+        let result = try? JSONDecoder().decode(WidgetData.self, from: data)
+        if let language = result?.language, let path = Bundle.main.path(forResource: language, ofType: "lproj"),
+           let bundle = Bundle(path: path) {
+            textBundle = bundle
+        }
+        return result
     }
 
     func save() -> Bool {
