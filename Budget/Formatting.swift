@@ -27,8 +27,8 @@ enum AppFormat {
 
     /// Short symbol for the currency, e.g. "€" or "$".
     static var currencySymbol: String {
-        let symbol = Decimal(0).formatted(.currency(code: currencyCode).locale(locale))
-            .filter { !$0.isNumber && $0 != "." && $0 != "," && !$0.isWhitespace }
+        let zero: String = Decimal(0).realCurrency
+        let symbol: String = zero.filter { !$0.isNumber && $0 != "." && $0 != "," && !$0.isWhitespace }
         return symbol.isEmpty ? currencyCode : symbol
     }
 
