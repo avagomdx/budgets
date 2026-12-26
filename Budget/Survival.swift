@@ -761,7 +761,7 @@ struct MoneyNowView: View {
                 } label: {
                     LabeledContent("In your wallet") {
                         HStack(spacing: 6) {
-                            Text(CashWallet.countedAt == nil ? L("Not counted") : cash.asCurrency).monospacedDigit()
+                            Text(CashWallet.countedAt == nil ? L("Not counted yet") : cash.asCurrency).monospacedDigit()
                             Image(systemName: "pencil").foregroundStyle(.secondary)
                         }
                     }

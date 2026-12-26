@@ -196,7 +196,7 @@ struct SettingsView: View {
             Button {
                 share { try BackupManager.writeCSV(context: context) }
             } label: {
-                IconLabel("Export to CSV (Excel)", icon: "tablecells.fill", color: .green)
+                IconLabel(L("Export to CSV (Excel)"), icon: "tablecells.fill", color: .green)
             }
 
             Button(role: .destructive) {

@@ -215,7 +215,7 @@ struct ExpenseRow: View {
         let others = expense.countedShares.compactMap(\.category)
             .filter { $0.persistentModelID != category.persistentModelID }
             .map(\.name)
-        return others.isEmpty ? "" : L(" · also in ") + others.joined(separator: " and ")
+        return others.isEmpty ? "" : L(" · also in ") + others.joined(separator: L(" and "))
     }
 
     var body: some View {

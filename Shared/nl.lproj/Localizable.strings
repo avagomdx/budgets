@@ -5,6 +5,7 @@
 " a year" = " per jaar";
 " added to " = " toegevoegd aan ";
 " also in " = " ook in ";
+" and " = " en ";
 " and %lld extra income %@" = " en %lld extra %@";
 " comes off your cash." = " gaat van je contante geld af.";
 " for you" = " voor jou";
@@ -69,7 +70,7 @@
 "%@ Recognised at your bank." = "%@ Herkend bij je bank.";
 "%@ saved" = "%@ bewaard";
 "%@ to %@" = "%@ naar %@";
-"%@ to come" = "nog %@ te ontvangen";
+"%@ to come" = "nog %@";
 "%@ · %lld× in 6 months · last %@" = "%@ · %lld× in 6 maanden · laatst %@";
 "%@, %lld items" = "%@, %lld items";
 "%@: %@ %@, %lld%% less than usual (%@)" = "%@: %@ %@, %lld%% minder dan normaal (%@)";
@@ -90,6 +91,7 @@
 "%lld icons" = "%lld pictogrammen";
 "%lld imported payments are fixed costs" = "%lld geïmporteerde betalingen zijn vaste lasten";
 "%lld in %@" = "%lld in %@";
+"%lld items" = "%lld items";
 "%lld new expenses this period" = "%lld nieuwe uitgaven deze periode";
 "%lld new payments" = "%lld nieuwe betalingen";
 "%lld new payments to check" = "%lld nieuwe betalingen om na te kijken";
@@ -132,6 +134,7 @@
 "1 fixed cost changed or is new. Open Budget to check it." = "1 vaste last is veranderd of nieuw. Open Budget om hem te controleren.";
 "1 icon" = "1 pictogram";
 "1 imported payment is a fixed cost" = "1 geïmporteerde betaling is een vaste last";
+"1 item" = "1 item";
 "1 new expense this period" = "1 nieuwe uitgave deze periode";
 "1 new payment" = "1 nieuwe betaling";
 "1 new payment to check" = "1 nieuwe betaling om na te kijken";
@@ -258,7 +261,7 @@
 "Automatic backup folder" = "Map met automatische back-up";
 "Automatic: Budget picks the category whose name fits. Ask me: these payments always wait for your OK. Your rules per shop still go first." = "Automatisch: Budget kiest de categorie waarvan de naam past. Vraag het mij: deze betalingen wachten altijd op jouw akkoord. Je regels per winkel gaan nog steeds voor.";
 "Average" = "Gemiddelde";
-"Average / week" = "Gemiddeld / week";
+"Average / week" = "Gem. / week";
 "avg %@" = "gem. %@";
 "Back" = "Terug";
 "Back to the current period" = "Terug naar de huidige periode";
@@ -449,7 +452,7 @@
 "e.g. Salary" = "bijv. Salaris";
 "e.g. tikkie jan" = "bijv. tikkie jan";
 "Each period starts on this day of the month. In shorter months the last day of the month is used." = "Elke periode begint op deze dag van de maand. In kortere maanden is dat de laatste dag van de maand.";
-"Each person pays" = "Iedereen betaalt";
+"Each person pays" = "Per persoon";
 "Each suggestion is the middle of what you spent in your last full periods, rounded up. Settle uncertain shops first for better suggestions." = "Elk voorstel is het midden van wat je in je laatste volle periodes uitgaf, naar boven afgerond. Kijk eerst onzekere winkels na voor betere voorstellen.";
 "Earlier period" = "Eerdere periode";
 "Edit" = "Wijzig";
@@ -490,6 +493,7 @@
 "Expense" = "Uitgave";
 "expenses" = "uitgaven";
 "Expired · Connect again" = "Verlopen · Koppel opnieuw";
+"Export to CSV (Excel)" = "Exporteren naar CSV (Excel)";
 "Extra income" = "Extra inkomen";
 "Extra income still to come" = "Extra inkomen dat nog komt";
 "Family & people" = "Familie en mensen";
@@ -820,6 +824,7 @@
 "Not all payments known" = "Niet alle betalingen bekend";
 "Not assigned" = "Niet verdeeld";
 "Not before payday" = "Niet voor je salaris";
+"not booked yet" = "nog niet geboekt";
 "Not budgeted" = "Niet verdeeld";
 "Not charged this period" = "Niet afgeschreven in deze periode";
 "Not counted" = "Telt niet mee";
@@ -1291,7 +1296,7 @@
 "Use %@" = "Gebruik %@";
 "Use %@ from the receipt" = "Gebruik %@ van de bon";
 "Use a token instead" = "Liever een token gebruiken";
-"Use my budgets" = "Mijn budgetten gebruiken";
+"Use my budgets" = "Met mijn budgetten";
 "Use the budgets of the period before?" = "De budgetten van de periode ervoor gebruiken?";
 "Use them" = "Gebruik ze";
 "Used for averages and suggested budgets. Banks give the most right after you connect them; later often only 90 days." = "Gebruikt voor gemiddelden en budgetvoorstellen. Banken geven het meeste vlak nadat je ze koppelt; later vaak nog maar 90 dagen.";

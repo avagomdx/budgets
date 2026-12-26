@@ -191,7 +191,7 @@ struct BankReportView: View {
                 Text(line.outcome.text)
                     .font(.caption)
                     .foregroundStyle(line.outcome == .toCheck ? Color.orange : Color.secondary)
-                Text([line.date.dayTitle, line.isPending ? "not booked yet" : nil, line.account.isEmpty ? nil : line.account]
+                Text([line.date.dayTitle, line.isPending ? L("not booked yet") : nil, line.account.isEmpty ? nil : line.account]
                     .compactMap { $0 }.joined(separator: " · "))
                     .font(.caption)
                     .foregroundStyle(.secondary)

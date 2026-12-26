@@ -117,7 +117,7 @@ extension Expense {
     var categoryText: String? {
         let also = alsoCounted.map(\.name)
         guard !also.isEmpty else { return ownCategoryText }
-        return (ownCategoryText ?? L("No category")) + L(", also ") + also.joined(separator: " and ")
+        return (ownCategoryText ?? L("No category")) + L(", also ") + also.joined(separator: L(" and "))
     }
 
     private var ownCategoryText: String? {

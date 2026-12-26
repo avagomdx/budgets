@@ -335,7 +335,7 @@ struct OverviewView: View {
             names.append(name)
         }
         let amount = items.reduce(Decimal(0)) { $0 + $1.netMoney }
-        return amount.asCurrency + L(" also in ") + (names.count > 2 ? L("other categories") : names.joined(separator: " and "))
+        return amount.asCurrency + L(" also in ") + (names.count > 2 ? L("other categories") : names.joined(separator: L(" and ")))
     }
 
     /// Planned payments in this period that haven't gone out yet.

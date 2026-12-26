@@ -55,7 +55,7 @@ struct PlanView: View {
             NavigationLink {
                 PeriodIncomeView(period: period)
             } label: {
-                step(Self.income, L("Income"), countText(incomeCount, "item", "items"), period.totalIncome, sign: "+ ")
+                step(Self.income, L("Income"), itemText(incomeCount), period.totalIncome, sign: "+ ")
             }
             NavigationLink {
                 PeriodFixedCostsView(period: period)
@@ -65,7 +65,7 @@ struct PlanView: View {
             NavigationLink {
                 PlannedPaymentsView(period: period)
             } label: {
-                step(Self.planned, L("Planned payments"), countText(plannedCount, "payment", "payments"), period.totalPlanned, sign: "− ")
+                step(Self.planned, L("Planned payments"), (plannedCount == 1 ? L("1 payment") : L("\(plannedCount) payments")), period.totalPlanned, sign: "− ")
             }
             AmountRow(title: L("Left to spend"), amount: leftToSpend,
                       color: leftToSpend < 0 ? Color.red : Color.primary)
@@ -182,8 +182,8 @@ struct PlanView: View {
 
     // MARK: - Texts
 
-    private func countText(_ count: Int, _ singular: String, _ plural: String) -> String {
-        count == 1 ? "1 " + singular : "\(count) " + plural
+    private func itemText(_ count: Int) -> String {
+        count == 1 ? L("1 item") : L("\(count) items")
     }
 
     private func fixedSubtitle(for period: BudgetPeriod) -> String {
@@ -193,7 +193,7 @@ struct PlanView: View {
                   let template = templates.first(where: { $0.key == cost.templateKey }) else { return false }
             return !template.bankKeyList.isEmpty
         }.count
-        let base = countText(costs.count, "item", "items")
+        let base = itemText(costs.count)
         guard hasBank, !costs.isEmpty else { return base }
         return base + L(" · \(linked) recognised at your bank")
     }
