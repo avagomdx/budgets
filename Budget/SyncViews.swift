@@ -137,6 +137,21 @@ struct SyncDetailsView: View {
                         .padding(18)
                         .background(Color(.secondarySystemGroupedBackground),
                                     in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    NavigationLink {
+                        BankReportView()
+                    } label: {
+                        HStack {
+                            Label("Missing a payment?", systemImage: "magnifyingglass")
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(18)
+                        .background(Color(.secondarySystemGroupedBackground),
+                                    in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    }
+                    .buttonStyle(PressableStyle())
                     if !progress.isRunning {
                         Button("Sync again") {
                             Task { await BankSync.syncIfNeeded(context: context, force: true) }

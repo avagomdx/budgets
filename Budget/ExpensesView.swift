@@ -243,6 +243,11 @@ struct ExpensesView: View {
                 }
             }
             .disabled(isFetchingPeriod)
+            NavigationLink {
+                BankReportView()
+            } label: {
+                Label("Missing a payment?", systemImage: "magnifyingglass")
+            }
         } footer: {
             Text("Payments that aren't in the list yet appear at the top, to check. Fixed costs, planned payments and ATM withdrawals are left out.")
         }

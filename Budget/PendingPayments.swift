@@ -95,6 +95,9 @@ enum PendingPayments {
         guard !pendingExpenses.isEmpty else { return [] }
 
         let stillPending = Dictionary(pending.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        // Pending payments that no expense has yet, for when the bank gave one a new ID.
+        let shownIDs = Set(pendingExpenses.compactMap { $0.pendingInfo?.id })
+        var unclaimed = pending.filter { $0.isDebit && !shownIDs.contains($0.id) }
         var known = Set(expenses.map(\.externalID).filter { !$0.isEmpty })
         var tookOver: Set<String> = []
 
@@ -110,14 +113,23 @@ enum PendingPayments {
                     && isSamePayment(pendingAmount: expense.money, pendingDate: expense.date,
                                      pendingName: info.name, pendingAccount: info.account, booked: $0)
             }
-            if let match = candidates.min(by: {
-                abs($0.date.timeIntervalSince(expense.date)) < abs($1.date.timeIntervalSince(expense.date))
+            // The exact amount first, then the closest date.
+            if let match = candidates.min(by: { first, second in
+                let isExact = (first.amount == expense.money, second.amount == expense.money)
+                if isExact.0 != isExact.1 { return isExact.0 }
+                return abs(first.date.timeIntervalSince(expense.date)) < abs(second.date.timeIntervalSince(expense.date))
             }) {
                 expense.externalID = match.id
                 expense.money = match.amount
                 expense.date = match.date
                 known.insert(match.id)
                 tookOver.insert(match.id)
+            } else if let index = unclaimed.firstIndex(where: {
+                $0.amount == expense.money && $0.merchantKey == MerchantKey.make(info.name)
+                    && (info.account.isEmpty || $0.accountName == info.account)
+            }) {
+                // Still pending, with a new ID: the same expense, so your category and check stay.
+                expense.externalID = Expense.pendingExternalID(for: unclaimed.remove(at: index))
             } else if allAccountsFetched {
                 context.delete(expense)
             }
@@ -126,16 +138,35 @@ enum PendingPayments {
         return tookOver
     }
 
+    /// Pending payments the bank also sent as booked, with that booked payment's ID.
+    ///
+    /// Strict on purpose: exactly the same amount, not booked before you paid, and every booked
+    /// payment stands for one pending payment. Otherwise a small purchase at a shop you visited
+    /// yesterday would be taken for yesterday's and not show up at all.
+    static func bookedTwins(of pending: [FetchedTransaction], in booked: [FetchedTransaction]) -> [String: String] {
+        var free = booked.filter(\.isDebit)
+        var twins: [String: String] = [:]
+        for item in pending where item.isDebit {
+            let paidOn = Calendar.current.startOfDay(for: item.date)
+            guard let index = free.firstIndex(where: {
+                $0.amount == item.amount && $0.date >= paidOn && isSamePayment(item, $0)
+            }) else { continue }
+            twins[item.id] = free.remove(at: index).id
+        }
+        return twins
+    }
+
     /// Pending payments that should become an expense now: not already shown, not a payment
     /// whose booked version is in the same fetch, not an ATM withdrawal, and not a planned payment
     /// (that's already deducted; it's matched once it's booked).
     static func newCandidates(pending: [FetchedTransaction], booked: [FetchedTransaction],
                               context: ModelContext) -> [FetchedTransaction] {
         let planned = ((try? context.fetch(FetchDescriptor<PlannedPayment>())) ?? []).filter { !$0.isPaid }
+        let twins = bookedTwins(of: pending, in: booked)
         return pending.filter { item in
             item.isDebit
                 && !CashWallet.isWithdrawal(item)
-                && !booked.contains { isSamePayment(item, $0) }
+                && twins[item.id] == nil
                 && !planned.contains {
                     PlannedMatcher.matches($0, merchantKey: item.merchantKey, amount: item.amount, date: item.date)
                 }

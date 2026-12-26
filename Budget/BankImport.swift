@@ -48,7 +48,17 @@ struct FetchedTransaction: Identifiable, Hashable {
         self.mcc = (transaction.merchantCategoryCode ?? "").filter(\.isNumber)
         guard let money = transaction.transactionAmount else { return nil }
         let dateText = transaction.bookingDate ?? transaction.valueDate ?? transaction.transactionDate ?? ""
-        guard let date = BankDates.parseDay(dateText) else { return nil }
+        let date: Date
+        if isPending {
+            // The day you paid, if the bank says so. A pending payment without any date is one you
+            // just made: leaving it out would make it look like the payment never happened.
+            let today = BankDates.parseDay(BankDates.dayString(.now)) ?? .now
+            let paidOn = BankDates.parseDay(transaction.transactionDate ?? "") ?? BankDates.parseDay(dateText)
+            date = min(paidOn ?? today, today)
+        } else {
+            guard let booked = BankDates.parseDay(dateText) else { return nil }
+            date = booked
+        }
 
         let indicator = transaction.creditDebitIndicator?.uppercased() ?? ""
         let isDebit = indicator.isEmpty ? money.amount < 0 : indicator == "DBIT"

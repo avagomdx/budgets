@@ -163,6 +163,9 @@ enum BankSync {
             added += addForReview(newPending, ownIBANs: fetched.ownIBANs, context: context, pending: true)
             FixedCostMatcher.removeUncheckedFixedCosts(context: context)
             PlannedMatcher.absorbImportedExpenses(context: context)
+            BankReport.shared.update(transactions: all.transactions.filter { $0.date >= startOfFrom },
+                                     ownIBANs: fetched.ownIBANs, plannedIDs: plannedIDs,
+                                     withdrawalIDs: withdrawalIDs, context: context)
             UserDefaults.standard.set(Date.now.timeIntervalSince1970, forKey: lastSyncKey)
             progress.complete(SyncProgress.sortID, detail: added == 0 ? "Nothing new" : SyncProgress.countText(added))
 
