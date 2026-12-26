@@ -74,6 +74,7 @@ jobs:
           fi
 
       - name: Check that every text has Dutch
+        if: ${{ !cancelled() }}
         run: python3 scripts/check_dutch.py build
 
       # "[nl]" in the commit message: the same pictures, in Dutch.

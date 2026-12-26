@@ -51,7 +51,7 @@ enum BankError: LocalizedError {
         case .signingFailed:
             return L("Signing the request with your private key failed.")
         case .http(let status, let body):
-            return L("Enable Banking returned an error (\(status)): \(body)")
+            return L("Enable Banking returned an error (\(String(status))): \(body)")
         case .badResponse:
             return L("Enable Banking sent a response the app didn't understand.")
         case .noCode(let reason):
@@ -80,7 +80,7 @@ enum Keychain {
         ]
         let status = SecItemAdd(query as CFDictionary, nil)
         guard status == errSecSuccess else {
-            throw BankError.invalidKey(L("it couldn't be stored in the keychain (error \(status))."))
+            throw BankError.invalidKey(L("it couldn't be stored in the keychain (error \(String(status)))."))
         }
     }
 

@@ -63,7 +63,7 @@ enum BankSetupCheck {
         case .http(let status, _) where status == 401 || status == 403:
             return L("Enable Banking doesn't accept this key. Check that the application ID matches the .pem file, and that the application is in Production and active in the Control Panel.")
         case .http(let status, let body) where status == 404 || status == 422 || status == 400:
-            return L("Enable Banking couldn't use this application (\(status)). Check the application in the Control Panel. Details: \(body)")
+            return L("Enable Banking couldn't use this application (\(String(status))). Check the application in the Control Panel. Details: \(body)")
         default:
             return error.localizedDescription
         }

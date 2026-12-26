@@ -172,7 +172,7 @@ enum AutoCategory {
         if let code = MerchantCodes.group(for: mcc),
            let category = category(for: code.categoryNames, in: categories) {
             return Classification(category: category, confidence: code.isClear ? .likely : .unsure,
-                                  reason: L("Merchant code \(mcc) (\(code.description))"))
+                                  reason: L("Merchant code \(String(mcc)) (\(code.description))"))
         }
 
         for rule in rules {
@@ -285,7 +285,7 @@ enum MerchantCodes {
     static func key(for mcc: String) -> String? {
         guard let code = Int(mcc) else { return nil }
         if let group = group(for: mcc) { return group.description }
-        return L("code \(code)")
+        return L("code \(String(code))")
     }
 
     static func title(forKey key: String) -> String {

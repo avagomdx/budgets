@@ -452,10 +452,10 @@
 "Edit category" = "Categorie wijzigen";
 "Edit payment" = "Betaling wijzigen";
 "Edit rule" = "Regel wijzigen";
-"Enable Banking couldn't use this application (%lld). Check the application in the Control Panel. Details: %@" = "Enable Banking kon deze application niet gebruiken (%lld). Controleer de application in het Control Panel. Details: %@";
+"Enable Banking couldn't use this application (%@). Check the application in the Control Panel. Details: %@" = "Enable Banking kon deze application niet gebruiken (%@). Controleer de application in het Control Panel. Details: %@";
 "Enable Banking doesn't accept this key. Check that the application ID matches the .pem file, and that the application is in Production and active in the Control Panel." = "Enable Banking accepteert deze sleutel niet. Controleer of de application ID bij het .pem-bestand hoort, en of de application op Production staat en actief is in het Control Panel.";
 "Enable Banking is a licensed company that connects apps to European banks. A personal application for your own accounts is free." = "Enable Banking is een bedrijf met een vergunning dat apps met Europese banken verbindt. Een persoonlijke application voor je eigen rekeningen is gratis.";
-"Enable Banking returned an error (%lld): %@" = "Enable Banking gaf een fout (%lld): %@";
+"Enable Banking returned an error (%@): %@" = "Enable Banking gaf een fout (%@): %@";
 "Enable Banking sent a response the app didn't understand." = "Enable Banking stuurde een antwoord dat de app niet begreep.";
 "Ends %@ · Connect again" = "Stopt %@ · Koppel opnieuw";
 "Energy" = "Energie";
@@ -648,7 +648,7 @@
 "Interest a year (%)" = "Rente per jaar (%)";
 "Internet & TV" = "Internet en tv";
 "It costs you now" = "Het kost jou nu";
-"it couldn't be stored in the keychain (error %lld)." = "hij kon niet in de sleutelhanger worden bewaard (fout %lld).";
+"it couldn't be stored in the keychain (error %@)." = "hij kon niet in de sleutelhanger worden bewaard (fout %@).";
 "It counts as savings instead of spending." = "Het telt als sparen in plaats van als uitgave.";
 "It counts as savings instead of spending. Later payments to %@ are added by themselves." = "Het telt als sparen in plaats van als uitgave. Latere betalingen aan %@ komen er vanzelf bij.";
 "It goes to" = "Het gaat naar";
@@ -721,7 +721,7 @@
 "Main category" = "Hoofdcategorie";
 "Mark a fixed cost as savings to count it towards this goal automatically." = "Markeer een vaste last als spaargeld om hem vanzelf bij dit doel te laten meetellen.";
 "Mark it as paid when you've paid it; then it comes off your cash." = "Zet hem op betaald als je hebt betaald; dan gaat het van je contante geld af.";
-"Merchant code %lld (%@)" = "Winkelcode %lld (%@)";
+"Merchant code %@ (%@)" = "Winkelcode %@ (%@)";
 "Missing a payment?" = "Mis je een betaling?";
 "Monday after" = "De maandag erna";
 "Money" = "Geld";
