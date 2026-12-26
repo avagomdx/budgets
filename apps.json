@@ -10,6 +10,15 @@
       "bundleIdentifier": "com.anthony.budget",
       "versions": [
         {
+          "version": "1.20.3",
+          "buildVersion": "56",
+          "date": "2026-12-26T15:50:58Z",
+          "localizedDescription": "Payments that went missing now show up, also from banks that don't say who was paid",
+          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.20.3/Budget.ipa",
+          "size": 3259412,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.20.2",
           "buildVersion": "55",
           "date": "2026-12-25T18:12:26Z",
@@ -88,15 +97,6 @@
           "localizedDescription": "Automatic backup to iCloud Drive",
           "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.14.0/Budget.ipa",
           "size": 2636662,
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.13.7",
-          "buildVersion": "46",
-          "date": "2026-12-07T09:08:45Z",
-          "localizedDescription": "Fix weekly spending test: subscript on its own line",
-          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.13.7/Budget.ipa",
-          "size": 2554963,
           "minOSVersion": "17.0"
         }
       ],
