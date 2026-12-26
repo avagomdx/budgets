@@ -43,23 +43,23 @@ enum BankError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .missingAppID:
-            return "Enter your Enable Banking application ID first (Settings → Bank connections)."
+            return L("Enter your Enable Banking application ID first (Settings → Bank connections).")
         case .missingKey:
-            return "Import your Enable Banking private key (.pem) first (Settings → Bank connections)."
+            return L("Import your Enable Banking private key (.pem) first (Settings → Bank connections).")
         case .invalidKey(let reason):
-            return "The private key couldn't be read: \(reason)"
+            return L("The private key couldn't be read: \(reason)")
         case .signingFailed:
-            return "Signing the request with your private key failed."
+            return L("Signing the request with your private key failed.")
         case .http(let status, let body):
-            return "Enable Banking returned an error (\(status)): \(body)"
+            return L("Enable Banking returned an error (\(status)): \(body)")
         case .badResponse:
-            return "Enable Banking sent a response the app didn't understand."
+            return L("Enable Banking sent a response the app didn't understand.")
         case .noCode(let reason):
-            return "The bank didn't complete the connection: \(reason)"
+            return L("The bank didn't complete the connection: \(reason)")
         case .stateMismatch:
-            return "This bank login doesn't match the one the app started. Please try connecting again."
+            return L("This bank login doesn't match the one the app started. Please try connecting again.")
         case .noConnections:
-            return "There's no active bank connection. Connect a bank first, or reconnect one that expired."
+            return L("There's no active bank connection. Connect a bank first, or reconnect one that expired.")
         }
     }
 }
@@ -80,7 +80,7 @@ enum Keychain {
         ]
         let status = SecItemAdd(query as CFDictionary, nil)
         guard status == errSecSuccess else {
-            throw BankError.invalidKey("it couldn't be stored in the keychain (error \(status)).")
+            throw BankError.invalidKey(L("it couldn't be stored in the keychain (error \(status))."))
         }
     }
 
@@ -116,7 +116,7 @@ enum PrivateKeyLoader {
         let isPKCS8 = pem.contains("BEGIN PRIVATE KEY")
         let isPKCS1 = pem.contains("BEGIN RSA PRIVATE KEY")
         guard isPKCS8 || isPKCS1 else {
-            throw BankError.invalidKey("this isn't a PEM private key file.")
+            throw BankError.invalidKey(L("this isn't a PEM private key file."))
         }
         let base64 = pem
             .components(separatedBy: .newlines)
@@ -124,7 +124,7 @@ enum PrivateKeyLoader {
             .joined()
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard let der = Data(base64Encoded: base64, options: .ignoreUnknownCharacters) else {
-            throw BankError.invalidKey("the file contents aren't valid base64.")
+            throw BankError.invalidKey(L("the file contents aren't valid base64."))
         }
         var keyData = der
         if isPKCS8 {
@@ -137,7 +137,7 @@ enum PrivateKeyLoader {
         ]
         var error: Unmanaged<CFError>?
         guard let key = SecKeyCreateWithData(keyData as CFData, attributes as CFDictionary, &error) else {
-            let message = error?.takeRetainedValue().localizedDescription ?? "unknown error"
+            let message = error?.takeRetainedValue().localizedDescription ?? L("unknown error")
             throw BankError.invalidKey(message)
         }
         return key
@@ -150,16 +150,16 @@ enum PrivateKeyLoader {
 
         func readHeader(expectedTag: UInt8) throws -> Int {
             guard index < bytes.count, bytes[index] == expectedTag else {
-                throw BankError.invalidKey("unexpected key structure.")
+                throw BankError.invalidKey(L("unexpected key structure."))
             }
             index += 1
-            guard index < bytes.count else { throw BankError.invalidKey("the key is truncated.") }
+            guard index < bytes.count else { throw BankError.invalidKey(L("the key is truncated.")) }
             var length = Int(bytes[index])
             index += 1
             if length & 0x80 != 0 {
                 let count = length & 0x7F
                 guard count > 0, count <= 4, index + count <= bytes.count else {
-                    throw BankError.invalidKey("the key has an invalid length.")
+                    throw BankError.invalidKey(L("the key has an invalid length."))
                 }
                 length = 0
                 for _ in 0..<count {
@@ -177,7 +177,7 @@ enum PrivateKeyLoader {
         index += algorithmLength
         let keyLength = try readHeader(expectedTag: 0x04)     // OCTET STRING with the PKCS#1 key
         guard index + keyLength <= bytes.count else {
-            throw BankError.invalidKey("the key is truncated.")
+            throw BankError.invalidKey(L("the key is truncated."))
         }
         return Data(bytes[index..<(index + keyLength)])
     }

@@ -189,7 +189,7 @@ final class AutoBackup {
             folderDisplayName = url.lastPathComponent
             lastError = nil
         } catch {
-            lastError = "This folder can't be used: \(error.localizedDescription)"
+            lastError = L("This folder can't be used: \(error.localizedDescription)")
             return
         }
         if backUpNow {
@@ -447,8 +447,8 @@ enum AutoBackupError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .noFolder: return "Choose a folder for the automatic backup first."
-        case .folderGone: return "The backup folder can't be found anymore. Choose it again."
+        case .noFolder: return L("Choose a folder for the automatic backup first.")
+        case .folderGone: return L("The backup folder can't be found anymore. Choose it again.")
         }
     }
 }

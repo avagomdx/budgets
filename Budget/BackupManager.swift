@@ -243,7 +243,7 @@ enum BackupError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .unreadable: return "This file isn't a Budget backup, or it's damaged."
+        case .unreadable: return L("This file isn't a Budget backup, or it's damaged.")
         }
     }
 }

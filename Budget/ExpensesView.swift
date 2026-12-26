@@ -93,24 +93,24 @@ struct ExpensesView: View {
     private func foundText(_ groups: [DayGroup]) -> String {
         let count = groups.reduce(0) { $0 + $1.items.count }
         let spent = groups.reduce(Decimal(0)) { $0 + $1.spent }
-        return (count == 1 ? "1 payment" : "\(count) payments") + " · " + spent.asCurrency + " spent"
-            + (isSearching ? ", in all periods" : "")
+        return (count == 1 ? L("1 payment") : L("\(count) payments")) + " · " + spent.asCurrency + L(" spent")
+            + (isSearching ? L(", in all periods") : "")
     }
 
     private var emptyTitle: String {
-        isSearching || filter.isOn ? "No results" : "No transactions"
+        isSearching || filter.isOn ? L("No results") : L("No transactions")
     }
 
     private var emptyMessage: String {
-        if isSearching { return "Try another name, category or amount." }
-        if filter.isOn { return "Nothing in this period fits the filter." }
+        if isSearching { return L("Try another name, category or amount.") }
+        if filter.isOn { return L("Nothing in this period fits the filter.") }
         return hasBank
-            ? "Payments from your bank show up here. Pull down to check for new ones."
-            : "There are no expenses in this period yet."
+            ? L("Payments from your bank show up here. Pull down to check for new ones.")
+            : L("There are no expenses in this period yet.")
     }
 
     private func fixedBannerTitle(_ count: Int) -> String {
-        count == 1 ? "1 imported payment is a fixed cost" : "\(count) imported payments are fixed costs"
+        count == 1 ? L("1 imported payment is a fixed cost") : L("\(count) imported payments are fixed costs")
     }
 
     var body: some View {
@@ -222,7 +222,7 @@ struct ExpensesView: View {
             .navigationDestination(isPresented: $showingImport) {
                 TransactionImportView()
             }
-            .searchable(text: $searchText, prompt: "Name, category, note or amount")
+            .searchable(text: $searchText, prompt: L("Name, category, note or amount"))
             .sheet(item: $editing) { expense in
                 ExpenseFormView(expense: expense)
             }
@@ -291,8 +291,8 @@ struct ExpensesView: View {
         do {
             let added = try await BankSync.importPeriod(start: period.startDate, end: period.endDate, context: context)
             fetchResult = added == 0
-                ? "Nothing new to check: everything from your bank in this period is here."
-                : (added == 1 ? "1 new payment" : "\(added) new payments") + " to check, at the top of the list."
+                ? L("Nothing new to check: everything from your bank in this period is here.")
+                : (added == 1 ? L("1 new payment") : L("\(added) new payments")) + L(" to check, at the top of the list.")
         } catch {
             fetchResult = error.localizedDescription
         }
@@ -385,8 +385,8 @@ struct ExpensesView: View {
     private func selectionBar(_ groups: [DayGroup]) -> some View {
         let chosen = selection(in: groups)
         return VStack(spacing: 10) {
-            Text(chosen.isEmpty ? "Tap the payments you want to change"
-                 : "\(chosen.count) selected · " + chosen.reduce(Decimal(0)) { $0 + $1.money }.asCurrency)
+            Text(chosen.isEmpty ? L("Tap the payments you want to change")
+                 : L("\(chosen.count) selected · ") + chosen.reduce(Decimal(0)) { $0 + $1.money }.asCurrency)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
@@ -475,7 +475,7 @@ struct PaymentFilter: Equatable {
     var isOn: Bool { category != nil || !account.isEmpty }
 
     var title: String {
-        [category?.name, account == Self.cash ? "Cash" : account]
+        [category?.name, account == Self.cash ? L("Cash") : account]
             .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 

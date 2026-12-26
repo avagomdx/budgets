@@ -148,12 +148,12 @@ enum BankSync {
             progress.start(banks: banks, checksFixedCosts: checksFixedCosts)
         }
         progress.complete(SyncProgress.prepareID,
-                          detail: "Getting payments since " + fetchFrom.formatted(.dateTime.day().month(.wide)))
+                          detail: L("Getting payments since ") + fetchFrom.formatted(.dateTime.day().month(.wide)))
 
         do {
             let all = try await BankLink.fetchTransactions(context: context, from: fetchFrom, includePending: true,
                                                            onProgress: { progress.follow($0) })
-            progress.begin(SyncProgress.sortID, detail: "Finding categories and fixed costs")
+            progress.begin(SyncProgress.sortID, detail: L("Finding categories and fixed costs"))
             // A moment to show that: the sorting itself keeps the screen busy.
             try? await Task.sleep(for: .milliseconds(80))
             // Everything below works with booked payments; pending ones are handled at the end.
@@ -189,17 +189,17 @@ enum BankSync {
                                      ownIBANs: fetched.ownIBANs, plannedIDs: plannedIDs,
                                      withdrawalIDs: withdrawalIDs, context: context)
             UserDefaults.standard.set(Date.now.timeIntervalSince1970, forKey: lastSyncKey)
-            progress.complete(SyncProgress.sortID, detail: added == 0 ? "Nothing new" : SyncProgress.countText(added))
+            progress.complete(SyncProgress.sortID, detail: added == 0 ? L("Nothing new") : SyncProgress.countText(added))
 
             progress.begin(SyncProgress.balanceID)
             if await Money.refreshBankBalance(context: context) {
                 progress.complete(SyncProgress.balanceID)
             } else {
-                progress.fail(SyncProgress.balanceID, detail: "The bank didn't give the balance this time.")
+                progress.fail(SyncProgress.balanceID, detail: L("The bank didn't give the balance this time."))
             }
             Notifications.checkBudgets(context: context)
             AccountCheck.notify(context: context)
-            progress.begin(SyncProgress.fixedCostsID, detail: "Looking for changed prices, once a week")
+            progress.begin(SyncProgress.fixedCostsID, detail: L("Looking for changed prices, once a week"))
             if !background {
                 await runWeeklyMonitorIfDue(context: context)
             }
@@ -351,10 +351,10 @@ enum BankSync {
         let count = result.changes.count + result.newPayments.count
         guard count > 0 else { return }
         Notifications.send(id: "fixed-cost-monitor",
-                           title: "Your fixed costs changed",
+                           title: L("Your fixed costs changed"),
                            body: count == 1
-                               ? "1 fixed cost changed or is new. Open Budget to check it."
-                               : "\(count) fixed costs changed or are new. Open Budget to check them.")
+                               ? L("1 fixed cost changed or is new. Open Budget to check it.")
+                               : L("\(count) fixed costs changed or are new. Open Budget to check them."))
     }
 }
 
@@ -817,8 +817,8 @@ enum Notifications {
             var components = calendar.dateComponents([.year, .month, .day], from: current.endDate)
             components.hour = 9
             let content = UNMutableNotificationContent()
-            content.title = "It's payday"
-            content.body = "Open Budget to check your income and fixed costs for the new period."
+            content.title = L("It's payday")
+            content.body = L("Open Budget to check your income and fixed costs for the new period.")
             content.sound = .default
             let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
             center.add(UNNotificationRequest(identifier: "payday", content: content, trigger: trigger))
@@ -829,8 +829,8 @@ enum Notifications {
             components.weekday = 1  // Sunday
             components.hour = 18
             let content = UNMutableNotificationContent()
-            content.title = "Your week in Budget"
-            content.body = SurvivalNumbers.summary(context: context) ?? "Open Budget to see how you're doing."
+            content.title = L("Your week in Budget")
+            content.body = SurvivalNumbers.summary(context: context) ?? L("Open Budget to see how you're doing.")
             content.sound = .default
             let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
             center.add(UNNotificationRequest(identifier: "weekly-summary", content: content, trigger: trigger))
@@ -853,7 +853,7 @@ enum Notifications {
             components.hour = 10
             guard let fireDate = calendar.date(from: components), fireDate > .now else { continue }
             let content = UNMutableNotificationContent()
-            content.title = "Connect \(first.bankName) again"
+            content.title = L("Connect \(first.bankName) again")
             content.body = BankAccess.text(for: first, now: fireDate)
             content.sound = .default
             let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
@@ -879,8 +879,8 @@ enum Notifications {
             components.hour = 9
             guard let fireDate = calendar.date(from: components), fireDate > .now else { continue }
             let content = UNMutableNotificationContent()
-            content.title = "Keep \(template.name)?"
-            content.body = "You can cancel until \(last.shortDayTitle). It costs \(FixedCostMonitor.yearlyAmount(template).asCurrency) a year."
+            content.title = L("Keep \(template.name)?")
+            content.body = L("You can cancel until \(last.shortDayTitle). It costs \(FixedCostMonitor.yearlyAmount(template).asCurrency) a year.")
             content.sound = .default
             let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
             center.add(UNNotificationRequest(identifier: "cancel-" + template.key, content: content, trigger: trigger))
@@ -900,8 +900,8 @@ enum Notifications {
             components.hour = 9
             guard let fireDate = calendar.date(from: components), fireDate > .now else { continue }
             let content = UNMutableNotificationContent()
-            content.title = "Tomorrow: " + payment.name
-            content.body = "You planned to pay " + payment.money.asCurrency + ". It's already deducted from what you have left."
+            content.title = L("Tomorrow: ") + payment.name
+            content.body = L("You planned to pay ") + payment.money.asCurrency + L(". It's already deducted from what you have left.")
             content.sound = .default
             let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
             center.add(UNNotificationRequest(identifier: "planned-" + payment.key, content: content, trigger: trigger))
@@ -947,13 +947,13 @@ enum Notifications {
                 let content = UNMutableNotificationContent()
                 let when: String
                 switch daysBefore {
-                case 0: when = "Today"
-                case 1: when = "Tomorrow"
-                default: when = "In \(daysBefore) days"
+                case 0: when = L("Today")
+                case 1: when = L("Tomorrow")
+                default: when = L("In \(daysBefore) days")
                 }
                 content.title = "\(when): \(template.name)"
-                let verb = template.isSavings ? "goes to savings" : "will be charged"
-                content.body = "\(template.money.asCurrency) \(verb) on \(date.shortDayTitle)."
+                let verb = template.isSavings ? L("goes to savings") : L("will be charged")
+                content.body = L("\(template.money.asCurrency) \(verb) on \(date.shortDayTitle).")
                 content.sound = .default
                 let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
                 let id = fixedCostPrefix + template.key + "-" + date.formatted(stamp)
@@ -1001,11 +1001,11 @@ enum Notifications {
             guard !sent.contains(key) else { continue }
             sent.insert(key)
             if level == 100 {
-                send(id: key, title: "\(category.name): budget used up",
-                     body: "You've spent \(spent.asCurrency) of \(budget.asCurrency) this period.")
+                send(id: key, title: L("\(category.name): budget used up"),
+                     body: L("You've spent \(spent.asCurrency) of \(budget.asCurrency) this period."))
             } else {
-                send(id: key, title: "\(category.name): 80% of your budget",
-                     body: "\((budget - spent).asCurrency) left of \(budget.asCurrency) this period.")
+                send(id: key, title: L("\(category.name): 80% of your budget"),
+                     body: L("\((budget - spent).asCurrency) left of \(budget.asCurrency) this period."))
             }
         }
         defaults.set(Array(sent.suffix(500)), forKey: sentBudgetAlertsKey)
@@ -1054,10 +1054,10 @@ enum Insights {
             let change = (expected - average).fraction(of: average)
             guard abs(change) >= 0.3, abs(expected - average) >= 20 else { continue }
             let percent = Int((abs(change) * 100).rounded())
-            let prefix = current.isCurrent ? "on track for" : "spent"
+            let prefix = current.isCurrent ? L("on track for") : L("spent")
             let text = change > 0
-                ? "\(category.name): \(prefix) \(expected.asCurrency), \(percent)% more than usual (\(average.asCurrency))"
-                : "\(category.name): \(prefix) \(expected.asCurrency), \(percent)% less than usual (\(average.asCurrency))"
+                ? L("\(category.name): \(prefix) \(expected.asCurrency), \(percent)% more than usual (\(average.asCurrency))")
+                : L("\(category.name): \(prefix) \(expected.asCurrency), \(percent)% less than usual (\(average.asCurrency))")
             results.append((abs(expected - average), text))
         }
         return results.sorted { $0.difference > $1.difference }.prefix(3).map { $0.text }

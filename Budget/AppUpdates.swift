@@ -49,7 +49,7 @@ final class AppUpdates {
         guard let (data, response) = try? await URLSession.shared.data(for: request),
               (response as? HTTPURLResponse)?.statusCode == 200,
               let latest = Self.latest(in: data) else {
-            lastError = "Couldn't check for updates. Check your internet and try again."
+            lastError = L("Couldn't check for updates. Check your internet and try again.")
             return
         }
         lastError = nil

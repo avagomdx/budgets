@@ -63,23 +63,23 @@ enum IncomingKind: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .payback: return "Paid back to you"
-        case .income: return "Salary or regular income"
-        case .extra: return "Extra income"
-        case .cash: return "Cash I deposited"
-        case .refund: return "Refund from a shop"
-        case .transfer: return "Don't count it"
+        case .payback: return L("Paid back to you")
+        case .income: return L("Salary or regular income")
+        case .extra: return L("Extra income")
+        case .cash: return L("Cash I deposited")
+        case .refund: return L("Refund from a shop")
+        case .transfer: return L("Don't count it")
         }
     }
 
     var explanation: String {
         switch self {
-        case .payback: return "Someone's part of something you paid. Only your own part keeps counting."
-        case .income: return "Already counted in your period's income."
-        case .extra: return "Adds to what you can spend this period."
-        case .cash: return "Comes off your cash. Your bank balance already includes it."
-        case .refund: return "Lowers what you spent in a category."
-        case .transfer: return "For example from your own savings. Not counted anywhere."
+        case .payback: return L("Someone's part of something you paid. Only your own part keeps counting.")
+        case .income: return L("Already counted in your period's income.")
+        case .extra: return L("Adds to what you can spend this period.")
+        case .cash: return L("Comes off your cash. Your bank balance already includes it.")
+        case .refund: return L("Lowers what you spent in a category.")
+        case .transfer: return L("For example from your own savings. Not counted anywhere.")
         }
     }
 
@@ -97,12 +97,12 @@ enum IncomingKind: String, CaseIterable, Identifiable {
     /// Short label in the transaction list.
     var shortTitle: String {
         switch self {
-        case .payback: return "Paid back"
-        case .income: return "Income"
-        case .extra: return "Extra income"
-        case .cash: return "Cash deposited"
-        case .refund: return "Refund"
-        case .transfer: return "Not counted"
+        case .payback: return L("Paid back")
+        case .income: return L("Income")
+        case .extra: return L("Extra income")
+        case .cash: return L("Cash deposited")
+        case .refund: return L("Refund")
+        case .transfer: return L("Not counted")
         }
     }
 }
@@ -302,7 +302,7 @@ extension IncomingPayments {
     /// Someone paid you back in cash: it's added to your cash and counts for the payment.
     static func addCashPayback(_ amount: Decimal, for expense: Expense, context: ModelContext) {
         guard amount > 0 else { return }
-        let payment = IncomingPayment(externalID: cashPrefix + UUID().uuidString, name: "Cash", amount: amount,
+        let payment = IncomingPayment(externalID: cashPrefix + UUID().uuidString, name: L("Cash"), amount: amount,
                                       date: .now, accountName: "", details: "")
         context.insert(payment)
         context.insert(CashWithdrawal(externalID: paybackCashPrefix + payment.externalID, amount: amount,
@@ -357,7 +357,7 @@ struct IncomingRow: View {
             CategoryIcon(icon: payment.kind?.icon ?? "arrow.down.circle.fill",
                          color: payment.needsCheck ? .orange : .green)
             VStack(alignment: .leading, spacing: 2) {
-                Text(payment.name.isEmpty ? "Incoming" : payment.name)
+                Text(payment.name.isEmpty ? L("Incoming") : payment.name)
                     .lineLimit(1)
                 Group {
                     if let kind = payment.kindText {

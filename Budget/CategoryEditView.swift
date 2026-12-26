@@ -172,7 +172,7 @@ struct CategoryEditView: View {
             HStack {
                 Text("Budget")
                 Spacer()
-                AmountField(placeholder: "None", text: Binding(get: { budgetText ?? "" }, set: { budgetText = $0 }))
+                AmountField(placeholder: L("None"), text: Binding(get: { budgetText ?? "" }, set: { budgetText = $0 }))
                     .focused($budgetFocused)
                     .frame(maxWidth: 150)
             }
@@ -193,7 +193,7 @@ struct CategoryEditView: View {
             }
         } header: {
             if let targetPeriod {
-                Text("Budget · " + AppFormat.periodTitle(start: targetPeriod.startDate, lastDay: targetPeriod.lastDay))
+                Text(L("Budget · ") + AppFormat.periodTitle(start: targetPeriod.startDate, lastDay: targetPeriod.lastDay))
             } else {
                 Text("Budget")
             }
@@ -230,7 +230,7 @@ struct CategoryEditView: View {
         context.saveOrReport()
         SpendingHistory.shared.touch()
         Haptics.success()
-        Toast.shared.show(category == nil ? "\(trimmedName) added" : "\(trimmedName) saved", icon: icon, color: target.color)
+        Toast.shared.show(category == nil ? L("\(trimmedName) added") : L("\(trimmedName) saved"), icon: icon, color: target.color)
         onSave?(target)
         dismiss()
     }

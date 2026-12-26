@@ -238,14 +238,14 @@ struct ExpenseFormView: View {
 
     /// "Add $12.50 to Groceries": what the button at the bottom does.
     private var addTitle: String {
-        guard let amount else { return "Add payment" }
-        guard let selectedCategory else { return "Add " + amount.asCurrency }
-        return "Add " + amount.asCurrency + " to " + selectedCategory.name
+        guard let amount else { return L("Add payment") }
+        guard let selectedCategory else { return L("Add ") + amount.asCurrency }
+        return L("Add ") + amount.asCurrency + L(" to ") + selectedCategory.name
     }
 
     private var navigationTitle: String {
-        if isFromBank { return "Payment" }
-        return isEditing ? "Edit payment" : "New payment"
+        if isFromBank { return L("Payment") }
+        return isEditing ? L("Edit payment") : L("New payment")
     }
 
     /// Paid for others too? Who paid back is on its own screen.
@@ -391,8 +391,8 @@ struct ExpenseFormView: View {
             HStack(spacing: 6) {
                 fieldIcon("calendar")
                     .padding(.trailing, 6)
-                dayChip("Today", daysAgo: 0)
-                dayChip("Yesterday", daysAgo: 1)
+                dayChip(L("Today"), daysAgo: 0)
+                dayChip(L("Yesterday"), daysAgo: 1)
                 Spacer(minLength: 0)
                 DatePicker("Date", selection: $date, displayedComponents: .date)
                     .labelsHidden()
@@ -568,7 +568,7 @@ struct ExpenseFormView: View {
         Notifications.checkBudgets(context: context)
         lastCategoryName = selectedCategory.name
         Haptics.success()
-        Toast.shared.show(isEditing ? "Payment saved" : amount.asCurrency + " added to " + selectedCategory.name,
+        Toast.shared.show(isEditing ? L("Payment saved") : amount.asCurrency + L(" added to ") + selectedCategory.name,
                           icon: isEditing ? "checkmark.circle.fill" : selectedCategory.icon,
                           color: isEditing ? .green : selectedCategory.color)
         if let offer {

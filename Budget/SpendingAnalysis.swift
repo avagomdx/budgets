@@ -171,7 +171,7 @@ enum SpendingAnalysis {
                                     amount: share.amount, name: expense.title,
                                     merchantKey: MerchantKey.make(expense.note),
                                     source: .expense(expense), category: share.category, confidence: .certain,
-                                    reason: "Expense"))
+                                    reason: L("Expense")))
             }
         }
 
@@ -194,7 +194,7 @@ enum SpendingAnalysis {
                                 name: names[key] ?? NiceName.make(payment.name), merchantKey: key, source: .bank(payment),
                                 category: classification?.category,
                                 confidence: classification?.confidence ?? .unsure,
-                                reason: classification?.reason ?? "No category found"))
+                                reason: classification?.reason ?? L("No category found")))
         }
         return result.sorted { $0.date > $1.date }
     }

@@ -135,7 +135,7 @@ struct CategoryPeriodPaymentsView: View {
                 ForEach(counted) { entry in
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(entry.name.isEmpty ? "Payment" : entry.name).lineLimit(1)
+                            Text(entry.name.isEmpty ? L("Payment") : entry.name).lineLimit(1)
                             Text(entry.date.dayTitle + (entry.isExpense ? "" : " · " + entry.reason))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
@@ -154,7 +154,7 @@ struct CategoryPeriodPaymentsView: View {
                     }
                 }
             } header: {
-                Text("Payments · " + counted.reduce(Decimal(0)) { $0 + $1.amount }.asCurrency)
+                Text(L("Payments · ") + counted.reduce(Decimal(0)) { $0 + $1.amount }.asCurrency)
             } footer: {
                 Text("Touch and hold a payment from your history to put that shop in another category.")
             }
@@ -182,7 +182,7 @@ struct PaymentCheckRow: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(name.isEmpty ? "Payment" : name).lineLimit(1)
+                    Text(name.isEmpty ? L("Payment") : name).lineLimit(1)
                     Text(detail)
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -278,8 +278,8 @@ struct CheckPaymentsView: View {
                 Section {
                     ForEach(shops) { shop in
                         PaymentCheckRow(name: shop.name,
-                                        detail: (shop.count == 1 ? "1 payment" : "\(shop.count) payments")
-                                            + " · last " + shop.last.formatted(.dateTime.day().month(.abbreviated))
+                                        detail: (shop.count == 1 ? L("1 payment") : L("\(shop.count) payments"))
+                                            + L(" · last ") + shop.last.formatted(.dateTime.day().month(.abbreviated))
                                             + " · " + shop.reason,
                                         amount: shop.total, merchantKey: shop.id, suggested: shop.suggested,
                                         categories: categories)
@@ -289,7 +289,7 @@ struct CheckPaymentsView: View {
                 }
             }
         }
-        .navigationTitle(category.map { "Uncertain · " + $0.name } ?? "Uncertain shops")
+        .navigationTitle(category.map { L("Uncertain · ") + $0.name } ?? L("Uncertain shops"))
         .navigationBarTitleDisplayMode(.inline)
     }
 
@@ -363,8 +363,8 @@ struct SuggestBudgetsView: View {
                                     Text("\(budgetText(period.baseBudget(for: category))) → \(budgetText(suggestion.amount))")
                                         .font(.subheadline.weight(.medium))
                                         .monospacedDigit()
-                                    Text("Spent \(suggestion.low.asCurrency) – \(suggestion.high.asCurrency) per period"
-                                         + (suggestion.toCheckCount > 0 ? " · \(suggestion.toCheckCount) uncertain" : ""))
+                                    Text(L("Spent \(suggestion.low.asCurrency) – \(suggestion.high.asCurrency) per period")
+                                         + (suggestion.toCheckCount > 0 ? L(" · \(suggestion.toCheckCount) uncertain") : ""))
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }
@@ -372,7 +372,7 @@ struct SuggestBudgetsView: View {
                         }
                     }
                 } header: {
-                    Text("Suggested for " + AppFormat.periodTitle(start: period.startDate, lastDay: period.lastDay))
+                    Text(L("Suggested for ") + AppFormat.periodTitle(start: period.startDate, lastDay: period.lastDay))
                 } footer: {
                     Text("Each suggestion is the middle of what you spent in your last full periods, rounded up. Settle uncertain shops first for better suggestions.")
                 }
@@ -411,7 +411,7 @@ struct SuggestBudgetsView: View {
     }
 
     private func budgetText(_ amount: Decimal) -> String {
-        amount > 0 ? amount.asCurrency : "None"
+        amount > 0 ? amount.asCurrency : L("None")
     }
 }
 
@@ -441,7 +441,7 @@ struct ShopTypesView: View {
             guard let key = MerchantCodes.key(for: payment.mcc) else { continue }
             var stat = result[key, default: Stat()]
             stat.count += 1
-            let name = payment.name.isEmpty ? "Payment" : payment.name
+            let name = payment.name.isEmpty ? L("Payment") : payment.name
             stat.names[name, default: 0] += 1
             result[key] = stat
         }
@@ -498,7 +498,7 @@ struct ShopTypesView: View {
                 Text(title)
                 Spacer()
                 Picker(title, selection: Binding(get: { choices[key] ?? "auto" }, set: { set($0, for: key) })) {
-                    Text(automatic.map { "Automatic (\($0))" } ?? "Automatic (none)").tag("auto")
+                    Text(automatic.map { L("Automatic (\($0))") } ?? L("Automatic (none)")).tag("auto")
                     Text("Ask me").tag("ask")
                     ForEach(categories) { category in
                         Text(category.name).tag("category:" + category.name)
@@ -507,7 +507,7 @@ struct ShopTypesView: View {
                 .pickerStyle(.menu)
                 .labelsHidden()
             }
-            let usage = stat.map { ($0.count == 1 ? "1 payment" : "\($0.count) payments") + " · " + $0.examples }
+            let usage = stat.map { ($0.count == 1 ? L("1 payment") : L("\($0.count) payments")) + " · " + $0.examples }
             let detail = [codes, usage].compactMap { $0 }.joined(separator: " · ")
             if !detail.isEmpty {
                 Text(detail)

@@ -88,7 +88,7 @@ struct GoalRow: View {
                 Text("\(progress.asCurrency) of \(goal.target.asCurrency)")
                 Spacer()
                 if isCompact {
-                    Text((goal.target - progress).asCurrency + " to go")
+                    Text((goal.target - progress).asCurrency + L(" to go"))
                 } else if let needed = GoalMath.neededPerPeriod(for: goal, progress: progress), needed > 0 {
                     Text("\(needed.asCurrency) per period needed")
                 } else if let deadline = goal.deadline {
@@ -189,7 +189,7 @@ struct GoalEditView: View {
                 if goal != nil, accountUID.isEmpty {
                     Section {
                         HStack {
-                            AmountField(placeholder: "Amount", text: $addText)
+                            AmountField(placeholder: L("Amount"), text: $addText)
                             Button("Add") {
                                 if let amount = addText.parsedAmount {
                                     let current = savedText.parsedNonNegativeAmount ?? 0
@@ -285,7 +285,7 @@ struct GoalEditView: View {
                 }
                 if accountUID.isEmpty {
                     ForEach(transferKeys, id: \.self) { key in
-                        Label("Payments to " + key.capitalized, systemImage: "arrow.right.circle")
+                        Label(L("Payments to ") + key.capitalized, systemImage: "arrow.right.circle")
                     }
                     .onDelete { transferKeys.remove(atOffsets: $0) }
                     Button {

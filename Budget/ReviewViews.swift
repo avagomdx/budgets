@@ -67,8 +67,8 @@ enum PaymentActions {
             expense.needsReview = false
         }
         context.saveOrReport()
-        Toast.shared.show("\(expenses.count) in \(category.name)", icon: category.icon, color: category.color,
-                          actionTitle: "Undo") {
+        Toast.shared.show(L("\(expenses.count) in \(category.name)"), icon: category.icon, color: category.color,
+                          actionTitle: L("Undo")) {
             for (expense, old, review) in before where expense.modelContext != nil {
                 expense.category = old.flatMap { $0.modelContext == nil ? nil : $0 }
                 expense.needsReview = review
@@ -111,7 +111,7 @@ struct RuleOfferDialog: ViewModifier {
     @Environment(\.modelContext) private var context
 
     func body(content: Content) -> some View {
-        content.confirmationDialog(offer.map { "Always put \($0.merchant) in \($0.category.name)?" } ?? "",
+        content.confirmationDialog(offer.map { L("Always put \($0.merchant) in \($0.category.name)?") } ?? "",
                                    isPresented: Binding(get: { offer != nil }, set: { if !$0 { offer = nil } }),
                                    titleVisibility: .visible, presenting: offer) { item in
             Button("Always") {
@@ -169,7 +169,7 @@ struct ToCheckSection: View {
     @State private var confirmingAll = false
 
     private var headerTitle: String {
-        "To check (\(items.count))"
+        L("To check (\(items.count))")
     }
 
     var body: some View {
@@ -204,7 +204,7 @@ struct ToCheckSection: View {
                         context.saveOrReport()
                     }
                     Haptics.success()
-                    Toast.shared.show("All checked")
+                    Toast.shared.show(L("All checked"))
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
@@ -300,7 +300,7 @@ struct ToCheckSection: View {
         ShopTrust.shared.offer = trust
         if isLast {
             Haptics.success()
-            Toast.shared.show("All checked")
+            Toast.shared.show(L("All checked"))
         } else {
             Haptics.light()
         }
@@ -379,7 +379,7 @@ struct TransactionKindActions: ViewModifier {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: { item in
-                Text(item.title + " · " + item.money.asCurrency + ". It won't be counted as an expense.")
+                Text(item.title + " · " + item.money.asCurrency + L(". It won't be counted as an expense."))
             }
             .sheet(item: $markingFixed, onDismiss: { onDone?() }) { item in
                 MarkFixedCostView(expense: item)
@@ -404,14 +404,14 @@ struct ReviewBanner: View {
     let count: Int
 
     private var title: String {
-        count == 1 ? "1 new payment to check" : "\(count) new payments to check"
+        count == 1 ? L("1 new payment to check") : L("\(count) new payments to check")
     }
 
     var body: some View {
         NavigationLink {
             ReviewView()
         } label: {
-            IconLabel(title, icon: "tray.full.fill", color: .orange, subtitle: "Check the categories")
+            IconLabel(title, icon: "tray.full.fill", color: .orange, subtitle: L("Check the categories"))
                 .fontWeight(.medium)
         }
     }
@@ -473,8 +473,8 @@ struct RuleRow: View {
     private var condition: String {
         switch rule.limit {
         case .any: return ""
-        case .under: return " · under " + rule.limitMoney.asCurrency
-        case .over: return " · over " + rule.limitMoney.asCurrency
+        case .under: return L(" · under ") + rule.limitMoney.asCurrency
+        case .over: return L(" · over ") + rule.limitMoney.asCurrency
         }
     }
 
@@ -483,7 +483,7 @@ struct RuleRow: View {
             CategoryIcon(category: rule.category, size: 30)
             VStack(alignment: .leading, spacing: 2) {
                 Text("\"\(rule.pattern)\"" + condition)
-                Text(rule.category?.name ?? "No category")
+                Text(rule.category?.name ?? L("No category"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -612,7 +612,7 @@ struct MarkFixedCostView: View {
 
     init(expense: Expense) {
         self.expense = expense
-        merchantName = expense.note.isEmpty ? "this merchant" : expense.title
+        merchantName = expense.note.isEmpty ? L("this merchant") : expense.title
         merchantKey = MerchantKey.make(expense.note)
         amount = expense.money
         date = expense.date
@@ -620,7 +620,7 @@ struct MarkFixedCostView: View {
     }
 
     private var newCostTitle: String {
-        "Add as new monthly fixed cost (" + amount.asCurrency + ")"
+        L("Add as new monthly fixed cost (") + amount.asCurrency + ")"
     }
 
     var body: some View {
@@ -685,7 +685,7 @@ struct MarkFixedCostView: View {
 
     private func addNewFixedCost() {
         let order = (templates.map(\.sortOrder).max() ?? -1) + 1
-        let name = merchantKey.isEmpty ? "New fixed cost" : merchantName
+        let name = merchantKey.isEmpty ? L("New fixed cost") : merchantName
         let template = FixedCostTemplate(name: name, amount: amount, frequency: .monthly, mode: .whenDue,
                                          anchorDate: date, isSavings: false, sortOrder: order)
         template.addBankKey(merchantKey)

@@ -47,9 +47,9 @@ struct AddExpenseIntent: AppIntent {
 
         let message: String
         if let category {
-            message = "Added \(rounded.realCurrency) to \(category.name)."
+            message = L("Added \(rounded.realCurrency) to \(category.name).")
         } else {
-            message = "Added \(rounded.realCurrency). You can pick a category in the app."
+            message = L("Added \(rounded.realCurrency). You can pick a category in the app.")
         }
         return .result(dialog: IntentDialog(stringLiteral: message))
     }
@@ -68,7 +68,7 @@ struct LeftToSpendIntent: AppIntent {
         }
         let context = ModelContext(container)
         // The same numbers as on Home.
-        let message = AppFormat.withAmounts { SurvivalNumbers.summary(context: context) } ?? "Open Budget to set up your first period."
+        let message = AppFormat.withAmounts { SurvivalNumbers.summary(context: context) } ?? L("Open Budget to set up your first period.")
         return .result(dialog: IntentDialog(stringLiteral: message))
     }
 }
@@ -92,5 +92,5 @@ struct BudgetShortcuts: AppShortcutsProvider {
 /// Siri can't use Budget while its data can't be opened (changes would be lost).
 struct StoreUnavailable: LocalizedError {
     let reason: String
-    var errorDescription: String? { "Open Budget first: it couldn't open your data." }
+    var errorDescription: String? { L("Open Budget first: it couldn't open your data.") }
 }

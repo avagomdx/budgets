@@ -31,8 +31,8 @@ struct HistorySections: View {
     }
 
     private func leftTitle(for period: BudgetPeriod) -> String {
-        if period.isUpcoming { return "Left to spend (planned)" }
-        return period.isCurrent ? "Left so far" : "Left over"
+        if period.isUpcoming { return L("Left to spend (planned)") }
+        return period.isCurrent ? L("Left so far") : L("Left over")
     }
 
     var body: some View {
@@ -45,37 +45,37 @@ struct HistorySections: View {
         let period = block.period
         return Section {
             if block.carried != 0 {
-                AmountRow(title: "From last period", amount: block.carried)
+                AmountRow(title: L("From last period"), amount: block.carried)
             }
             NavigationLink {
                 PeriodIncomeView(period: period)
             } label: {
-                AmountRow(title: "Income", amount: period.totalIncome, sign: "+ ")
+                AmountRow(title: L("Income"), amount: period.totalIncome, sign: "+ ")
             }
             NavigationLink {
                 PeriodFixedCostsView(period: period)
             } label: {
-                AmountRow(title: "Fixed costs", subtitle: savingsNote(for: period),
+                AmountRow(title: L("Fixed costs"), subtitle: savingsNote(for: period),
                           amount: period.totalFixedCosts, sign: "− ")
             }
             if period.totalPlanned > 0 {
                 NavigationLink {
                     PlannedPaymentsView(period: period)
                 } label: {
-                    AmountRow(title: "Planned payments", amount: period.totalPlanned, sign: "− ")
+                    AmountRow(title: L("Planned payments"), amount: period.totalPlanned, sign: "− ")
                 }
             }
             NavigationLink {
                 PeriodPaymentsView(period: period)
             } label: {
-                AmountRow(title: "Spent", amount: block.spent, sign: "− ")
+                AmountRow(title: L("Spent"), amount: block.spent, sign: "− ")
             }
             AmountRow(title: leftTitle(for: period), amount: block.left,
                       color: block.left < 0 ? Color.red : Color.primary)
                 .fontWeight(.semibold)
             if !period.isCurrent && !period.isUpcoming {
-                AmountRow(title: "This period on its own",
-                          subtitle: "Income minus everything that went out",
+                AmountRow(title: L("This period on its own"),
+                          subtitle: L("Income minus everything that went out"),
                           amount: block.result,
                           color: block.result < 0 ? Color.red : Color.green)
                 NavigationLink("Look back") { LookBackView(period: period) }
@@ -94,7 +94,7 @@ struct HistorySections: View {
     }
 
     private func savingsNote(for period: BudgetPeriod) -> String? {
-        period.totalSavings > 0 ? "incl. " + period.totalSavings.asCurrency + " savings" : nil
+        period.totalSavings > 0 ? L("incl. ") + period.totalSavings.asCurrency + L(" savings") : nil
     }
 }
 

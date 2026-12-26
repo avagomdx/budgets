@@ -16,7 +16,7 @@ struct HomeAssistantSection: View {
                 LabeledContent {
                     Text(status)
                 } label: {
-                    IconLabel("Home Assistant", icon: "house.fill", color: .cyan)
+                    IconLabel(L("Home Assistant"), icon: "house.fill", color: .cyan)
                 }
             }
         } footer: {
@@ -26,8 +26,8 @@ struct HomeAssistantSection: View {
 
     private var status: String {
         _ = connectionChanged
-        guard HomeAssistant.isConnected else { return "Off" }
-        return enabled ? "On" : "Paused"
+        guard HomeAssistant.isConnected else { return L("Off") }
+        return enabled ? L("On") : L("Paused")
     }
 }
 
@@ -98,9 +98,9 @@ struct HomeAssistantSettingsView: View {
 
     private var stepsSection: some View {
         Section {
-            step(1, "Check the address of Home Assistant below.")
-            step(2, "Tap Log in to Home Assistant, and log in with your Home Assistant username and password.")
-            step(3, "In Tessera: add a Custom card tile with sensor.budget_card_overview.")
+            step(1, L("Check the address of Home Assistant below."))
+            step(2, L("Tap Log in to Home Assistant, and log in with your Home Assistant username and password."))
+            step(3, L("In Tessera: add a Custom card tile with sensor.budget_card_overview."))
         } header: {
             Text("How it works")
         } footer: {
@@ -180,7 +180,7 @@ struct HomeAssistantSettingsView: View {
             if let result {
                 Text(result)
                     .font(.footnote)
-                    .foregroundStyle(result == "Sent." ? Color.secondary : Color.red)
+                    .foregroundStyle(result == L("Sent.") ? Color.secondary : Color.red)
             } else if !lastError.isEmpty {
                 Text(lastError)
                     .font(.footnote)
@@ -249,7 +249,7 @@ struct HomeAssistantSettingsView: View {
     }
 
     private var shownCategoriesText: String {
-        hiddenCategories.isEmpty ? "All" : "Your choice"
+        hiddenCategories.isEmpty ? L("All") : L("Your choice")
     }
 
     private func step(_ number: Int, _ text: String) -> some View {
@@ -270,11 +270,11 @@ struct HomeAssistantSettingsView: View {
         Task {
             defer { working = false }
             guard let base = await HomeAssistant.reachableBase() else {
-                result = "Budget can't reach Home Assistant. Check the address, that your iPhone is on your Wi-Fi, and that Budget may use the local network (iPhone Settings → Privacy & Security → Local Network)."
+                result = L("Budget can't reach Home Assistant. Check the address, that your iPhone is on your Wi-Fi, and that Budget may use the local network (iPhone Settings → Privacy & Security → Local Network).")
                 return
             }
             guard let login = HomeAssistant.login(base: base) else {
-                result = "Check the address of Home Assistant."
+                result = L("Check the address of Home Assistant.")
                 return
             }
             do {
@@ -299,7 +299,7 @@ struct HomeAssistantSettingsView: View {
             working = false
             if problem == nil {
                 token = ""
-                result = "Sent."
+                result = L("Sent.")
             } else if HomeAssistant.isConnected {
                 // Connected, but the first numbers didn't arrive: shown in the connected screen.
                 token = ""
@@ -316,7 +316,7 @@ struct HomeAssistantSettingsView: View {
         Task {
             let problem = await HomeAssistant.send(force: true)
             working = false
-            result = problem ?? "Sent."
+            result = problem ?? L("Sent.")
         }
     }
 }

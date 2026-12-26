@@ -24,16 +24,16 @@ final class BankReport {
 
         var text: String {
             switch self {
-            case .toCheck: return "In Transactions, to check"
-            case .inTransactions: return "In Transactions"
-            case .fixedCost: return "Fixed cost, already taken off"
-            case .plannedPayment: return "Planned payment, already taken off"
-            case .cash: return "Cash from an ATM"
-            case .ownAccounts: return "Between your own accounts"
-            case .removedByYou: return "Removed by you"
-            case .alreadyBooked: return "Same as a payment that's already booked"
-            case .moneyIn: return "Money in"
-            case .leftOut: return "Not counted"
+            case .toCheck: return L("In Transactions, to check")
+            case .inTransactions: return L("In Transactions")
+            case .fixedCost: return L("Fixed cost, already taken off")
+            case .plannedPayment: return L("Planned payment, already taken off")
+            case .cash: return L("Cash from an ATM")
+            case .ownAccounts: return L("Between your own accounts")
+            case .removedByYou: return L("Removed by you")
+            case .alreadyBooked: return L("Same as a payment that's already booked")
+            case .moneyIn: return L("Money in")
+            case .leftOut: return L("Not counted")
             }
         }
 
@@ -174,7 +174,7 @@ struct BankReportView: View {
                 .disabled(progress.isRunning)
             }
         }
-        .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Name or amount")
+        .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: L("Name or amount"))
         .navigationTitle("Missing a payment?")
         .navigationBarTitleDisplayMode(.inline)
     }

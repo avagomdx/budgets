@@ -83,7 +83,7 @@ struct SyncButton: View {
     @State private var progress = SyncProgress.shared
 
     private var text: String {
-        progress.isRunning ? "Syncing · " + progress.title : progress.title
+        progress.isRunning ? L("Syncing · ") + progress.title : progress.title
     }
 
     var body: some View {

@@ -258,7 +258,7 @@ struct RestoreAtSetupButton: View {
             pendingRestore = try AutoBackup.shared.readBackup(folder: url)
             pendingFolder = url
         } catch {
-            errorMessage = "There's no backup Budget can read in this folder."
+            errorMessage = L("There's no backup Budget can read in this folder.")
         }
     }
 

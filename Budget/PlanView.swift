@@ -55,27 +55,27 @@ struct PlanView: View {
             NavigationLink {
                 PeriodIncomeView(period: period)
             } label: {
-                step(Self.income, "Income", countText(incomeCount, "item", "items"), period.totalIncome, sign: "+ ")
+                step(Self.income, L("Income"), countText(incomeCount, "item", "items"), period.totalIncome, sign: "+ ")
             }
             NavigationLink {
                 PeriodFixedCostsView(period: period)
             } label: {
-                step(Self.fixed, "Fixed costs", fixedSubtitle(for: period), period.totalFixedCosts, sign: "− ")
+                step(Self.fixed, L("Fixed costs"), fixedSubtitle(for: period), period.totalFixedCosts, sign: "− ")
             }
             NavigationLink {
                 PlannedPaymentsView(period: period)
             } label: {
-                step(Self.planned, "Planned payments", countText(plannedCount, "payment", "payments"), period.totalPlanned, sign: "− ")
+                step(Self.planned, L("Planned payments"), countText(plannedCount, "payment", "payments"), period.totalPlanned, sign: "− ")
             }
-            AmountRow(title: "Left to spend", amount: leftToSpend,
+            AmountRow(title: L("Left to spend"), amount: leftToSpend,
                       color: leftToSpend < 0 ? Color.red : Color.primary)
                 .fontWeight(.semibold)
             NavigationLink {
                 PeriodBudgetsView(period: period)
             } label: {
-                step(Self.budgets, "Budgets", "\(categories.count) categories", period.totalBudgets, sign: "− ")
+                step(Self.budgets, L("Budgets"), L("\(categories.count) categories"), period.totalBudgets, sign: "− ")
             }
-            AmountRow(title: notBudgeted >= 0 ? "Not budgeted" : "Budgeted too much", amount: abs(notBudgeted),
+            AmountRow(title: notBudgeted >= 0 ? L("Not budgeted") : L("Budgeted too much"), amount: abs(notBudgeted),
                       color: notBudgeted < 0 ? Color.red : Color.primary)
                 .fontWeight(.semibold)
         } header: {
@@ -94,10 +94,10 @@ struct PlanView: View {
         let notBudgeted = period.availableToSpend - period.totalBudgets
         return Section {
             PartsBar(parts: [
-                .init(name: "Fixed", amount: period.totalFixedCosts, color: Self.fixed.color),
-                .init(name: "Planned", amount: period.totalPlanned, color: Self.planned.color),
-                .init(name: "Budgets", amount: period.totalBudgets, color: Self.budgets.color),
-                .init(name: "Free", amount: max(notBudgeted, 0), color: .gray),
+                .init(name: L("Fixed"), amount: period.totalFixedCosts, color: Self.fixed.color),
+                .init(name: L("Planned"), amount: period.totalPlanned, color: Self.planned.color),
+                .init(name: L("Budgets"), amount: period.totalBudgets, color: Self.budgets.color),
+                .init(name: L("Free"), amount: max(notBudgeted, 0), color: .gray),
             ], total: period.totalIncome)
             .padding(.vertical, 6)
         } header: {
@@ -118,21 +118,21 @@ struct PlanView: View {
                 CashWalletView()
             } label: {
                 if cashCountedAt == 0 {
-                    IconLabel("Cash", icon: "banknote.fill", color: .green, subtitle: "Count it once to start")
+                    IconLabel(L("Cash"), icon: "banknote.fill", color: .green, subtitle: L("Count it once to start"))
                 } else {
-                    row(IconLabel("Cash", icon: "banknote.fill", color: .green), amount: CashWallet.balance(expenses: expenses, withdrawals: withdrawals, planned: plannedPayments))
+                    row(IconLabel(L("Cash"), icon: "banknote.fill", color: .green), amount: CashWallet.balance(expenses: expenses, withdrawals: withdrawals, planned: plannedPayments))
                 }
             }
             NavigationLink {
                 MoneyNowView()
             } label: {
-                IconLabel("Money now", icon: "building.columns.fill", color: .blue, subtitle: "Bank and cash")
+                IconLabel(L("Money now"), icon: "building.columns.fill", color: .blue, subtitle: L("Bank and cash"))
             }
             if let current = periods.last(where: { $0.isCurrent }) {
                 NavigationLink {
                     DayByDayView(period: current, showsCalendar: true)
                 } label: {
-                    IconLabel("Calendar", icon: "calendar", color: .red, subtitle: "Everything that comes in and goes out")
+                    IconLabel(L("Calendar"), icon: "calendar", color: .red, subtitle: L("Everything that comes in and goes out"))
                 }
             }
             NavigationLink {
@@ -141,20 +141,20 @@ struct PlanView: View {
                 LabeledContent {
                     Text(goals.isEmpty ? "None" : "\(goals.count)")
                 } label: {
-                    IconLabel("Savings goals", icon: "star.fill", color: .yellow)
+                    IconLabel(L("Savings goals"), icon: "star.fill", color: .yellow)
                 }
             }
             NavigationLink {
                 TripsView()
             } label: {
-                IconLabel("Trips and projects", icon: "airplane", color: .teal)
+                IconLabel(L("Trips and projects"), icon: "airplane", color: .teal)
             }
             NavigationLink {
                 SubscriptionsView()
             } label: {
                 let yearly = templates.filter(\.isSubscription).reduce(Decimal(0)) { $0 + FixedCostMonitor.yearlyAmount($1) }
-                IconLabel("Subscriptions", icon: "arrow.triangle.2.circlepath", color: .indigo,
-                          subtitle: yearly > 0 ? yearly.asCurrency + " a year" : nil)
+                IconLabel(L("Subscriptions"), icon: "arrow.triangle.2.circlepath", color: .indigo,
+                          subtitle: yearly > 0 ? yearly.asCurrency + L(" a year") : nil)
             }
         } header: {
             Text("Your money")
@@ -166,8 +166,8 @@ struct PlanView: View {
             NavigationLink {
                 InsightsView()
             } label: {
-                IconLabel("Insights", icon: "chart.bar.fill", color: .purple,
-                          subtitle: "Where it went, shops, years and all periods")
+                IconLabel(L("Insights"), icon: "chart.bar.fill", color: .purple,
+                          subtitle: L("Where it went, shops, years and all periods"))
             }
         }
     }
@@ -195,7 +195,7 @@ struct PlanView: View {
         }.count
         let base = countText(costs.count, "item", "items")
         guard hasBank, !costs.isEmpty else { return base }
-        return base + " · \(linked) recognised at your bank"
+        return base + L(" · \(linked) recognised at your bank")
     }
 }
 
@@ -232,13 +232,13 @@ struct PeriodBudgetsView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(category.name).foregroundStyle(.primary)
                                 if spent > 0 {
-                                    Text("Spent " + spent.asCurrency)
+                                    Text(L("Spent ") + spent.asCurrency)
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }
                             }
                             Spacer()
-                            Text(budget > 0 ? budget.asCurrency : "No budget")
+                            Text(budget > 0 ? budget.asCurrency : L("No budget"))
                                 .monospacedDigit()
                                 .foregroundStyle(budget > 0 ? Color.primary : Color.secondary)
                             Image(systemName: "pencil")
@@ -258,7 +258,7 @@ struct PeriodBudgetsView: View {
             }
 
             Section {
-                AmountRow(title: "Total budgets", amount: period.totalBudgets)
+                AmountRow(title: L("Total budgets"), amount: period.totalBudgets)
                     .fontWeight(.semibold)
             }
 

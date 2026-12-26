@@ -42,8 +42,8 @@ struct SubscriptionsView: View {
         let yearly = subscriptions.reduce(Decimal(0)) { $0 + FixedCostMonitor.yearlyAmount($1) }
         List {
             Section {
-                AmountHeader(title: "Subscriptions a year", amount: yearly,
-                             note: subscriptions.isEmpty ? "Choose them below" : (yearly / 12).roundedToCents.asCurrency + " a month")
+                AmountHeader(title: L("Subscriptions a year"), amount: yearly,
+                             note: subscriptions.isEmpty ? L("Choose them below") : (yearly / 12).roundedToCents.asCurrency + L(" a month"))
             }
             if !subscriptions.isEmpty {
                 Section {
@@ -76,7 +76,7 @@ struct SubscriptionsView: View {
                         } label: {
                             HStack {
                                 AmountRow(title: template.name,
-                                          subtitle: Self.looksLikeOne(template.name) ? "Looks like a subscription" : template.frequency.title,
+                                          subtitle: Self.looksLikeOne(template.name) ? L("Looks like a subscription") : template.frequency.title,
                                           amount: template.money)
                                 Image(systemName: "plus.circle")
                                     .foregroundStyle(Color.accentColor)
@@ -120,7 +120,7 @@ struct SubscriptionsView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 if let cancel {
-                    Text("Cancel before " + cancel.formatted(.dateTime.day().month(.wide).year()))
+                    Text(L("Cancel before ") + cancel.formatted(.dateTime.day().month(.wide).year()))
                         .font(.caption)
                         .foregroundStyle(isSoon ? Color.orange : Color.secondary)
                 }
@@ -190,12 +190,12 @@ struct PriceHistorySection: View {
                         Text("Price history")
                         Spacer()
                         let difference = last.amount - first.amount
-                        Text(difference == 0 ? "Same as at first" : (difference > 0 ? "+ " : "− ") + abs(difference).asCurrency)
+                        Text(difference == 0 ? L("Same as at first") : (difference > 0 ? "+ " : "− ") + abs(difference).asCurrency)
                             .foregroundStyle(difference > 0 ? Color.orange : Color.secondary)
                     }
                 }
             } footer: {
-                Text("Since " + first.date.formatted(.dateTime.month(.wide).year()) + ".")
+                Text(L("Since ") + first.date.formatted(.dateTime.month(.wide).year()) + ".")
             }
         }
     }

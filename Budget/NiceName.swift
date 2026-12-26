@@ -57,6 +57,7 @@ extension Expense {
     var title: String {
         if !shownName.isEmpty { return shownName }
         guard !note.isEmpty else { return category?.name ?? "Payment" }
+        if note == MerchantKey.namelessTitle { return note.localizedText }
         return source == "bank" && !namedByYou ? NiceName.make(note) : note
     }
 

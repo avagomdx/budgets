@@ -97,7 +97,7 @@ struct SplitExpenseView: View {
         .navigationTitle("Shared with others")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $addingCash) {
-            AmountSheet(title: "Paid in cash", message: "It's added to your cash and counts as paid back.",
+            AmountSheet(title: L("Paid in cash"), message: L("It's added to your cash and counts as paid back."),
                         initial: expense.perPerson) { amount in
                 IncomingPayments.addCashPayback(amount, for: expense, context: context)
             }
@@ -136,8 +136,8 @@ struct SplitExpenseView: View {
                 }
             }
             .padding(.vertical, 4)
-            AmountRow(title: "Paid back", amount: expense.repaidMoney, sign: "+ ", color: .green)
-            AmountRow(title: "It costs you now", subtitle: "This is what counts for your budget",
+            AmountRow(title: L("Paid back"), amount: expense.repaidMoney, sign: "+ ", color: .green)
+            AmountRow(title: L("It costs you now"), subtitle: L("This is what counts for your budget"),
                       amount: expense.netMoney)
         }
     }
@@ -145,9 +145,9 @@ struct SplitExpenseView: View {
     /// "Can you pay me back?", ready to send.
     static func requestText(title: String, date: Date, total: Decimal, perPerson: Decimal, payTo: String) -> String {
         let account = payTo.trimmingCharacters(in: .whitespacesAndNewlines)
-        return "Hi! I paid \(total.realCurrency) for \(title) on \(date.formatted(.dateTime.day().month(.wide))). "
-            + "Your part is \(perPerson.realCurrency)."
-            + (account.isEmpty ? "" : " You can send it to: \(account)")
+        return L("Hi! I paid \(total.realCurrency) for \(title) on \(date.formatted(.dateTime.day().month(.wide))). ")
+            + L("Your part is \(perPerson.realCurrency).")
+            + (account.isEmpty ? "" : L(" You can send it to: \(account)"))
     }
 
     @ViewBuilder
@@ -165,7 +165,7 @@ struct SplitExpenseView: View {
                 Button {
                     UIPasteboard.general.string = text
                     Haptics.success()
-                    Toast.shared.show("Copied", icon: "doc.on.doc")
+                    Toast.shared.show(L("Copied"), icon: "doc.on.doc")
                 } label: {
                     Label("Copy the message", systemImage: "doc.on.doc")
                 }
@@ -182,7 +182,7 @@ struct SplitExpenseView: View {
             Stepper(value: Binding(get: { expense.splitOthers },
                                    set: { expense.splitOthers = $0; context.saveOrReport() }), in: 0...99) {
                 LabeledContent("People paying you back",
-                               value: expense.splitOthers == 0 ? "Not set" : "\(expense.splitOthers)")
+                               value: expense.splitOthers == 0 ? L("Not set") : "\(expense.splitOthers)")
             }
             if expense.splitOthers > 0 {
                 Toggle("I pay a part too", isOn: Binding(get: { expense.splitIncludesMe },
@@ -203,7 +203,7 @@ struct SplitExpenseView: View {
             Image(systemName: payment.isCashPayback ? "banknote.fill" : "checkmark.circle.fill")
                 .foregroundStyle(.green)
             VStack(alignment: .leading, spacing: 2) {
-                Text(payment.name.isEmpty ? "Incoming" : payment.name)
+                Text(payment.name.isEmpty ? L("Incoming") : payment.name)
                     .lineLimit(1)
                 Text(payment.date.dayTitle)
                     .font(.caption)
@@ -240,9 +240,9 @@ struct SplitExpenseView: View {
                 Image(systemName: "circle")
                     .foregroundStyle(Color.accentColor)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(payment.name.isEmpty ? "Incoming" : payment.name)
+                    Text(payment.name.isEmpty ? L("Incoming") : payment.name)
                         .lineLimit(1)
-                    Text(payment.date.dayTitle + (payment.kind.map { " · now: " + $0.shortTitle } ?? ""))
+                    Text(payment.date.dayTitle + (payment.kind.map { L(" · now: ") + $0.shortTitle } ?? ""))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -373,7 +373,7 @@ private struct PaidBackForPicker: View {
                 dismiss()
             }
         }
-        .searchable(text: $searchText, prompt: "Search names or categories")
+        .searchable(text: $searchText, prompt: L("Search names or categories"))
         .navigationTitle("For which payment?")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -429,7 +429,7 @@ struct CategoryPartsSection: View {
             HStack {
                 Label("Also counts for", systemImage: "square.on.square")
                 Spacer()
-                Text(chosenAlso.isEmpty ? "None" : chosenAlso.map(\.name).joined(separator: ", "))
+                Text(chosenAlso.isEmpty ? L("None") : chosenAlso.map(\.name).joined(separator: ", "))
                     .foregroundStyle(chosenAlso.isEmpty ? Color.secondary : Color.primary)
                     .lineLimit(1)
                 Image(systemName: "chevron.up.chevron.down")
@@ -461,7 +461,7 @@ struct CategoryPartsSection: View {
             if !drafts.isEmpty {
                 HStack {
                     CategoryIcon(category: main, size: 24)
-                    Text(main?.name ?? "Category")
+                    Text(main?.name ?? L("Category"))
                     Spacer()
                     Text(Self.rest(total: total, drafts: drafts).asCurrency)
                         .monospacedDigit()
@@ -494,10 +494,10 @@ struct CategoryPartsSection: View {
         } footer: {
             if !drafts.isEmpty {
                 if Self.rest(total: total, drafts: drafts) <= 0 {
-                    Text("That's the whole amount or more. Leave something for \(main?.name ?? "the first category"), or pick another one above.")
+                    Text("That's the whole amount or more. Leave something for \(main?.name ?? L("the first category")), or pick another one above.")
                         .foregroundStyle(.red)
                 } else {
-                    Text("Type what goes to the other categories; \(main?.name ?? "the first one") gets the rest.")
+                    Text("Type what goes to the other categories; \(main?.name ?? L("the first one")) gets the rest.")
                 }
             } else if !chosenAlso.isEmpty {
                 Text("The full amount counts for \(([main].compactMap { $0 } + chosenAlso).map(\.name).joined(separator: " and ")), and once in your total.")

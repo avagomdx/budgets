@@ -150,7 +150,7 @@ struct FixedCostCheckView: View {
         }
         context.saveOrReport()
         changes.removeAll { $0.id == change.id }
-        updatedMessage = "\(change.template.name) is now \(change.newAmount.asCurrency), from this period on."
+        updatedMessage = L("\(change.template.name) is now \(change.newAmount.asCurrency), from this period on.")
     }
 
     private func add(_ suggestion: RecurringSuggestion) {

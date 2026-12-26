@@ -151,9 +151,9 @@ struct StoreProblemView: View {
                                 do {
                                     try StoreSafety.restore(copy: copy, storeURL: storeURL)
                                     restored = true
-                                    message = "The copy is back in place. Close Budget completely (swipe it away) and open it again."
+                                    message = L("The copy is back in place. Close Budget completely (swipe it away) and open it again.")
                                 } catch {
-                                    message = "The copy couldn't be put back: \(error.localizedDescription)"
+                                    message = L("The copy couldn't be put back: \(error.localizedDescription)")
                                 }
                             }
                             .disabled(restored)

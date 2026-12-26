@@ -56,6 +56,7 @@ jobs:
             -destination "id=$SIMULATOR" \
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO \
+            SWIFT_EMIT_LOC_STRINGS=YES \
             test > build.log 2>&1
           status=$?
           set -e
@@ -71,6 +72,20 @@ jobs:
             tail -n 80 build.log
             exit 1
           fi
+
+      - name: Check that every text has Dutch
+        run: python3 scripts/check_dutch.py build
+
+      # "[nl]" in the commit message: the same pictures, in Dutch.
+      - name: Take the screenshots in Dutch
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[nl]')
+        env:
+          TEST_RUNNER_SCREENSHOT_DIR: ${{ github.workspace }}/screenshots/nl
+        run: |
+          mkdir -p screenshots/nl
+          xcodebuild -project Budget.xcodeproj -scheme Budget -destination "id=$SIMULATOR" -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO SWIFT_EMIT_LOC_STRINGS=YES -testLanguage nl -testRegion NL \
+            -only-testing:BudgetTests/ScreenshotTests test > build-nl.log 2>&1 || { tail -n 60 build-nl.log; exit 1; }
 
       - name: Upload build log
         if: always()

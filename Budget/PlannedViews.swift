@@ -50,7 +50,7 @@ struct PlannedPaymentsView: View {
                     Label("Add planned payment", systemImage: "plus")
                 }
                 if !inPeriod.isEmpty {
-                    AmountRow(title: "Total", amount: inPeriod.reduce(Decimal(0)) { $0 + $1.money })
+                    AmountRow(title: L("Total"), amount: inPeriod.reduce(Decimal(0)) { $0 + $1.money })
                         .fontWeight(.semibold)
                 }
             } header: {
@@ -168,12 +168,12 @@ struct PlannedPaymentRow: View {
         let day = payment.date.formatted(.dateTime.day().month(.abbreviated))
         if payment.isPaid {
             let paidDay = (payment.paidDate ?? payment.date).formatted(.dateTime.day().month(.abbreviated))
-            return "Paid on " + paidDay + (payment.isCash ? " · cash" : "")
+            return L("Paid on ") + paidDay + (payment.isCash ? L(" · cash") : "")
         }
         if payment.isOverdue {
-            return "Planned for " + day + (payment.isCash ? " · cash, not marked as paid yet" : " · not seen at your bank yet")
+            return L("Planned for ") + day + (payment.isCash ? L(" · cash, not marked as paid yet") : L(" · not seen at your bank yet"))
         }
-        let start = day + (payment.isCash ? " · cash" : "")
+        let start = day + (payment.isCash ? L(" · cash") : "")
             + (payment.repeats == .never ? "" : " · " + payment.repeats.title.lowercased())
         return payment.note.isEmpty ? start : start + " · " + payment.note
     }
@@ -395,7 +395,7 @@ struct PlannedPaymentEditView: View {
         PlannedMatcher.absorbImportedExpenses(context: context)
         Notifications.reschedulePlanned(context: context)
         Haptics.success()
-        Toast.shared.show("Planned payment saved")
+        Toast.shared.show(L("Planned payment saved"))
         dismiss()
     }
 
@@ -420,7 +420,7 @@ struct LinkPlannedPaymentView: View {
     private var openPayments: [PlannedPayment]
 
     private var expenseName: String {
-        expense.note.isEmpty ? "This payment" : expense.note
+        expense.note.isEmpty ? L("This payment") : expense.note
     }
 
     var body: some View {

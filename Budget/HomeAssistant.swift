@@ -130,14 +130,14 @@ enum HomeAssistant {
     /// Returns nil when connected, otherwise what went wrong. The token isn't stored.
     static func connect(token: String) async -> String? {
         let token = token.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !token.isEmpty else { return "Paste a long-lived access token first." }
+        guard !token.isEmpty else { return L("Paste a long-lived access token first.") }
         return await register(token: token, bases: bases)
     }
 
     /// Adds Budget as a device (Mobile App integration), then sends the numbers for the first time.
     private static func register(token: String, bases: [String]) async -> String? {
         let urls = bases.compactMap { url(base: $0, path: "/api/mobile_app/registrations") }
-        guard !urls.isEmpty else { return "Fill in the address of Home Assistant." }
+        guard !urls.isEmpty else { return L("Fill in the address of Home Assistant.") }
 
         let info = Bundle.main.infoDictionary
         let body: [String: Any] = [
@@ -153,7 +153,7 @@ enum HomeAssistant {
             "supports_encryption": false,
             "app_data": [String: Any](),
         ]
-        guard let data = try? JSONSerialization.data(withJSONObject: body) else { return "Couldn't connect." }
+        guard let data = try? JSONSerialization.data(withJSONObject: body) else { return L("Couldn't connect.") }
 
         var problems: [String] = []
         for (index, url) in urls.enumerated() {
@@ -171,7 +171,7 @@ enum HomeAssistant {
                 case 200, 201:
                     guard let json = try? JSONSerialization.jsonObject(with: answer) as? [String: Any],
                           let webhookID = json["webhook_id"] as? String, !webhookID.isEmpty else {
-                        return "\(host): Home Assistant gave an answer Budget doesn't understand."
+                        return L("\(host): Home Assistant gave an answer Budget doesn't understand.")
                     }
                     registration = Registration(webhookID: webhookID,
                                                 cloudhookURL: json["cloudhook_url"] as? String,
@@ -181,9 +181,9 @@ enum HomeAssistant {
                     scheduleBackgroundRefresh()
                     return await send(force: true)
                 case 401, 403:
-                    return "Home Assistant didn't accept the token. Make a new long-lived access token and paste all of it."
+                    return L("Home Assistant didn't accept the token. Make a new long-lived access token and paste all of it.")
                 case 404:
-                    return "\(host): the Mobile App integration isn't on. It's part of default_config in configuration.yaml."
+                    return L("\(host): the Mobile App integration isn't on. It's part of default_config in configuration.yaml.")
                 default:
                     problems.append("\(host): Home Assistant answered \(status).")
                 }
@@ -250,19 +250,19 @@ enum HomeAssistant {
         let items = URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems ?? []
         func value(_ name: String) -> String? { items.first { $0.name == name }?.value }
         if let error = value("error") {
-            return error == "access_denied" ? "Logging in was cancelled." : "Home Assistant said: \(error)."
+            return error == "access_denied" ? L("Logging in was cancelled.") : L("Home Assistant said: \(error).")
         }
         guard value("state") == login.state, let code = value("code"), !code.isEmpty else {
-            return "The answer from Home Assistant didn't match. Try again."
+            return L("The answer from Home Assistant didn't match. Try again.")
         }
 
-        guard let tokenURL = url(base: login.base, path: "/auth/token") else { return "Couldn't log in." }
+        guard let tokenURL = url(base: login.base, path: "/auth/token") else { return L("Couldn't log in.") }
         let form = ["grant_type": "authorization_code", "code": code, "client_id": clientID,
                     "code_verifier": login.verifier]
         guard let answer = try? await postForm(form, to: tokenURL),
               let json = try? JSONSerialization.jsonObject(with: answer.data) as? [String: Any],
               let accessToken = json["access_token"] as? String else {
-            return "Home Assistant didn't give Budget access. Try logging in again."
+            return L("Home Assistant didn't give Budget access. Try logging in again.")
         }
         let refreshToken = json["refresh_token"] as? String
 
@@ -327,7 +327,7 @@ enum HomeAssistant {
     @discardableResult
     static func send(force: Bool = false) async -> String? {
         guard isEnabled || force else { return nil }
-        guard let registration else { return "Connect Budget to Home Assistant first." }
+        guard let registration else { return L("Connect Budget to Home Assistant first.") }
         if let storeError = StoreSafety.openError { return storeError }
         if isSending && !force {
             // Try again once the summary on its way has been sent.
@@ -346,7 +346,7 @@ enum HomeAssistant {
         }
         guard let data = try? snapshot.json(),
               let summary = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            return "The summary couldn't be made."
+            return L("The summary couldn't be made.")
         }
         let sensors = HomeAssistantSensors.make(from: summary)
 
@@ -400,7 +400,7 @@ enum HomeAssistant {
     private static func webhook(_ message: [String: Any], _ registration: Registration)
         async -> (problem: String?, json: [String: Any]?) {
         guard let body = try? JSONSerialization.data(withJSONObject: message) else {
-            return ("The summary couldn't be made.", nil)
+            return (L("The summary couldn't be made."), nil)
         }
         let path = "/api/webhook/" + registration.webhookID
         var targets: [(url: URL, timeout: TimeInterval)] = []

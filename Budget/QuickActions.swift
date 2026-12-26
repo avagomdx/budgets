@@ -12,7 +12,7 @@ enum QuickActions {
         UIApplication.shared.shortcutItems = [
             UIApplicationShortcutItem(
                 type: addExpenseType,
-                localizedTitle: "New expense",
+                localizedTitle: L("New expense"),
                 localizedSubtitle: nil,
                 icon: UIApplicationShortcutIcon(systemImageName: "plus.circle"),
                 userInfo: nil

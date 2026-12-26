@@ -56,9 +56,9 @@ struct SpendingReport {
         let looseFixed = loose.filter { !$0.isSavings }.reduce(Decimal(0)) { $0 + $1.money }
         let looseSavings = loose.filter(\.isSavings).reduce(Decimal(0)) { $0 + $1.money }
         let looseSpent = periods.reduce(Decimal(0)) { $0 + PeriodManager.spentWithoutCategory(in: $1, expenses: expenses) }
-        rows.append(Category(id: "none", category: nil, name: "No category", icon: "questionmark", color: .gray,
+        rows.append(Category(id: "none", category: nil, name: L("No category"), icon: "questionmark", color: .gray,
                              variable: looseSpent, fixed: looseFixed))
-        rows.append(Category(id: "savings", category: nil, name: "Savings", icon: "banknote", color: .gray,
+        rows.append(Category(id: "savings", category: nil, name: L("Savings"), icon: "banknote", color: .gray,
                              variable: 0, fixed: looseSavings))
         self.categories = rows.filter { $0.total > 0 }.sorted { $0.total > $1.total }
 
@@ -113,9 +113,9 @@ struct PaceComparison {
     }
 
     func text(isCurrent: Bool) -> String {
-        guard difference != 0 else { return "Exactly as much as the period before." }
-        return "\(abs(difference).asCurrency) \(difference > 0 ? "more" : "less") than "
-            + (isCurrent ? "on the same day last period" : "the period before")
+        guard difference != 0 else { return L("Exactly as much as the period before.") }
+        return L("\(abs(difference).asCurrency) \(difference > 0 ? L("more") : L("less")) than ")
+            + (isCurrent ? L("on the same day last period") : L("the period before"))
     }
 }
 
@@ -127,9 +127,9 @@ struct InsightsView: View {
         var id: String { rawValue }
         var title: String {
             switch self {
-            case .period: return "Period"
-            case .year: return "Year"
-            case .all: return "All periods"
+            case .period: return L("Period")
+            case .year: return L("Year")
+            case .all: return L("All periods")
             }
         }
     }
@@ -155,8 +155,8 @@ struct InsightsView: View {
                 NavigationLink {
                     ShopsAndRulesView()
                 } label: {
-                    IconLabel("Shops and rules", icon: "wand.and.stars", color: .purple,
-                              subtitle: "A payment in the wrong category?")
+                    IconLabel(L("Shops and rules"), icon: "wand.and.stars", color: .purple,
+                              subtitle: L("A payment in the wrong category?"))
                 }
             }
         }
@@ -233,8 +233,8 @@ private struct PaceSection: View {
                 .privateAxis()
                 .frame(height: 180)
                 HStack(spacing: 16) {
-                    legend(isCurrent ? "This period" : "That period", color: .accentColor)
-                    legend("The one before", color: .secondary)
+                    legend(isCurrent ? L("This period") : L("That period"), color: .accentColor)
+                    legend(L("The one before"), color: .secondary)
                 }
                 .font(.caption)
             }
@@ -380,7 +380,7 @@ private struct YearInsights: View {
             let report = SpendingReport(periods: mine, expenses: expenses, categories: categories)
             Section {
                 HStack {
-                    arrow("chevron.left", "Year before", years.last { $0 < year })
+                    arrow("chevron.left", L("Year before"), years.last { $0 < year })
                     Spacer()
                     VStack(spacing: 2) {
                         Text(String(year)).font(.headline)
@@ -389,15 +389,15 @@ private struct YearInsights: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
-                    arrow("chevron.right", "Year after", years.first { $0 > year })
+                    arrow("chevron.right", L("Year after"), years.first { $0 > year })
                 }
             }
             Section {
-                AmountRow(title: "Income", amount: report.income, sign: "+ ")
-                AmountRow(title: "Fixed costs", amount: report.fixed, sign: "− ")
-                AmountRow(title: "Payments", amount: report.spent, sign: "− ")
-                AmountRow(title: "Saved", amount: report.savings, sign: "− ")
-                AmountRow(title: "Left over", amount: report.left, color: report.left < 0 ? .red : .green)
+                AmountRow(title: L("Income"), amount: report.income, sign: "+ ")
+                AmountRow(title: L("Fixed costs"), amount: report.fixed, sign: "− ")
+                AmountRow(title: L("Payments"), amount: report.spent, sign: "− ")
+                AmountRow(title: L("Saved"), amount: report.savings, sign: "− ")
+                AmountRow(title: L("Left over"), amount: report.left, color: report.left < 0 ? .red : .green)
                     .fontWeight(.semibold)
             }
             Section {
@@ -421,8 +421,8 @@ private struct YearInsights: View {
 
     private func chart(_ periods: [BudgetPeriod]) -> some View {
         let bars = periods.flatMap { period in
-            [Bar(period: period, kind: "Fixed", amount: period.totalFixedCosts),
-             Bar(period: period, kind: "Payments", amount: PeriodManager.spent(in: period, expenses: expenses))]
+            [Bar(period: period, kind: L("Fixed"), amount: period.totalFixedCosts),
+             Bar(period: period, kind: L("Payments"), amount: PeriodManager.spent(in: period, expenses: expenses))]
         }
         return Chart(bars) { bar in
             BarMark(x: .value("Period", bar.period.startDate.formatted(.dateTime.day().month(.abbreviated))),
@@ -430,7 +430,7 @@ private struct YearInsights: View {
                 .foregroundStyle(by: .value("Kind", bar.kind))
                 .cornerRadius(3)
         }
-        .chartForegroundStyleScale(["Fixed": Color("ChartFixed"), "Payments": Color("ChartVariable")])
+        .chartForegroundStyleScale([L("Fixed"): Color("ChartFixed"), L("Payments"): Color("ChartVariable")])
         .privateAxis()
         .frame(height: 200)
         .padding(.vertical, 6)
@@ -566,20 +566,20 @@ struct LookBackView: View {
         let left = PeriodManager.leftToSpend(in: period, expenses: expenses)
         List {
             Section {
-                AmountHeader(title: left < 0 ? "Short at the end" : "Left at the end", amount: abs(left),
+                AmountHeader(title: left < 0 ? L("Short at the end") : L("Left at the end"), amount: abs(left),
                              note: AppFormat.periodTitle(start: period.startDate, lastDay: period.lastDay))
                 if facts.budgeted > 0 {
-                    fact(facts.kept == facts.budgeted ? "All \(facts.budgeted) budgets kept" : "\(facts.kept) of \(facts.budgeted) budgets kept",
+                    fact(facts.kept == facts.budgeted ? L("All \(facts.budgeted) budgets kept") : L("\(facts.kept) of \(facts.budgeted) budgets kept"),
                          icon: "checkmark.seal.fill", color: facts.kept == facts.budgeted ? .green : .orange)
                 }
                 if report.savings > 0 {
-                    fact("\(report.savings.asCurrency) saved", icon: "star.fill", color: .yellow)
+                    fact(L("\(report.savings.asCurrency) saved"), icon: "star.fill", color: .yellow)
                 }
             }
             if !facts.over.isEmpty {
                 Section {
                     ForEach(facts.over) { change in
-                        row(change, text: change.amount.asCurrency + " over", color: .red)
+                        row(change, text: change.amount.asCurrency + L(" over"), color: .red)
                     }
                 } header: {
                     Text("Over budget")
@@ -588,7 +588,7 @@ struct LookBackView: View {
             if !facts.changes.isEmpty {
                 Section {
                     ForEach(facts.changes.prefix(4)) { change in
-                        row(change, text: abs(change.amount).asCurrency + (change.amount > 0 ? " more" : " less"),
+                        row(change, text: abs(change.amount).asCurrency + (change.amount > 0 ? L(" more") : L(" less")),
                             color: change.amount > 0 ? .orange : .green)
                     }
                 } header: {
@@ -597,7 +597,7 @@ struct LookBackView: View {
             }
             if let shop = report.shops.first {
                 Section {
-                    AmountRow(title: shop.name, subtitle: shop.count == 1 ? "1 payment" : "\(shop.count) payments", amount: shop.total)
+                    AmountRow(title: shop.name, subtitle: shop.count == 1 ? L("1 payment") : L("\(shop.count) payments"), amount: shop.total)
                 } header: {
                     Text("Most money went to")
                 }
@@ -659,21 +659,21 @@ struct ShopsAndRulesView: View {
                 NavigationLink {
                     CheckPaymentsView()
                 } label: {
-                    row("Uncertain shops", icon: "questionmark.circle.fill", color: .orange,
-                        subtitle: "Shops the app isn't sure about", value: toCheck == 0 ? "None" : "\(toCheck)")
+                    row(L("Uncertain shops"), icon: "questionmark.circle.fill", color: .orange,
+                        subtitle: L("Shops the app isn't sure about"), value: toCheck == 0 ? L("None") : "\(toCheck)")
                 }
                 NavigationLink {
                     RulesView()
                 } label: {
-                    row("Rules", icon: "wand.and.stars", color: .purple,
-                        subtitle: "Always this category for a shop", value: "\(rules.count)")
+                    row(L("Rules"), icon: "wand.and.stars", color: .purple,
+                        subtitle: L("Always this category for a shop"), value: "\(rules.count)")
                 }
                 NavigationLink {
                     ShopTypesView()
                 } label: {
-                    row("Shop types", icon: "storefront.fill", color: .teal,
-                        subtitle: "Like fuel or restaurants",
-                        value: changedTypes == 0 ? "Automatic" : "\(changedTypes) changed")
+                    row(L("Shop types"), icon: "storefront.fill", color: .teal,
+                        subtitle: L("Like fuel or restaurants"),
+                        value: changedTypes == 0 ? L("Automatic") : L("\(changedTypes) changed"))
                 }
             } footer: {
                 Text("Your rules go first, then what you chose before for the shop, then its type.")
@@ -723,8 +723,8 @@ struct ShopsAndRulesView: View {
         Task {
             do {
                 let from = try await SpendingHistory.shared.fetchLongHistory(context: context)
-                message = from.map { "Budget now knows your payments from \($0.formatted(date: .long, time: .omitted))." }
-                    ?? "Your bank didn't send older payments."
+                message = from.map { L("Budget now knows your payments from \($0.formatted(date: .long, time: .omitted)).") }
+                    ?? L("Your bank didn't send older payments.")
             } catch {
                 message = error.localizedDescription
             }

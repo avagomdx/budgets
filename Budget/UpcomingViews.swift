@@ -70,7 +70,7 @@ private struct UntilPaydaySections: View {
                                 .font(.system(size: 30, weight: .bold, design: .rounded))
                                 .monospacedDigit()
                                 .foregroundStyle(isShort ? Color.red : Color.primary)
-                            Text(isShort ? "at worst " + lowest.balance.asCurrency : "on " + lowest.date.shortDayTitle)
+                            Text(isShort ? L("at worst ") + lowest.balance.asCurrency : L("on ") + lowest.date.shortDayTitle)
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                         }
@@ -123,8 +123,8 @@ private struct UntilPaydaySections: View {
             }
             .padding(.vertical, 6)
         } footer: {
-            Text((usesBudgets ? "What's left of your budgets is spread over the days until payday." : "Without any more spending.")
-                 + (setAside > 0 ? " Money you set aside isn't in the line." : ""))
+            Text((usesBudgets ? L("What's left of your budgets is spread over the days until payday.") : L("Without any more spending."))
+                 + (setAside > 0 ? L(" Money you set aside isn't in the line.") : ""))
         }
     }
 
@@ -164,14 +164,14 @@ struct MoneyEventRow: View {
 
     private var subtitle: String {
         var parts = showsDate ? [event.date.shortDayTitle] : []
-        if event.isPaid { parts.append("Paid") }
+        if event.isPaid { parts.append(L("Paid")) }
         if !event.note.isEmpty { parts.append(event.note) }
         if parts.isEmpty {
             switch event.kind {
-            case .fixed: parts = ["Fixed cost"]
-            case .planned: parts = ["Planned payment"]
-            case .income: parts = ["Extra income"]
-            case .payday: parts = ["Your income"]
+            case .fixed: parts = [L("Fixed cost")]
+            case .planned: parts = [L("Planned payment")]
+            case .income: parts = [L("Extra income")]
+            case .payday: parts = [L("Your income")]
             }
         }
         return parts.joined(separator: " · ")
@@ -231,7 +231,7 @@ private struct CalendarSections: View {
             ForEach(shown) { MoneyEventRow(event: $0, showsDate: selected == nil) }
         } header: {
             HStack {
-                Text(selected?.shortDayTitle ?? "This whole month")
+                Text(selected?.shortDayTitle ?? L("This whole month"))
                 Spacer()
                 if selected != nil {
                     Button("Whole month") { withAnimation(.budgetChange) { selected = nil } }
@@ -247,12 +247,12 @@ private struct CalendarSections: View {
 
     private var header: some View {
         HStack {
-            arrow("chevron.left", "Month before", -1)
+            arrow("chevron.left", L("Month before"), -1)
             Spacer()
             Text(month.formatted(.dateTime.month(.wide).year().locale(AppFormat.locale)).capitalizedFirst)
                 .font(.headline)
             Spacer()
-            arrow("chevron.right", "Month after", 1)
+            arrow("chevron.right", L("Month after"), 1)
         }
     }
 
@@ -436,14 +436,14 @@ struct AffordView: View {
             .animation(.budgetChange, value: verdict)
         }
         Section {
-            change("If you use your budgets", withBudgets, price)
-            change("If you spend nothing more", free, price)
+            change(L("If you use your budgets"), withBudgets, price)
+            change(L("If you spend nothing more"), free, price)
             if !isLater {
                 let days = Decimal(max(PeriodManager.daysLeft(in: current), 1))
-                change("Free to spend per day", max(free, 0) / days, price / days)
+                change(L("Free to spend per day"), max(free, 0) / days, price / days)
             }
         } header: {
-            Text("Left at payday, " + payday.shortDayTitle)
+            Text(L("Left at payday, ") + payday.shortDayTitle)
         }
     }
 
@@ -456,7 +456,7 @@ struct AffordView: View {
                 AmountText(amount: after.roundedToCents)
                     .fontWeight(.semibold)
                     .foregroundStyle(after < 0 ? Color.red : Color.primary)
-                Text("now " + before.roundedToCents.asCurrency)
+                Text(L("now ") + before.roundedToCents.asCurrency)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
@@ -482,20 +482,20 @@ struct AffordView: View {
 
     private func title(_ verdict: Verdict) -> String {
         switch verdict {
-        case .yes: return "Yes"
-        case .tight: return "Only if you spend less"
-        case .no: return "Not before payday"
+        case .yes: return L("Yes")
+        case .tight: return L("Only if you spend less")
+        case .no: return L("Not before payday")
         }
     }
 
     private func explanation(_ verdict: Verdict, price: Decimal, withBudgets: Decimal, free: Decimal) -> String {
         switch verdict {
         case .yes:
-            return "You can use all your budgets and still have \((withBudgets - price).asCurrency) left."
+            return L("You can use all your budgets and still have \((withBudgets - price).asCurrency) left.")
         case .tight:
-            return "You'd have to spend \((price - withBudgets).asCurrency) less than your budgets allow."
+            return L("You'd have to spend \((price - withBudgets).asCurrency) less than your budgets allow.")
         case .no:
-            return "You'd be \((price - free).asCurrency) short, even if you spend nothing else."
+            return L("You'd be \((price - free).asCurrency) short, even if you spend nothing else.")
         }
     }
 }
@@ -614,6 +614,6 @@ struct ExpectedIncomeEditView: View {
         context.saveOrReport()
         ExpectedIncomes.place(context: context)
         Haptics.success()
-        Toast.shared.show("\(trimmed) saved")
+        Toast.shared.show(L("\(trimmed) saved"))
     }
 }

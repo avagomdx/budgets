@@ -26,7 +26,7 @@ extension ModelContext {
             let description = error.localizedDescription
             Self.log.error("Saving failed at \(file, privacy: .public):\(line): \(description, privacy: .public)")
             Task { @MainActor in
-                SaveProblem.shared.message = "Your last change couldn't be saved: \(description)"
+                SaveProblem.shared.message = L("Your last change couldn't be saved: \(description)")
             }
         }
     }

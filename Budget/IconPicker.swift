@@ -42,7 +42,7 @@ struct IconPickerSheet: View {
             .navigationTitle("Icon")
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always),
-                        prompt: "Search, like coffee or car")
+                        prompt: L("Search, like coffee or car"))
             .autocorrectionDisabled()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -57,10 +57,10 @@ struct IconPickerSheet: View {
         LazyVStack(alignment: .leading, spacing: 22) {
             let suggested = IconCatalog.suggestions(for: name, limit: 12)
             if !suggested.isEmpty {
-                section("For \(name)", suggested)
+                section(L("For \(name)"), suggested)
             }
             ForEach(IconCatalog.groups) { group in
-                section(group.name, group.icons)
+                section(group.name.localizedText, group.icons)
                     .id(group.name)
             }
         }
@@ -74,7 +74,7 @@ struct IconPickerSheet: View {
                                    description: Text("Try another word, in English or Dutch."))
                 .padding(.top, 60)
         } else {
-            section(icons.count == 1 ? "1 icon" : "\(icons.count) icons", icons)
+            section(icons.count == 1 ? L("1 icon") : L("\(icons.count) icons"), icons)
                 .padding(16)
         }
     }
@@ -103,7 +103,7 @@ struct IconPickerSheet: View {
                     Button {
                         withAnimation(.budgetChange) { proxy.scrollTo(group.name, anchor: .top) }
                     } label: {
-                        Label(group.name, systemImage: group.symbol)
+                        Label(group.name.localizedText, systemImage: group.symbol)
                             .font(.caption.weight(.medium))
                             .padding(.horizontal, 12)
                             .padding(.vertical, 8)

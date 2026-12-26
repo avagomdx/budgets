@@ -58,19 +58,19 @@ final class SyncProgress {
     }
 
     var title: String {
-        if isRunning || steps.isEmpty { return current?.title ?? "Connecting" }
-        if hasProblem { return "Not everything was synced" }
-        return added == 0 ? "Everything is up to date" : Self.countText(added)
+        if isRunning || steps.isEmpty { return current?.title ?? L("Connecting") }
+        if hasProblem { return L("Not everything was synced") }
+        return added == 0 ? L("Everything is up to date") : Self.countText(added)
     }
 
     var subtitle: String {
         if isRunning || steps.isEmpty { return current?.detail ?? "" }
-        if hasProblem { return added == 0 ? "See below what went wrong." : Self.countText(added) + ". See below what went wrong." }
-        return added == 0 ? "No new payments." : "You find them in Transactions."
+        if hasProblem { return added == 0 ? L("See below what went wrong.") : Self.countText(added) + L(". See below what went wrong.") }
+        return added == 0 ? L("No new payments.") : L("You find them in Transactions.")
     }
 
     static func countText(_ count: Int) -> String {
-        count == 1 ? "1 new payment to check" : "\(count) new payments to check"
+        count == 1 ? L("1 new payment to check") : L("\(count) new payments to check")
     }
 
     // MARK: Showing and hiding
@@ -104,13 +104,13 @@ final class SyncProgress {
 
     func start(banks: [(id: String, name: String)], checksFixedCosts: Bool) {
         hideTask?.cancel()
-        var items = [Step(id: Self.prepareID, title: "Connecting", icon: "lock.shield.fill",
-                          detail: "Setting up a secure connection")]
-        items += banks.map { Step(id: $0.id, title: $0.name.isEmpty ? "Bank" : $0.name, icon: "building.columns.fill") }
-        items.append(Step(id: Self.sortID, title: "Sorting payments", icon: "tray.full.fill"))
-        items.append(Step(id: Self.balanceID, title: "Updating balances", icon: "eurosign.circle.fill"))
+        var items = [Step(id: Self.prepareID, title: L("Connecting"), icon: "lock.shield.fill",
+                          detail: L("Setting up a secure connection"))]
+        items += banks.map { Step(id: $0.id, title: $0.name.isEmpty ? L("Bank") : $0.name, icon: "building.columns.fill") }
+        items.append(Step(id: Self.sortID, title: L("Sorting payments"), icon: "tray.full.fill"))
+        items.append(Step(id: Self.balanceID, title: L("Updating balances"), icon: "eurosign.circle.fill"))
         if checksFixedCosts {
-            items.append(Step(id: Self.fixedCostsID, title: "Checking fixed costs", icon: "calendar.badge.checkmark"))
+            items.append(Step(id: Self.fixedCostsID, title: L("Checking fixed costs"), icon: "calendar.badge.checkmark"))
         }
         steps = items
         added = 0
@@ -168,12 +168,12 @@ final class SyncProgress {
     func follow(_ event: BankFetchEvent) {
         switch event {
         case .account(let bankID, let name, let index, let count):
-            begin(bankID, detail: count > 1 ? "\(name) (\(index) of \(count))" : name)
+            begin(bankID, detail: count > 1 ? L("\(name) (\(index) of \(count))") : name)
         case .bank(let bankID, let payments, let error):
             if let error {
                 fail(bankID, detail: Self.explain(error))
             } else {
-                complete(bankID, detail: payments == 1 ? "1 payment received" : "\(payments) payments received")
+                complete(bankID, detail: payments == 1 ? L("1 payment received") : L("\(payments) payments received"))
             }
         }
     }
@@ -183,18 +183,18 @@ final class SyncProgress {
         if let error = error as? URLError {
             switch error.code {
             case .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed:
-                return "No internet connection."
+                return L("No internet connection.")
             case .timedOut:
-                return "The bank took too long to answer. Try again later."
+                return L("The bank took too long to answer. Try again later.")
             default:
                 return error.localizedDescription
             }
         }
         if case BankError.http(let status, _) = error {
             switch status {
-            case 429: return "The bank doesn't allow more updates right now. Try again later."
-            case 401, 403: return "The bank didn't give access. You may have to connect it again in Settings → Bank connections."
-            case 500...: return "The bank has a problem right now. Try again later."
+            case 429: return L("The bank doesn't allow more updates right now. Try again later.")
+            case 401, 403: return L("The bank didn't give access. You may have to connect it again in Settings → Bank connections.")
+            case 500...: return L("The bank has a problem right now. Try again later.")
             default: break
             }
         }
