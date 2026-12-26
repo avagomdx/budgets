@@ -128,6 +128,13 @@ struct PlanView: View {
             } label: {
                 IconLabel("Money now", icon: "building.columns.fill", color: .blue, subtitle: "Bank and cash")
             }
+            if let current = periods.last(where: { $0.isCurrent }) {
+                NavigationLink {
+                    DayByDayView(period: current, showsCalendar: true)
+                } label: {
+                    IconLabel("Calendar", icon: "calendar", color: .red, subtitle: "Everything that comes in and goes out")
+                }
+            }
             NavigationLink {
                 GoalsView()
             } label: {

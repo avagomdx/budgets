@@ -130,6 +130,8 @@ enum PeriodManager {
             cost.category = template.category
             order += 1
         }
+        // Extra income you expected in it (like holiday pay).
+        ExpectedIncomes.place(context: context)
         return period
     }
 
@@ -168,6 +170,7 @@ enum PeriodManager {
         let next = createPeriod(start: period.endDate, end: rule.nextPayday(after: period.endDate),
                                 checkedIn: false, context: context)
         context.saveOrReport()
+        PlannedRepeat.extend(context: context)
         return next
     }
 
@@ -237,6 +240,7 @@ enum PeriodManager {
         for item in (try? context.fetch(FetchDescriptor<FixedCostTemplate>())) ?? [] { context.delete(item) }
         for item in (try? context.fetch(FetchDescriptor<IncomingPayment>())) ?? [] { context.delete(item) }
         for item in (try? context.fetch(FetchDescriptor<ExpensePart>())) ?? [] { context.delete(item) }
+        for item in (try? context.fetch(FetchDescriptor<ExpectedIncome>())) ?? [] { context.delete(item) }
         context.saveOrReport()
         SpendingHistory.shared.clear()
     }

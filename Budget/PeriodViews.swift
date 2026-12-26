@@ -154,6 +154,12 @@ struct PeriodFixedCostSections: View {
 
     /// In the current period: whether it has gone out yet.
     private func subtitle(for cost: PeriodFixedCost) -> String {
+        let base = status(of: cost)
+        guard let loan = templates.first(where: { $0.key == cost.templateKey })?.loan else { return base }
+        return base + "\n" + loan.text.capitalizedFirst
+    }
+
+    private func status(of cost: PeriodFixedCost) -> String {
         guard period.isCurrent else { return cost.detail }
         let hasBank = connections.contains { $0.isValid }
         let left = FixedCostStatus.stillToPay(cost, templates: templates, hasBank: hasBank)
@@ -199,10 +205,37 @@ struct PeriodIncomeView: View {
     let period: BudgetPeriod
     @State private var target: IncomeEditTarget?
     @Query private var connections: [BankConnection]
+    @Query(sort: \ExpectedIncome.date) private var expected: [ExpectedIncome]
+    @State private var editingExpected: ExpectedIncome?
+    @State private var addingExpected = false
 
     var body: some View {
         List {
             PeriodIncomeSections(period: period) { target = $0 }
+
+            Section {
+                ForEach(expected) { item in
+                    Button {
+                        editingExpected = item
+                    } label: {
+                        AmountRow(title: item.name,
+                                  subtitle: item.date.formatted(.dateTime.day().month(.wide).year())
+                                      + (item.repeatsYearly ? " · every year" : ""),
+                                  amount: item.money, sign: "+ ")
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                Button {
+                    addingExpected = true
+                } label: {
+                    Label("Add income you expect", systemImage: "plus")
+                }
+            } header: {
+                Text("Expected later")
+            } footer: {
+                Text("For example holiday pay or a tax refund. It moves to its own period by itself.")
+            }
 
             if connections.contains(where: { $0.isValid }) {
                 Section {
@@ -218,6 +251,12 @@ struct PeriodIncomeView: View {
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $target) { target in
             IncomeEntryEditView(period: period, target: target)
+        }
+        .sheet(item: $editingExpected) { item in
+            ExpectedIncomeEditView(item: item)
+        }
+        .sheet(isPresented: $addingExpected) {
+            ExpectedIncomeEditView(item: nil)
         }
     }
 }
@@ -471,6 +510,9 @@ struct FixedCostEditView: View {
     @State private var category: BudgetCategory?
     @State private var fromNowOn: Bool
     @State private var confirmingDelete = false
+    @State private var isLoan = false
+    @State private var loanText = ""
+    @State private var rateText = ""
 
     init(period: BudgetPeriod, target: FixedCostEditTarget, amount: Decimal? = nil) {
         self.period = period
@@ -543,6 +585,10 @@ struct FixedCostEditView: View {
                     Text("The category counts for every period.")
                 }
 
+                if (fromNowOn || !canChooseScope) && !isSavings {
+                    loanSection
+                }
+
                 if let template {
                     FixedCostBankSection(template: template)
                 }
@@ -594,8 +640,47 @@ struct FixedCostEditView: View {
         }
     }
 
+    private var loanDate: Date {
+        // What you filled in before still counts from that day.
+        guard let template, template.isLoan, loanText.parsedAmount == template.loanMoney else { return .now }
+        return template.loanDate ?? .now
+    }
+
+    private var loan: LoanState? {
+        guard isLoan, let owed = loanText.parsedAmount, let amount else { return nil }
+        return LoanState.make(owed: owed, on: loanDate, yearlyRate: rateText.parsedNonNegativeAmount ?? 0,
+                              spec: FixedCostSpec(amount: amount, frequency: frequency, mode: mode, anchorDate: anchorDate))
+    }
+
+    private var loanSection: some View {
+        Section {
+            Toggle("Pays off a loan", isOn: $isLoan.animation(.budgetChange))
+            if isLoan {
+                HStack {
+                    Text("Still owed")
+                    AmountField(placeholder: "0.00", text: $loanText)
+                }
+                HStack {
+                    Text("Interest a year (%)")
+                    TextField("0", text: $rateText)
+                        .keyboardType(.decimalPad)
+                        .multilineTextAlignment(.trailing)
+                }
+            }
+        } footer: {
+            if isLoan {
+                Text(loan.map(\.text) ?? "Fill in what you still owe today, and see when it's paid off.")
+            }
+        }
+    }
+
     /// For a cost from a default: show the default's details (how often, per occurrence).
     private func loadTemplate() {
+        if let template, template.isLoan {
+            isLoan = true
+            loanText = template.loanMoney.editableAmount
+            rateText = template.loanRate > 0 ? template.loanRate.editableAmount : ""
+        }
         guard cost != nil, let template else { return }
         frequency = template.frequency
         mode = template.mode
@@ -629,6 +714,10 @@ struct FixedCostEditView: View {
             target.anchorDate = anchorDate
             target.isSavings = isSavings
             target.category = category
+            let owed = isLoan && !isSavings ? loanText.parsedAmount ?? 0 : 0
+            target.loanDate = owed > 0 ? loanDate : nil
+            target.loanMoney = owed
+            target.loanRate = owed > 0 ? rateText.parsedNonNegativeAmount ?? 0 : 0
             PeriodManager.applyFromNowOn(target, startingAt: period, context: context)
         } else if let cost {
             cost.name = trimmed

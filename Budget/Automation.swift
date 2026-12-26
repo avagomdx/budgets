@@ -197,6 +197,7 @@ enum BankSync {
                 progress.fail(SyncProgress.balanceID, detail: "The bank didn't give the balance this time.")
             }
             Notifications.checkBudgets(context: context)
+            AccountCheck.notify(context: context)
             progress.begin(SyncProgress.fixedCostsID, detail: "Looking for changed prices, once a week")
             if !background {
                 await runWeeklyMonitorIfDue(context: context)
@@ -543,8 +544,17 @@ enum FixedCostMatcher {
                     < abs(second.money - second.paidMoney - transaction.amount)
             }
             guard let best else { continue }
+            let isWhole = best.paidMoney == 0 && abs(transaction.amount - best.money) <= max(1, best.money / 4)
             best.recordPayment(id: transaction.id, amount: transaction.amount)
             changed = true
+            // Its usual day follows the bank (a weekend later is still the same day).
+            if isWhole, let template = templates.first(where: { $0.key == best.templateKey }), template.frequency == .monthly,
+               transaction.date > .now.addingTimeInterval(-62 * 86_400) {
+                let due = FixedCostStatus.dueDate(of: template, in: period)
+                if due.map({ abs(transaction.date.timeIntervalSince($0)) > 4.5 * 86_400 }) ?? true {
+                    template.anchorDate = transaction.date
+                }
+            }
         }
         if changed {
             context.saveOrReport()
@@ -747,6 +757,7 @@ enum Notifications {
         case planned = "notifyPlanned"
         case fixedCosts = "notifyFixedCosts"
         case bankAccess = "notifyBankAccess"
+        case accountShort = "notifyAccountShort"
     }
 
     /// How many days before a fixed cost is charged its reminder comes (0 = on the day).
@@ -764,8 +775,8 @@ enum Notifications {
     private static let sentBudgetAlertsKey = "sentBudgetAlerts"
 
     static func isEnabled(_ kind: Kind) -> Bool {
-        // The one about your bank is on unless you turn it off: without it you'd miss payments.
-        UserDefaults.standard.object(forKey: kind.rawValue) as? Bool ?? (kind == .bankAccess)
+        // The ones about your bank are on unless you turn them off: without them you'd miss payments.
+        UserDefaults.standard.object(forKey: kind.rawValue) as? Bool ?? (kind == .bankAccess || kind == .accountShort)
     }
 
     static func requestPermission() async -> Bool {

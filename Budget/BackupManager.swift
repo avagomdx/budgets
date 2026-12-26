@@ -20,6 +20,16 @@ struct BackupFile: Codable {
     var shopTypes: [String: String]?
     /// Money that came in at the bank, and what it is. Missing in backups from before 1.16.
     var incoming: [IncomingBackup]?
+    /// Extra income you expect later (from 1.23).
+    var expectedIncome: [ExpectedIncomeBackup]?
+}
+
+struct ExpectedIncomeBackup: Codable {
+    var key: String
+    var name: String
+    var amount: Decimal
+    var date: Date
+    var repeatsYearly: Bool
 }
 
 struct IncomingBackup: Codable {
@@ -47,6 +57,10 @@ struct PlannedPaymentBackup: Codable {
     var externalID: String
     /// "cash" or empty (bank). Missing in backups from before 1.15.
     var paymentMethod: String?
+    /// Only for ones that repeat (from 1.23).
+    var repeats: RepeatRule?
+    var seriesKey: String?
+    var repeatDay: Int?
 }
 
 struct RuleBackup: Codable {
@@ -104,6 +118,10 @@ struct FixedCostTemplateBackup: Codable {
     var sortOrder: Int
     var categoryID: String?
     var bankKeys: String?
+    /// A loan you pay off with it (from 1.23).
+    var loanAmount: Decimal?
+    var loanDate: Date?
+    var loanRate: Decimal?
 }
 
 struct PeriodBackup: Codable {
@@ -247,7 +265,10 @@ enum BackupManager {
                                                          isSavings: template.isSavings,
                                                          sortOrder: template.sortOrder,
                                                          categoryID: categoryID(of: template.category),
-                                                         bankKeys: template.bankKeys))
+                                                         bankKeys: template.bankKeys,
+                                                         loanAmount: template.isLoan ? template.loanMoney : nil,
+                                                         loanDate: template.isLoan ? template.loanDate : nil,
+                                                         loanRate: template.isLoan ? template.loanRate : nil))
         }
 
         var periodItems: [PeriodBackup] = []
@@ -333,7 +354,10 @@ enum BackupManager {
             PlannedPaymentBackup(key: item.key, name: item.name, amount: item.money, date: item.date,
                                  note: item.note, isPaid: item.isPaid, paidDate: item.paidDate,
                                  payeeKey: item.payeeKey, payeeName: item.payeeName, externalID: item.externalID,
-                                 paymentMethod: item.paymentMethod)
+                                 paymentMethod: item.paymentMethod,
+                                 repeats: item.repeats == .never ? nil : item.repeats,
+                                 seriesKey: item.seriesKey.isEmpty ? nil : item.seriesKey,
+                                 repeatDay: item.repeats == .never ? nil : item.repeatDay)
         }
 
         let withdrawalModels = (try? context.fetch(FetchDescriptor<CashWithdrawal>())) ?? []
@@ -349,6 +373,11 @@ enum BackupManager {
         }
 
         let payday = PaydayBackup(day: rule.day, saturday: rule.saturday.rawValue, sunday: rule.sunday.rawValue)
+        let expectedItems = ((try? context.fetch(FetchDescriptor<ExpectedIncome>())) ?? []).map { item in
+            ExpectedIncomeBackup(key: item.key, name: item.name, amount: item.money, date: item.date,
+                                 repeatsYearly: item.repeatsYearly)
+        }
+
         return BackupFile(version: 1, createdAt: .now, payday: payday,
                           categories: categoryItems, incomeSources: sourceItems,
                           fixedCostTemplates: templateItems, periods: periodItems, expenses: expenseItems,
@@ -356,7 +385,8 @@ enum BackupManager {
                           cash: CashBackup(counted: CashWallet.counted, countedAt: CashWallet.countedAt,
                                            withdrawals: withdrawalItems),
                           shopTypes: MerchantCodes.choices,
-                          incoming: incomingItems)
+                          incoming: incomingItems,
+                          expectedIncome: expectedItems.isEmpty ? nil : expectedItems)
     }
 
     /// Writes a backup to a temporary file and returns its URL (for the share sheet).
@@ -416,6 +446,9 @@ enum BackupManager {
                                              sortOrder: item.sortOrder)
             template.key = item.key
             template.bankKeys = item.bankKeys ?? ""
+            template.loanMoney = item.loanAmount ?? 0
+            template.loanDate = item.loanDate
+            template.loanRate = item.loanRate ?? 0
             context.insert(template)
             template.category = categoryFor(item.categoryID)
         }
@@ -511,7 +544,17 @@ enum BackupManager {
             payment.payeeName = item.payeeName
             payment.externalID = item.externalID
             payment.paymentMethod = item.paymentMethod ?? ""
+            payment.repeats = item.repeats ?? .never
+            payment.seriesKey = item.seriesKey ?? ""
+            payment.repeatDay = item.repeatDay ?? 1
             context.insert(payment)
+        }
+
+        for item in backup.expectedIncome ?? [] {
+            let income = ExpectedIncome(name: item.name, amount: item.amount, date: item.date,
+                                        repeatsYearly: item.repeatsYearly)
+            income.key = item.key
+            context.insert(income)
         }
 
         // Their income entries, cash and refunds are restored above with the rest.

@@ -244,6 +244,23 @@ struct SurvivalNumbers {
                                  : "you'd be about \((-left).roundedToCents.asCurrency) short.")
     }
 
+    /// This period, the next one and their numbers, for screens and messages outside Home.
+    @MainActor
+    static func load(context: ModelContext) -> (current: BudgetPeriod, next: BudgetPeriod?, numbers: SurvivalNumbers)? {
+        let periods = (try? context.fetch(FetchDescriptor<BudgetPeriod>(sortBy: [SortDescriptor(\.startDate)]))) ?? []
+        guard let current = periods.last(where: { $0.isCurrent }) else { return nil }
+        let next = periods.first { $0.startDate >= current.endDate }
+        let numbers = make(current: current, next: next,
+                           expenses: (try? context.fetch(FetchDescriptor<Expense>())) ?? [],
+                           planned: (try? context.fetch(FetchDescriptor<PlannedPayment>())) ?? [],
+                           templates: (try? context.fetch(FetchDescriptor<FixedCostTemplate>())) ?? [],
+                           categories: (try? context.fetch(FetchDescriptor<BudgetCategory>())) ?? [],
+                           withdrawals: (try? context.fetch(FetchDescriptor<CashWithdrawal>())) ?? [],
+                           connections: (try? context.fetch(FetchDescriptor<BankConnection>())) ?? [],
+                           periods: periods, goals: (try? context.fetch(FetchDescriptor<SavingsGoal>())) ?? [])
+        return (current, next, numbers)
+    }
+
     /// One or two sentences with the numbers of Home, for Siri and the weekly summary.
     @MainActor
     static func summary(context: ModelContext) -> String? {
@@ -259,13 +276,7 @@ struct SurvivalNumbers {
                 ? "You have \(left.asCurrency) left for \(days) \(days == 1 ? "day" : "days"), about \((left / Decimal(max(days, 1))).asCurrency) a day."
                 : "You're \((-left).asCurrency) over budget this period."
         }
-        let numbers = make(current: current, next: nil, expenses: expenses,
-                           planned: (try? context.fetch(FetchDescriptor<PlannedPayment>())) ?? [],
-                           templates: (try? context.fetch(FetchDescriptor<FixedCostTemplate>())) ?? [],
-                           categories: (try? context.fetch(FetchDescriptor<BudgetCategory>())) ?? [],
-                           withdrawals: (try? context.fetch(FetchDescriptor<CashWithdrawal>())) ?? [],
-                           connections: connections, periods: periods,
-                           goals: (try? context.fetch(FetchDescriptor<SavingsGoal>())) ?? [])
+        guard let numbers = load(context: context)?.numbers else { return nil }
         let usesBudgets = UserDefaults.standard.object(forKey: HomeAssistant.homeUsesBudgetsKey) as? Bool ?? true
         return numbers.summary(payday: current.endDate, usesBudgets: usesBudgets && current.totalBudgets > 0, days: days)
     }
@@ -375,6 +386,8 @@ enum HomeDestination: Hashable {
     case stillToPay(BudgetPeriod)
     case budgets(BudgetPeriod)
     case setAside(BudgetPeriod)
+    case afford
+    case dayByDay(BudgetPeriod)
 }
 
 /// Your real money now, what still goes out, and what's left at the next two paydays.
@@ -598,8 +611,28 @@ private struct PaydayCard: View {
                 .foregroundStyle((numbers.leftAtPace(days: PeriodManager.daysLeft(in: period)) ?? 0) < 0
                                  ? Color.orange : Color.secondary)
             }
+
+            HStack(spacing: 8) {
+                shortcut("Can I afford it?", icon: "questionmark.circle.fill") { destination = .afford }
+                shortcut("Day by day", icon: "chart.xyaxis.line") { destination = .dayByDay(period) }
+            }
         }
         .padding(.vertical, 6)
+    }
+
+    private func shortcut(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: icon)
+                Text(title).lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(Color.accentColor)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 10)
+            .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .buttonStyle(PressableStyle())
     }
 
     private var status: some View {
@@ -785,7 +818,7 @@ struct StillToPayView: View {
     var body: some View {
         // What still has to be paid comes first, what's done goes to the bottom.
         let allCosts = period.sortedFixedCosts
-        let costs = allCosts.filter { !isPaid($0) } + allCosts.filter { isPaid($0) }
+        let costs = inOrder(allCosts.filter { !isPaid($0) }) + inOrder(allCosts.filter { isPaid($0) })
         let inPeriod = planned.filter { period.contains($0.date) }
         let payments = inPeriod.filter { !$0.isPaid } + inPeriod.filter { $0.isPaid }
 
@@ -820,7 +853,7 @@ struct StillToPayView: View {
             } header: {
                 Text("Fixed costs")
             } footer: {
-                Text("Paid ones are recognised from your bank, or guessed from their usual date. Tap the circle to change it.")
+                Text("In the order they go out. Paid ones are recognised from your bank, or guessed from their usual date. Tap the circle to change it.")
             }
 
             Section {
@@ -839,6 +872,13 @@ struct StillToPayView: View {
         }
         .navigationTitle("Still going out")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// By the day they go out; without a date at the end.
+    private func inOrder(_ costs: [PeriodFixedCost]) -> [PeriodFixedCost] {
+        costs.map { ($0, FixedCostStatus.day(of: $0, templates: templates) ?? .distantFuture) }
+            .sorted { $0.1 < $1.1 }
+            .map(\.0)
     }
 
     private func isPaid(_ cost: PeriodFixedCost) -> Bool {
@@ -904,9 +944,13 @@ struct StillToPayView: View {
             return "Paid, seen at your bank" + (cost.paidMoney == cost.money ? "" : ": " + cost.paidMoney.asCurrency)
         }
         if cost.paidMoney > 0 { return cost.paidMoney.asCurrency + " paid, " + left.asCurrency + " to go" }
-        if cost.markedUnpaid { return "Not paid yet (set by you)" }
         // Weekly costs: part of the period has passed.
-        return left < cost.money ? "About " + left.asCurrency + " to go" : "Not paid yet"
+        let status = left < cost.money ? "about " + left.asCurrency + " to go" : "not paid yet"
+        guard let day = FixedCostStatus.day(of: cost, templates: templates) else {
+            return status.capitalizedFirst
+        }
+        let isLate = day < Calendar.current.startOfDay(for: .now)
+        return (isLate ? "Usually " : "") + day.shortDayTitle + " · " + status
     }
 }
 

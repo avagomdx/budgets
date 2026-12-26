@@ -17,7 +17,7 @@ enum SetAside {
     static func items(current: BudgetPeriod, periods: [BudgetPeriod], templates: [FixedCostTemplate],
                       goals: [SavingsGoal], hasBank: Bool, now: Date = .now) -> [Item] {
         costs(current: current, periods: periods, templates: templates, hasBank: hasBank, now: now)
-            + goals.compactMap { goal in
+            + goals.compactMap { goal -> Item? in
                 let amount = kept(for: goal, current: current, periods: periods, templates: templates,
                                   hasBank: hasBank, now: now)
                 guard amount > 0 else { return nil }
@@ -32,7 +32,7 @@ enum SetAside {
     static func costs(current: BudgetPeriod, periods: [BudgetPeriod], templates: [FixedCostTemplate],
                       hasBank: Bool, now: Date = .now) -> [Item] {
         let calendar = Calendar.current
-        return templates.compactMap { template in
+        return templates.compactMap { template -> Item? in
             guard template.mode == .spread, template.frequency == .yearly || template.frequency == .quarterly,
                   let cost = (current.fixedCosts ?? []).first(where: { $0.templateKey == template.key }) else { return nil }
             let left = max(0, template.money - cost.money)
@@ -46,20 +46,20 @@ enum SetAside {
 
             let yearAgo = calendar.date(byAdding: .month, value: -13, to: current.startDate) ?? current.startDate
             let lastCharge = template.spec.chargeDates(from: yearAgo, to: current.startDate).last ?? .distantPast
-            let earlier = periods
-                .filter { $0.startDate > lastCharge && $0.endDate <= current.startDate }
-                .flatMap { $0.fixedCosts ?? [] }
+            var earlier: Decimal = 0
+            for period in periods where period.startDate > lastCharge && period.endDate <= current.startDate {
                 // Ticked off as paid: you already moved that part away.
-                .filter { $0.templateKey == template.key && !$0.markedPaid && $0.paidMoney == 0 }
-                .reduce(Decimal(0)) { $0 + $1.money }
+                for part in period.fixedCosts ?? [] where part.templateKey == template.key && !part.markedPaid && part.paidMoney == 0 {
+                    earlier += part.money
+                }
+            }
             let amount = min(earlier, left)
             guard amount > 0 else { return nil }
             let twoYears = calendar.date(byAdding: .month, value: 13, to: current.endDate) ?? current.endDate
             let next = template.spec.chargeDates(from: current.endDate, to: twoYears).first
+            let bill: String = next?.formatted(.dateTime.day().month(.wide)) ?? "the next bill"
             return Item(id: template.key, name: template.name, icon: "calendar", amount: amount,
-                        detail: "For " + (next.map { $0.formatted(.dateTime.day().month(.wide)) } ?? "the next bill")
-                            + ", \(template.money.asCurrency) in total",
-                        isGoal: false)
+                        detail: "For \(bill), \(template.money.asCurrency) in total", isGoal: false)
         }
     }
 

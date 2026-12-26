@@ -198,6 +198,19 @@ final class FixedCostTemplate {
     /// Used so these payments aren't imported as expenses as well.
     var bankKeys: String = ""
 
+    /// When this pays off a loan: what was still owed on `loanDate`, and the interest per year in %.
+    private var loanAmount: Double = 0
+    var loanMoney: Decimal {
+        get { Decimal(money: loanAmount) }
+        set { loanAmount = newValue.double }
+    }
+    var loanDate: Date?
+    private var loanRateValue: Double = 0
+    var loanRate: Decimal {
+        get { Decimal(string: String(loanRateValue), locale: Locale(identifier: "en_US_POSIX")) ?? 0 }
+        set { loanRateValue = newValue.double }
+    }
+
     init(name: String, amount: Decimal, frequency: CostFrequency, mode: ChargeMode,
          anchorDate: Date, isSavings: Bool, sortOrder: Int) {
         self.key = UUID().uuidString
@@ -376,6 +389,15 @@ final class PlannedPayment {
     var createdAt: Date = Date.now
     /// "cash" when it's paid in cash; otherwise (empty) from the bank.
     var paymentMethod: String = ""
+    /// `RepeatRule`; the payments of one series share a key. `repeatDay`: day of the month it's for.
+    private var repeatRaw: String = ""
+    var seriesKey: String = ""
+    var repeatDay: Int = 1
+
+    var repeats: RepeatRule {
+        get { RepeatRule(rawValue: repeatRaw) ?? .never }
+        set { repeatRaw = newValue.rawValue }
+    }
 
     var isCash: Bool { paymentMethod == "cash" }
 

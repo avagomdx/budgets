@@ -309,6 +309,7 @@ struct NotificationsSecurityView: View {
     @AppStorage(Notifications.Kind.fixedCostChanges.rawValue) private var notifyFixedChanges = false
     @AppStorage(Notifications.Kind.planned.rawValue) private var notifyPlanned = false
     @AppStorage(Notifications.Kind.bankAccess.rawValue) private var notifyBankAccess = true
+    @AppStorage(Notifications.Kind.accountShort.rawValue) private var notifyAccountShort = true
     @AppStorage(Notifications.Kind.fixedCosts.rawValue) private var notifyFixedCosts = false
     @AppStorage(Notifications.fixedCostDaysKey) private var fixedCostDays = 1
     @AppStorage(AppLock.enabledKey) private var lockEnabled = false
@@ -327,6 +328,7 @@ struct NotificationsSecurityView: View {
         .onChange(of: notifyFixedChanges) { _, on in notificationsChanged(on) }
         .onChange(of: notifyPlanned) { _, on in notificationsChanged(on) }
         .onChange(of: notifyBankAccess) { _, on in notificationsChanged(on) }
+        .onChange(of: notifyAccountShort) { _, on in notificationsChanged(on) }
         .onChange(of: notifyFixedCosts) { _, on in notificationsChanged(on) }
         .onChange(of: fixedCostDays) { _, _ in notificationsChanged(false) }
     }
@@ -339,6 +341,7 @@ struct NotificationsSecurityView: View {
             Toggle("Fixed cost changes", isOn: $notifyFixedChanges)
             Toggle("Planned payments (day before)", isOn: $notifyPlanned)
             Toggle("Bank access ends soon", isOn: $notifyBankAccess)
+            Toggle("Too little on an account for a fixed cost", isOn: $notifyAccountShort)
         } header: {
             Text("Notifications")
         } footer: {

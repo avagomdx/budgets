@@ -97,6 +97,8 @@ struct OverviewView: View {
                 case .stillToPay(let period): StillToPayView(period: period)
                 case .budgets(let period): PeriodBudgetsView(period: period)
                 case .setAside(let period): SetAsideView(period: period)
+                case .afford: AffordView()
+                case .dayByDay(let period): DayByDayView(period: period)
                 }
             }
             .sheet(isPresented: $addingCategory) {
@@ -207,6 +209,9 @@ struct OverviewView: View {
 
         if period.isCurrent || period.isUpcoming {
             SurvivalSections(destination: $destination, showsNextOpen: period.isUpcoming)
+            if period.isCurrent {
+                AccountShortSection(period: period) { destination = .money }
+            }
         } else {
             Section {
                 Button {

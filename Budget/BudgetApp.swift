@@ -13,7 +13,7 @@ struct BudgetApp: App {
         BankConnection.self, BankAccountLink.self,
         CategoryRule.self, SavingsGoal.self,
         PlannedPayment.self, CashWithdrawal.self, PeriodBudget.self,
-        IncomingPayment.self, ExpensePart.self,
+        IncomingPayment.self, ExpensePart.self, ExpectedIncome.self,
     ])
 
     /// A new store name, so data from the first version is not carried over.
@@ -170,6 +170,7 @@ extension MainView {
     /// On every app start or return: make sure the period is up to date, sync the bank, plan notifications.
     func refresh() {
         PeriodManager.ensureCurrentPeriod(context: context)
+        PlannedRepeat.extend(context: context)
         Notifications.reschedule(context: context)
         Task {
             await BankSync.syncIfNeeded(context: context)

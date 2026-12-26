@@ -179,6 +179,25 @@ final class ScreenshotTests: XCTestCase {
         rent.markedUnpaid = true
         energy.paidMoney = d("45")
         try save("21-still-to-pay", height: 1100, wait: 4, NavigationStack { StillToPayView(period: period) })
+        // Looking ahead.
+        let card = PlannedPayment(name: "Credit card", amount: d("210"), date: .now.addingTimeInterval(8 * 86_400))
+        card.repeats = .monthly
+        card.seriesKey = "card"
+        card.repeatDay = Calendar.current.component(.day, from: card.date)
+        context.insert(card)
+        context.insert(ExpectedIncome(name: "Holiday pay", amount: d("1480"), date: .now.addingTimeInterval(150 * 86_400), repeatsYearly: true))
+        let templates = try context.fetch(FetchDescriptor<FixedCostTemplate>())
+        if let energyTemplate = templates.first(where: { $0.name == "Energy" }) {
+            energyTemplate.loanMoney = 4200
+            energyTemplate.loanDate = .now
+            energyTemplate.loanRate = d("4.5")
+        }
+        try save("36-day-by-day", height: 1300, wait: 3, NavigationStack { DayByDayView(period: period) })
+        try save("36b-calendar", height: 1300, wait: 3, NavigationStack { DayByDayView(period: period, showsCalendar: true) })
+        try save("37-afford", height: 1100, wait: 3, NavigationStack { AffordView(amountText: "400") })
+        try save("38-planned-repeat", height: 1100, PlannedPaymentEditView(payment: card, defaultDate: .now))
+        try save("38b-income", height: 1100, NavigationStack { PeriodIncomeView(period: period) })
+        try save("38c-loan", height: 1300, FixedCostEditView(period: period, target: .edit(energy)))
         rent.markedUnpaid = false
         energy.paidMoney = 0
         try save("21b-set-aside", NavigationStack { SetAsideView(period: period) })
