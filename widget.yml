@@ -1,0 +1,33 @@
+# The app with its widget. Not in the normal release yet: a widget needs a second App ID and a shared
+# folder (app group), and that has to be tried with AltStore first. Put "[widget]" in a commit message on a
+# branch and .github/workflows/build.yml makes a test version of it.
+include:
+  - project.yml
+
+targets:
+  Budget:
+    dependencies:
+      - target: BudgetWidget
+
+  BudgetWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Widget
+      - path: Shared
+    info:
+      path: SupportingFiles/Widget-Info.plist
+      properties:
+        CFBundleDisplayName: Budget
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_NAME: BudgetWidget
+        PRODUCT_BUNDLE_IDENTIFIER: com.anthony.budget.widget
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "1"
+        SKIP_INSTALL: YES

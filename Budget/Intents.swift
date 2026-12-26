@@ -42,6 +42,7 @@ struct AddExpenseIntent: AppIntent {
         expense.category = category
         try context.save()
         Notifications.checkBudgets(context: context)
+        WidgetFeed.update(context: context)
         await HomeAssistant.send()
 
         let message: String

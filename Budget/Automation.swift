@@ -1066,10 +1066,12 @@ enum Insights {
 
 // MARK: - Savings goals
 
+@MainActor
 enum GoalMath {
     /// Saved so far: money added by hand plus the linked savings fixed cost in every period since the goal started.
     static func progress(of goal: SavingsGoal, periods: [BudgetPeriod],
-                         balances: [String: Decimal] = Money.accountBalances) -> Decimal {
+                         balances known: [String: Decimal]? = nil) -> Decimal {
+        let balances = known ?? Money.accountBalances
         // An account that's only for this goal says it all.
         if !goal.accountUID.isEmpty, let balance = balances[goal.accountUID] { return max(0, balance) }
         guard !goal.linkedSavingsKey.isEmpty else { return goal.saved }

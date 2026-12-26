@@ -8,6 +8,7 @@ on:
     branches: [main]
     paths:
       - "Budget/**"
+      - "Shared/**"
       - "project.yml"
       - ".github/workflows/release.yml"
   workflow_dispatch:

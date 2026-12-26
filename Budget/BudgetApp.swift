@@ -161,6 +161,7 @@ struct MainView: View {
                 refresh()
             } else if phase == .background {
                 AutoBackup.shared.flush()
+                WidgetFeed.update(context: context)
                 Task { await HomeAssistant.send() }
                 HomeAssistant.scheduleBackgroundRefresh()
             }
@@ -185,6 +186,7 @@ extension MainView {
             await BankSync.syncIfNeeded(context: context)
             IncomingPayments.releaseOrphans(context: context)
             Notifications.reschedule(context: context)
+            WidgetFeed.update(context: context)
             await HomeAssistant.send()
         }
         Task {
