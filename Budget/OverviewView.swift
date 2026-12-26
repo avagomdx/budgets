@@ -39,6 +39,12 @@ struct OverviewView: View {
                     UpdateBanner(update: update)
                 }
 
+                ForEach(BankAccess.ending(bankConnections)) { connection in
+                    Section {
+                        BankAccessBanner(connection: connection)
+                    }
+                }
+
                 Section {
                     PeriodSwitcher(periods: periods, selectedID: $selectedPeriodID, allowsPlanning: true)
                 }
@@ -90,6 +96,7 @@ struct OverviewView: View {
                 case .money: MoneyNowView()
                 case .stillToPay(let period): StillToPayView(period: period)
                 case .budgets(let period): PeriodBudgetsView(period: period)
+                case .setAside(let period): SetAsideView(period: period)
                 }
             }
             .sheet(isPresented: $addingCategory) {

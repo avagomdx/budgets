@@ -25,7 +25,7 @@ A simple personal iOS app for budgeting from payday to payday.
 - Home Screen quick action: long-press the app icon → **New expense**
 - Bank import via Enable Banking (e.g. ABN AMRO, Revolut): detect recurring payments as fixed costs, or import all transactions after review
 - Automatic bank sync with a "To check" list, learned category rules and built-in shop categories
-- Notifications: payday, budget at 80%/100%, weekly summary, fixed cost changes, planned payments, and fixed costs a set number of days before they're charged
+- Notifications: payday, budget at 80%/100%, weekly summary, fixed cost changes, planned payments, bank access that's about to end, and fixed costs a set number of days before they're charged
 - End-of-period forecast, trends per category, fixed cost check with yearly overview, bank balance check
 - Savings goals, Face ID lock, receipt photos, Siri & Shortcuts ("Add an expense in Budget")
 - Automatic backup to iCloud Drive (only changed parts are written), backup & restore, CSV export

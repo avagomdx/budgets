@@ -66,19 +66,8 @@ struct LeftToSpendIntent: AppIntent {
             throw StoreUnavailable(reason: storeError)
         }
         let context = ModelContext(container)
-        let periods = (try? context.fetch(FetchDescriptor<BudgetPeriod>(sortBy: [SortDescriptor(\.startDate)]))) ?? []
-        let expenses = (try? context.fetch(FetchDescriptor<Expense>())) ?? []
-
-        let message: String
-        if let current = periods.last(where: { $0.isCurrent }) {
-            let left = PeriodManager.leftToSpend(in: current, expenses: expenses)
-            let days = PeriodManager.daysLeft(in: current)
-            message = left > 0
-                ? "You have \(left.asCurrency) left for \(days) days, about \((left / Decimal(days)).asCurrency) a day."
-                : "You're \((-left).asCurrency) over budget this period."
-        } else {
-            message = "Open Budget to set up your first period."
-        }
+        // The same numbers as on Home.
+        let message = SurvivalNumbers.summary(context: context) ?? "Open Budget to set up your first period."
         return .result(dialog: IntentDialog(stringLiteral: message))
     }
 }

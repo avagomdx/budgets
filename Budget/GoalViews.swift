@@ -94,6 +94,17 @@ struct GoalRow: View {
             .font(.caption)
             .foregroundStyle(.secondary)
             .monospacedDigit()
+            if progress > 0 {
+                if goal.place == .counted {
+                    Text("Kept out of what's left at payday")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else if goal.place == nil {
+                    Label("Tap to say where this money is", systemImage: "questionmark.circle")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                }
+            }
         }
         .padding(.vertical, 4)
     }
@@ -112,6 +123,7 @@ struct GoalEditView: View {
     @State private var deadline: Date
     @State private var linkedKey: String
     @State private var icon: String
+    @State private var placeRaw: String
     @State private var addText = ""
 
     init(goal: SavingsGoal?) {
@@ -124,6 +136,9 @@ struct GoalEditView: View {
             ?? Calendar.current.date(byAdding: .month, value: 6, to: .now) ?? .now)
         _linkedKey = State(initialValue: goal?.linkedSavingsKey ?? "")
         _icon = State(initialValue: goal?.icon ?? "star")
+        // Accounts left out of your money: then savings are probably there.
+        let usual: SavingsGoal.Place = Money.excludedAccounts.isEmpty ? .counted : .elsewhere
+        _placeRaw = State(initialValue: goal?.placeRaw ?? usual.rawValue)
     }
 
     private var savingsTemplates: [FixedCostTemplate] {
@@ -177,6 +192,20 @@ struct GoalEditView: View {
                 }
 
                 Section {
+                    Picker("Where is this money?", selection: $placeRaw) {
+                        if placeRaw.isEmpty {
+                            Text("Choose").tag("")
+                        }
+                        Text("With my money").tag(SavingsGoal.Place.counted.rawValue)
+                        Text("Savings account").tag(SavingsGoal.Place.elsewhere.rawValue)
+                    }
+                } footer: {
+                    Text(placeRaw == SavingsGoal.Place.counted.rawValue
+                         ? "It's on an account that counts in \"Money now\", so it comes off what's left at payday."
+                         : "\"With my money\": on an account that counts in \"Money now\". Then it comes off what's left at payday, so you don't spend it by accident.")
+                }
+
+                Section {
                     Toggle("Deadline", isOn: $hasDeadline)
                     if hasDeadline {
                         DatePicker("Date", selection: $deadline, in: Date.now..., displayedComponents: .date)
@@ -226,10 +255,12 @@ struct GoalEditView: View {
             goal.deadline = hasDeadline ? deadline : nil
             goal.linkedSavingsKey = linkedKey
             goal.icon = icon
+            goal.placeRaw = placeRaw
         } else {
             let newGoal = SavingsGoal(name: trimmed, targetAmount: target, deadline: hasDeadline ? deadline : nil,
                                       savedAmount: saved, linkedSavingsKey: linkedKey)
             newGoal.icon = icon
+            newGoal.placeRaw = placeRaw
             context.insert(newGoal)
         }
         context.saveOrReport()

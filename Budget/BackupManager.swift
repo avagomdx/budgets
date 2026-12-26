@@ -62,6 +62,8 @@ struct GoalBackup: Codable {
     var linkedSavingsKey: String?
     var createdAt: Date
     var icon: String
+    /// Where the money is (from 1.21).
+    var place: String?
 }
 
 struct PaydayBackup: Codable {
@@ -145,6 +147,9 @@ struct ExpenseBackup: Codable {
     /// Your own note with a bank payment (from 1.20.3).
     var memo: String?
     var namedByYou: Bool?
+    /// What was paid in another currency (from 1.21).
+    var originalAmount: Decimal?
+    var originalCurrency: String?
     var externalID: String?
     var source: String?
     var needsReview: Bool?
@@ -284,6 +289,8 @@ enum BackupManager {
                                               categoryID: categoryID(of: expense.category),
                                               memo: expense.memo.isEmpty ? nil : expense.memo,
                                               namedByYou: expense.namedByYou ? true : nil,
+                                              originalAmount: expense.originalCurrency.isEmpty ? nil : expense.originalMoney,
+                                              originalCurrency: expense.originalCurrency.isEmpty ? nil : expense.originalCurrency,
                                               externalID: expense.externalID, source: expense.source,
                                               needsReview: expense.needsReview,
                                               paymentMethod: expense.paymentMethod,
@@ -305,7 +312,8 @@ enum BackupManager {
         for goal in goalModels {
             goalItems.append(GoalBackup(name: goal.name, targetAmount: goal.target, deadline: goal.deadline,
                                         savedAmount: goal.saved, linkedSavingsKey: goal.linkedSavingsKey,
-                                        createdAt: goal.createdAt, icon: goal.icon))
+                                        createdAt: goal.createdAt, icon: goal.icon,
+                                        place: goal.placeRaw.isEmpty ? nil : goal.placeRaw))
         }
 
         let plannedModels = (try? context.fetch(FetchDescriptor<PlannedPayment>(sortBy: [SortDescriptor(\.date)]))) ?? []
@@ -437,6 +445,8 @@ enum BackupManager {
             expense.externalID = item.externalID ?? ""
             expense.memo = item.memo ?? ""
             expense.namedByYou = item.namedByYou ?? false
+            expense.originalMoney = item.originalAmount ?? 0
+            expense.originalCurrency = item.originalCurrency ?? ""
             expense.source = item.source ?? ""
             expense.needsReview = item.needsReview ?? false
             expense.paymentMethod = item.paymentMethod ?? ""
@@ -471,6 +481,7 @@ enum BackupManager {
                                    savedAmount: item.savedAmount, linkedSavingsKey: item.linkedSavingsKey ?? "")
             goal.createdAt = item.createdAt
             goal.icon = item.icon
+            goal.placeRaw = item.place ?? ""
             context.insert(goal)
         }
 

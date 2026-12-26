@@ -215,6 +215,9 @@ struct ExpenseFormView: View {
                 LabeledContent("Name", value: note.isEmpty ? "Payment" : note)
             }
             LabeledContent("Amount", value: amount.map { $0.asCurrency } ?? "")
+            if let expense, !expense.originalCurrency.isEmpty {
+                LabeledContent("Paid", value: expense.originalMoney.formatted(currency: expense.originalCurrency))
+            }
             LabeledContent("Date", value: date.dayTitle)
             if !isNameless {
                 HStack(spacing: 12) {

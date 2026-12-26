@@ -86,10 +86,16 @@ enum Money {
         guard !connections.isEmpty, let client = try? EnableBankingClient.fromSettings() else { return false }
         var balances = accountBalances
         var found = false
+        let home = ExchangeRates.home(context: context)
         for connection in connections {
             for account in connection.accounts ?? [] where account.isEnabled {
                 if let money = try? await client.balance(accountUID: account.uid, booked: true) {
-                    balances[account.uid] = money.amount
+                    var amount = money.amount
+                    if let currency = money.currency?.uppercased(), currency != home, currency.count == 3 {
+                        let table = await ExchangeRates.load([currency], to: home, from: .now)
+                        amount = ExchangeRates.convert(amount, from: currency, to: home, on: .now, in: table) ?? amount
+                    }
+                    balances[account.uid] = amount
                     found = true
                 }
             }
@@ -130,7 +136,11 @@ enum FixedCostStatus {
         // Recognised at the bank, but not paid yet.
         if hasBank && !template.bankKeyList.isEmpty { return cost.money }
         // Set aside for later: that money has to stay.
-        if template.mode == .spread { return cost.money }
+        if template.mode == .spread {
+            // Its bill came earlier this period: that's what it was put aside for.
+            let due = template.spec.chargeDates(from: period.startDate, to: period.endDate).first
+            return due.map { $0 < Calendar.current.startOfDay(for: now) } == true ? 0 : cost.money
+        }
         if template.frequency == .weekly {
             let total = period.endDate.timeIntervalSince(period.startDate)
             let left = period.endDate.timeIntervalSince(now)
@@ -208,12 +218,64 @@ struct SurvivalNumbers {
     /// Already spent in the next period (normally nothing).
     let nextSpent: Decimal
 
+    /// On your accounts but with a purpose: spread costs and savings goals (see `SetAside`).
+    var setAside: Decimal = 0
+    /// What you spent per day so far this period. Nil in its first days, when it says nothing yet.
+    var spentPerDay: Decimal?
+
     var moneyNow: Decimal { (bank ?? 0) + cash }
 
     var stillGoingOut: Decimal { fixedStillToPay + plannedStillToPay - incomeStillToCome }
 
     func leftAtPayday(useBudgets: Bool) -> Decimal {
-        moneyNow - stillGoingOut - (useBudgets ? restOfBudgets : 0)
+        moneyNow - stillGoingOut - setAside - (useBudgets ? restOfBudgets : 0)
+    }
+
+    /// What you'd have left at payday if you go on spending like you did so far.
+    /// `days`: until payday, today included (today's spending is mostly done).
+    func leftAtPace(days: Int) -> Decimal? {
+        spentPerDay.map { leftAtPayday(useBudgets: false) - $0 * Decimal(max(days - 1, 0)) }
+    }
+
+    func paceText(days: Int) -> String? {
+        guard let spentPerDay, spentPerDay > 0, let left = leftAtPace(days: days) else { return nil }
+        let pace = "At your pace so far, \(spentPerDay.asCurrency) a day, "
+        return pace + (left >= 0 ? "you'd have about \(left.roundedToCents.asCurrency) left."
+                                 : "you'd be about \((-left).roundedToCents.asCurrency) short.")
+    }
+
+    /// One or two sentences with the numbers of Home, for Siri and the weekly summary.
+    @MainActor
+    static func summary(context: ModelContext) -> String? {
+        let periods = (try? context.fetch(FetchDescriptor<BudgetPeriod>(sortBy: [SortDescriptor(\.startDate)]))) ?? []
+        guard let current = periods.last(where: { $0.isCurrent }) else { return nil }
+        let connections = (try? context.fetch(FetchDescriptor<BankConnection>())) ?? []
+        let expenses = (try? context.fetch(FetchDescriptor<Expense>())) ?? []
+        let days = PeriodManager.daysLeft(in: current)
+        guard Money.isKnown(connections: connections) else {
+            // Budget doesn't know your real money, so it can only go by your income and costs.
+            let left = PeriodManager.leftToSpend(in: current, expenses: expenses)
+            return left > 0
+                ? "You have \(left.asCurrency) left for \(days) \(days == 1 ? "day" : "days"), about \((left / Decimal(max(days, 1))).asCurrency) a day."
+                : "You're \((-left).asCurrency) over budget this period."
+        }
+        let numbers = make(current: current, next: nil, expenses: expenses,
+                           planned: (try? context.fetch(FetchDescriptor<PlannedPayment>())) ?? [],
+                           templates: (try? context.fetch(FetchDescriptor<FixedCostTemplate>())) ?? [],
+                           categories: (try? context.fetch(FetchDescriptor<BudgetCategory>())) ?? [],
+                           withdrawals: (try? context.fetch(FetchDescriptor<CashWithdrawal>())) ?? [],
+                           connections: connections, periods: periods,
+                           goals: (try? context.fetch(FetchDescriptor<SavingsGoal>())) ?? [])
+        let usesBudgets = UserDefaults.standard.object(forKey: HomeAssistant.homeUsesBudgetsKey) as? Bool ?? true
+        return numbers.summary(payday: current.endDate, usesBudgets: usesBudgets && current.totalBudgets > 0, days: days)
+    }
+
+    func summary(payday: Date, usesBudgets: Bool, days: Int) -> String {
+        let left = leftAtPayday(useBudgets: usesBudgets)
+        let start = left >= 0
+            ? "You'll have \(left.asCurrency) left at payday, \(payday.shortDayTitle)."
+            : "You'll be \((-left).asCurrency) short at payday, \(payday.shortDayTitle)."
+        return start + " " + advice(usesBudgets: usesBudgets, days: days)
     }
 
     /// What you can spend until payday with that choice: the rest of your budgets (never more than
@@ -253,7 +315,8 @@ struct SurvivalNumbers {
     @MainActor
     static func make(current: BudgetPeriod, next: BudgetPeriod?, expenses: [Expense], planned: [PlannedPayment],
                      templates: [FixedCostTemplate], categories: [BudgetCategory],
-                     withdrawals: [CashWithdrawal], connections: [BankConnection]) -> SurvivalNumbers {
+                     withdrawals: [CashWithdrawal], connections: [BankConnection],
+                     periods: [BudgetPeriod], goals: [SavingsGoal]) -> SurvivalNumbers {
         let hasBank = connections.contains(where: \.isValid)
         let now = Date.now
         let fixedLeft = (current.fixedCosts ?? []).reduce(0) { total, cost in
@@ -277,6 +340,14 @@ struct SurvivalNumbers {
             nextPlanned = planned.filter { next.contains($0.date) }.reduce(0) { $0 + $1.money }
         }
 
+        let setAside = SetAside.items(current: current, periods: periods, templates: templates, goals: goals,
+                                      hasBank: hasBank, now: now).reduce(Decimal(0)) { $0 + $1.amount }
+        let calendar = Calendar.current
+        let elapsed = (calendar.dateComponents([.day], from: calendar.startOfDay(for: current.startDate),
+                                               to: calendar.startOfDay(for: now)).day ?? 0) + 1
+        let perDay = elapsed >= 4
+            ? (PeriodManager.spent(in: current, expenses: expenses) / Decimal(elapsed)).roundedToCents : nil
+
         return SurvivalNumbers(
             bank: Money.bankTotal(connections: connections),
             cash: CashWallet.balance(expenses: expenses, withdrawals: withdrawals, planned: planned),
@@ -289,7 +360,9 @@ struct SurvivalNumbers {
             nextFixed: next?.totalFixedCosts ?? 0,
             nextPlanned: nextPlanned,
             nextBudgets: nextBudgets,
-            nextSpent: nextSpent
+            nextSpent: nextSpent,
+            setAside: setAside,
+            spentPerDay: perDay
         )
     }
 }
@@ -301,6 +374,7 @@ enum HomeDestination: Hashable {
     case money
     case stillToPay(BudgetPeriod)
     case budgets(BudgetPeriod)
+    case setAside(BudgetPeriod)
 }
 
 /// Your real money now, what still goes out, and what's left at the next two paydays.
@@ -317,6 +391,7 @@ struct SurvivalSections: View {
     @Query(sort: \BudgetCategory.sortOrder) private var categories: [BudgetCategory]
     @Query private var withdrawals: [CashWithdrawal]
     @Query private var connections: [BankConnection]
+    @Query private var goals: [SavingsGoal]
 
     @AppStorage("surviveCurrentUsesBudgets") private var currentUsesBudgets = true
     @AppStorage("surviveNextUsesBudgets") private var nextUsesBudgets = true
@@ -332,7 +407,8 @@ struct SurvivalSections: View {
             let next = periods.first { $0.startDate >= current.endDate }
             let numbers = SurvivalNumbers.make(current: current, next: next, expenses: expenses, planned: planned,
                                                templates: templates, categories: categories,
-                                               withdrawals: withdrawals, connections: connections)
+                                               withdrawals: withdrawals, connections: connections,
+                                               periods: periods, goals: goals)
             if Money.isKnown(connections: connections) {
                 Section {
                     PaydayCard(period: current, numbers: numbers, usesBudgets: $currentUsesBudgets,
@@ -484,11 +560,44 @@ private struct PaydayCard: View {
             }
             .fixedSize(horizontal: false, vertical: true)
 
+            if numbers.setAside > 0 {
+                Button {
+                    destination = .setAside(period)
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "lock.fill")
+                            .font(.caption)
+                            .foregroundStyle(.indigo)
+                        Text("Set aside, not to spend")
+                        Spacer()
+                        AmountText(amount: numbers.setAside, sign: "− ")
+                            .fontWeight(.semibold)
+                        Image(systemName: "chevron.right")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                    .font(.footnote)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+
             Picker("Until payday", selection: $usesBudgets.animation(.budgetChange)) {
                 Text("Use my budgets").tag(true)
                 Text("Spend nothing more").tag(false)
             }
             .pickerStyle(.segmented)
+
+            if let pace = numbers.paceText(days: PeriodManager.daysLeft(in: period)) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Image(systemName: "chart.line.uptrend.xyaxis")
+                    Text(pace)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .font(.caption)
+                .foregroundStyle((numbers.leftAtPace(days: PeriodManager.daysLeft(in: period)) ?? 0) < 0
+                                 ? Color.orange : Color.secondary)
+            }
         }
         .padding(.vertical, 6)
     }

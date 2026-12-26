@@ -308,6 +308,7 @@ struct NotificationsSecurityView: View {
     @AppStorage(Notifications.Kind.weekly.rawValue) private var notifyWeekly = false
     @AppStorage(Notifications.Kind.fixedCostChanges.rawValue) private var notifyFixedChanges = false
     @AppStorage(Notifications.Kind.planned.rawValue) private var notifyPlanned = false
+    @AppStorage(Notifications.Kind.bankAccess.rawValue) private var notifyBankAccess = true
     @AppStorage(Notifications.Kind.fixedCosts.rawValue) private var notifyFixedCosts = false
     @AppStorage(Notifications.fixedCostDaysKey) private var fixedCostDays = 1
     @AppStorage(AppLock.enabledKey) private var lockEnabled = false
@@ -325,6 +326,7 @@ struct NotificationsSecurityView: View {
         .onChange(of: notifyWeekly) { _, on in notificationsChanged(on) }
         .onChange(of: notifyFixedChanges) { _, on in notificationsChanged(on) }
         .onChange(of: notifyPlanned) { _, on in notificationsChanged(on) }
+        .onChange(of: notifyBankAccess) { _, on in notificationsChanged(on) }
         .onChange(of: notifyFixedCosts) { _, on in notificationsChanged(on) }
         .onChange(of: fixedCostDays) { _, _ in notificationsChanged(false) }
     }
@@ -336,10 +338,11 @@ struct NotificationsSecurityView: View {
             Toggle("Weekly summary (Sunday)", isOn: $notifyWeekly)
             Toggle("Fixed cost changes", isOn: $notifyFixedChanges)
             Toggle("Planned payments (day before)", isOn: $notifyPlanned)
+            Toggle("Bank access ends soon", isOn: $notifyBankAccess)
         } header: {
             Text("Notifications")
         } footer: {
-            Text("The weekly summary uses your numbers from the last time you opened the app.")
+            Text("The weekly summary uses your numbers from the last sync.")
         }
     }
 

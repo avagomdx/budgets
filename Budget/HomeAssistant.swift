@@ -456,7 +456,8 @@ enum HomeAssistant {
 
     /// Asks iOS to wake Budget in about half an hour (iOS decides when, based on how you use the app).
     static func scheduleBackgroundRefresh() {
-        guard isConfigured else {
+        let syncsBank = StoreSafety.openError == nil && BankSync.syncsInBackground(context: BudgetApp.container.mainContext)
+        guard isConfigured || syncsBank else {
             BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: refreshTaskID)
             return
         }
@@ -469,10 +470,16 @@ enum HomeAssistant {
         scheduleBackgroundRefresh()
         let work = Task { @MainActor in
             if StoreSafety.openError == nil {
+                let context = BudgetApp.container.mainContext
                 // After payday the new period has to exist before its numbers can be sent.
-                PeriodManager.ensureCurrentPeriod(context: BudgetApp.container.mainContext)
+                PeriodManager.ensureCurrentPeriod(context: context)
+                if BankSync.syncsInBackground(context: context) {
+                    // Also sends budget alerts, and gives the weekly summary fresh numbers.
+                    await BankSync.syncIfNeeded(context: context, background: true)
+                    Notifications.reschedule(context: context)
+                }
             }
-            let problem = await send()
+            let problem = isConfigured ? await send() : nil
             task.setTaskCompleted(success: problem == nil)
         }
         task.expirationHandler = {
@@ -788,7 +795,8 @@ struct HomeAssistantSnapshot: Encodable, Equatable {
         let next = periods.first { $0.startDate >= current.endDate }
         let survival = SurvivalNumbers.make(current: current, next: next, expenses: expenses, planned: planned,
                                             templates: templates, categories: categories,
-                                            withdrawals: withdrawals, connections: connections)
+                                            withdrawals: withdrawals, connections: connections,
+                                            periods: periods, goals: goals)
         let usesBudgets = UserDefaults.standard.object(forKey: HomeAssistant.homeUsesBudgetsKey) as? Bool ?? true
         let moneyKnown = Money.isKnown(connections: connections)
         let leftAtPayday = moneyKnown ? survival.leftAtPayday(useBudgets: usesBudgets) : nil

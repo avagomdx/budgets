@@ -97,6 +97,7 @@ final class ScreenshotTests: XCTestCase {
                                             ("New bike", "bicycle", d("800"), d("800"))] {
             let goal = SavingsGoal(name: name, targetAmount: target, deadline: nil, savedAmount: saved, linkedSavingsKey: "")
             goal.icon = icon
+            if name == "Summer holiday" { goal.place = .counted }
             context.insert(goal)
         }
         try context.save()
@@ -154,6 +155,12 @@ final class ScreenshotTests: XCTestCase {
         try save("21-still-to-pay", height: 1100, wait: 4, NavigationStack { StillToPayView(period: period) })
         rent.markedUnpaid = false
         energy.paidMoney = 0
+        try save("21b-set-aside", NavigationStack { SetAsideView(period: period) })
+        let bank = try XCTUnwrap(context.fetch(FetchDescriptor<BankConnection>()).first)
+        let validUntil = bank.validUntil
+        bank.validUntil = .now.addingTimeInterval(3 * 86_400)
+        try save("1c-home-bank-ends", wait: 3, MainView())
+        bank.validUntil = validUntil
         try save("22-money-now", NavigationStack { MoneyNowView() })
         try save("23-budgets", height: 1000, NavigationStack { PeriodBudgetsView(period: period) })
         try save("24-planned", NavigationStack { PlannedPaymentsView(period: period) })

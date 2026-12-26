@@ -74,6 +74,13 @@ final class Expense {
     var memo: String = ""
     /// The bank gave no name, so `note` is what you made of it.
     var namedByYou: Bool = false
+    /// What you paid in another currency, with its code ("USD"). Empty for your own currency.
+    private var originalAmount: Double = 0
+    var originalMoney: Decimal {
+        get { Decimal(money: originalAmount) }
+        set { originalAmount = newValue.double }
+    }
+    var originalCurrency: String = ""
     var createdAt: Date = Date.now
     var category: BudgetCategory?
     /// Bank transaction ID for imported expenses (used to skip duplicates). Empty for manual ones.
@@ -550,6 +557,20 @@ final class SavingsGoal {
     var linkedSavingsKey: String = ""
     var createdAt: Date = Date.now
     var icon: String = "star"
+    /// Where the money is (see `Place`); empty when you haven't said.
+    var placeRaw: String = ""
+
+    enum Place: String {
+        /// On an account that counts on Home, so it comes off what's left at payday.
+        case counted
+        /// Somewhere Budget doesn't count, like a savings account.
+        case elsewhere
+    }
+
+    var place: Place? {
+        get { Place(rawValue: placeRaw) }
+        set { placeRaw = newValue?.rawValue ?? "" }
+    }
 
     init(name: String, targetAmount: Decimal, deadline: Date?, savedAmount: Decimal, linkedSavingsKey: String) {
         self.name = name
