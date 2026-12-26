@@ -175,6 +175,16 @@ final class ScreenshotTests: XCTestCase {
         }
         try save("32-to-check", height: 1200, wait: 3, ExpensesView(showingAdd: .constant(false)))
 
+        BankReport.shared.update(transactions: [
+            FetchedTransaction(id: "r1", date: .now, amount: d("3.27"), isDebit: true, counterparty: "Supermarket",
+                               accountName: "Current account", isPending: true),
+            FetchedTransaction(id: "r2", date: .now, amount: d("50"), isDebit: true, counterparty: "ATM Station",
+                               accountName: "Current account"),
+            FetchedTransaction(id: "r3", date: .now, amount: d("145"), isDebit: true, counterparty: "Energy",
+                               accountName: "Current account"),
+        ], ownIBANs: [], plannedIDs: [], withdrawalIDs: ["r2"], context: context)
+        try save("33-bank-report", NavigationStack { BankReportView() })
+
         // The sync, by itself and pulled down.
         let progress = SyncProgress.shared
         progress.start(banks: [("s1", "First Bank"), ("s2", "Second Bank")], checksFixedCosts: true)

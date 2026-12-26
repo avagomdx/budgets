@@ -142,6 +142,9 @@ struct ExpenseBackup: Codable {
     var note: String
     var createdAt: Date
     var categoryID: String?
+    /// Your own note with a bank payment (from 1.20.3).
+    var memo: String?
+    var namedByYou: Bool?
     var externalID: String?
     var source: String?
     var needsReview: Bool?
@@ -279,6 +282,8 @@ enum BackupManager {
             expenseItems.append(ExpenseBackup(amount: expense.money, date: expense.date, note: expense.note,
                                               createdAt: expense.createdAt,
                                               categoryID: categoryID(of: expense.category),
+                                              memo: expense.memo.isEmpty ? nil : expense.memo,
+                                              namedByYou: expense.namedByYou ? true : nil,
                                               externalID: expense.externalID, source: expense.source,
                                               needsReview: expense.needsReview,
                                               paymentMethod: expense.paymentMethod,
@@ -430,6 +435,8 @@ enum BackupManager {
                                   category: nil)
             expense.createdAt = item.createdAt
             expense.externalID = item.externalID ?? ""
+            expense.memo = item.memo ?? ""
+            expense.namedByYou = item.namedByYou ?? false
             expense.source = item.source ?? ""
             expense.needsReview = item.needsReview ?? false
             expense.paymentMethod = item.paymentMethod ?? ""

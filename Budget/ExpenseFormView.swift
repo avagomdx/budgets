@@ -14,6 +14,8 @@ struct ExpenseFormView: View {
     @State private var amountText: String
     @State private var date: Date
     @State private var note: String
+    /// Your own note with a bank payment.
+    @State private var memo: String
     @State private var selectedCategory: BudgetCategory?
     /// Other categories a part of it goes to.
     @State private var parts: [PartDraft]
@@ -32,12 +34,17 @@ struct ExpenseFormView: View {
     /// Imported from the bank, so it was paid from a bank account. Kept here, so the screen
     /// still works while the payment is being turned into something else (and deleted).
     private let isFromBank: Bool
+    /// The bank didn't say who was paid, so you can.
+    private let isNameless: Bool
 
     init(expense: Expense? = nil, amountText: String = "") {
         self.expense = expense
         _amountText = State(initialValue: expense?.money.editableAmount ?? amountText)
         _date = State(initialValue: expense?.date ?? .now)
         _note = State(initialValue: expense?.note ?? "")
+        _memo = State(initialValue: expense?.memo ?? "")
+        isNameless = expense?.source == "bank"
+            && (expense?.namedByYou == true || MerchantKey.make(expense?.note ?? "").isEmpty)
         _selectedCategory = State(initialValue: expense?.category)
         _parts = State(initialValue: (expense?.sortedParts ?? []).map {
             PartDraft(category: $0.category, amountText: $0.money.editableAmount)
@@ -196,11 +203,28 @@ struct ExpenseFormView: View {
     /// Name, amount and date come from the bank and can't be changed here.
     private var bankDetailsSection: some View {
         Section {
-            LabeledContent("Name", value: note.isEmpty ? "Payment" : note)
+            if isNameless {
+                HStack(spacing: 12) {
+                    fieldIcon("square.and.pencil")
+                    TextField("What was it?", text: Binding(
+                        get: { note == MerchantKey.namelessTitle ? "" : note },
+                        set: { note = $0.isEmpty ? MerchantKey.namelessTitle : $0 }))
+                        .submitLabel(.done)
+                }
+            } else {
+                LabeledContent("Name", value: note.isEmpty ? "Payment" : note)
+            }
             LabeledContent("Amount", value: amount.map { $0.asCurrency } ?? "")
             LabeledContent("Date", value: date.dayTitle)
+            if !isNameless {
+                HStack(spacing: 12) {
+                    fieldIcon("square.and.pencil")
+                    TextField("Add a note (optional)", text: $memo)
+                        .submitLabel(.done)
+                }
+            }
         } footer: {
-            Text("From your bank.")
+            Text(isNameless ? "This bank only gives the amount and the day, not who you paid." : "From your bank.")
         }
     }
 
@@ -374,6 +398,8 @@ struct ExpenseFormView: View {
             expense.money = amount
             expense.date = date
             expense.note = trimmedNote
+            expense.namedByYou = isNameless
+            expense.memo = memo.trimmingCharacters(in: .whitespacesAndNewlines)
             expense.category = selectedCategory
             expense.needsReview = false
             expense.receiptData = receiptData
