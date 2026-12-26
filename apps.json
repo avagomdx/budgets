@@ -10,6 +10,15 @@
       "bundleIdentifier": "com.anthony.budget",
       "versions": [
         {
+          "version": "1.22.0",
+          "buildVersion": "58",
+          "date": "2026-12-26T17:36:55Z",
+          "localizedDescription": "Budget is er nu ook in het Nederlands. Kies je taal bij Instellingen",
+          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.22.0/Budget.ipa",
+          "size": 4237045,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.21.0",
           "buildVersion": "57",
           "date": "2026-12-26T16:37:03Z",
@@ -88,15 +97,6 @@
           "localizedDescription": "Money in, cash deposits, clearer Transactions",
           "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.16.0/Budget.ipa",
           "size": 2729460,
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.15.0",
-          "buildVersion": "48",
-          "date": "2026-12-18T11:39:54Z",
-          "localizedDescription": "Cash by default for manual payments, cash planned payments",
-          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.15.0/Budget.ipa",
-          "size": 2646915,
           "minOSVersion": "17.0"
         }
       ],
