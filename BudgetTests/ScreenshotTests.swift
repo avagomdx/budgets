@@ -138,6 +138,32 @@ final class ScreenshotTests: XCTestCase {
         try save("11-new-payment", ExpenseFormView())
         UserDefaults.standard.set("Groceries", forKey: "lastCategoryName")
         try save("11b-new-payment-filled", ExpenseFormView(amountText: "12.50"))
+        // The coffee you pay cash again and again.
+        for daysAgo in 1...3 {
+            let coffee = Expense(amount: d("2.80"), date: .now.addingTimeInterval(-Double(daysAgo) * 86_400), note: "Coffee", category: nil)
+            coffee.paymentMethod = "cash"
+            context.insert(coffee)
+            coffee.category = groceries
+        }
+        try save("11c-new-payment-again", ExpenseFormView())
+        let rule = CategoryRule(pattern: "supermarket")
+        context.insert(rule)
+        rule.category = groceries
+        rule.isTrusted = true
+        let limited = CategoryRule(pattern: "department store")
+        context.insert(limited)
+        limited.category = groceries
+        limited.limit = .over
+        limited.limitMoney = 50
+        try save("34-rules", NavigationStack { RulesView() })
+        try save("34b-rule", RuleEditView(rule: limited))
+        let payment = Expense(amount: d("86.10"), date: .now, note: "ENERGY COMPANY N.V. ALGEMEEN DOORLOPEND INCASSANT", category: nil)
+        payment.source = "bank"
+        payment.accountName = "Current account"
+        context.insert(payment)
+        payment.category = groceries
+        try save("35-bank-payment", height: 1300, ExpenseFormView(expense: payment))
+        context.delete(payment)
         try save("12-plan", height: 1300, PlanView())
         try save("13-settings", height: 1400, SettingsView())
         try save("14-category", height: 1200, CategoryEditSheet(category: groceries, period: period))

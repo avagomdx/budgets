@@ -495,7 +495,7 @@ struct CategoriesSettingsView: View {
         let total = candidates.count
         var count = 0
         for expense in candidates {
-            if let category = AutoCategory.suggest(for: expense.note, in: categories, rules: rules) {
+            if let category = AutoCategory.suggest(for: expense.note, amount: expense.money, in: categories, rules: rules) {
                 expense.category = category
                 count += 1
             }

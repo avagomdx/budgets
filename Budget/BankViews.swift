@@ -964,7 +964,7 @@ struct TransactionImportView: View {
             .buttonStyle(.borderless)
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(transaction.counterparty)
+                Text(NiceName.make(transaction.counterparty))
                     .lineLimit(1)
                 Text("\(transaction.date.formatted(.dateTime.day().month(.abbreviated))) · \(transaction.accountName)")
                     .font(.caption)
@@ -1066,7 +1066,7 @@ struct TransactionImportView: View {
                 }
                 let category = transaction.isDebit
                     ? (remembered[transaction.merchantKey]
-                        ?? AutoCategory.suggest(for: transaction.categoryText, mcc: transaction.mcc,
+                        ?? AutoCategory.suggest(for: transaction.categoryText, mcc: transaction.mcc, amount: transaction.amount,
                                                 in: categories, rules: rules))
                     : nil
                 newRows.append(Row(transaction: transaction,
@@ -1095,6 +1095,9 @@ struct TransactionImportView: View {
                                       note: transaction.counterparty, category: nil)
                 expense.externalID = transaction.id
                 expense.source = "bank"
+                expense.accountName = transaction.accountName
+                expense.originalCurrency = transaction.originalCurrency
+                expense.originalMoney = transaction.originalAmount
                 context.insert(expense)
                 expense.category = row.category
                 expenseCount += 1

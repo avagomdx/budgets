@@ -52,6 +52,10 @@ struct PlannedPaymentBackup: Codable {
 struct RuleBackup: Codable {
     var pattern: String
     var categoryID: String?
+    /// Only under or over an amount, and "check by itself" (from 1.22).
+    var limit: String?
+    var limitAmount: Decimal?
+    var isTrusted: Bool?
 }
 
 struct GoalBackup: Codable {
@@ -147,6 +151,9 @@ struct ExpenseBackup: Codable {
     /// Your own note with a bank payment (from 1.20.3).
     var memo: String?
     var namedByYou: Bool?
+    /// Your own name for the shop, and the account it was paid from (from 1.22).
+    var shownName: String?
+    var accountName: String?
     /// What was paid in another currency (from 1.21).
     var originalAmount: Decimal?
     var originalCurrency: String?
@@ -289,6 +296,8 @@ enum BackupManager {
                                               categoryID: categoryID(of: expense.category),
                                               memo: expense.memo.isEmpty ? nil : expense.memo,
                                               namedByYou: expense.namedByYou ? true : nil,
+                                              shownName: expense.shownName.isEmpty ? nil : expense.shownName,
+                                              accountName: expense.accountName.isEmpty ? nil : expense.accountName,
                                               originalAmount: expense.originalCurrency.isEmpty ? nil : expense.originalMoney,
                                               originalCurrency: expense.originalCurrency.isEmpty ? nil : expense.originalCurrency,
                                               externalID: expense.externalID, source: expense.source,
@@ -304,7 +313,10 @@ enum BackupManager {
         let ruleModels = (try? context.fetch(FetchDescriptor<CategoryRule>())) ?? []
         var ruleItems: [RuleBackup] = []
         for item in ruleModels {
-            ruleItems.append(RuleBackup(pattern: item.pattern, categoryID: categoryID(of: item.category)))
+            ruleItems.append(RuleBackup(pattern: item.pattern, categoryID: categoryID(of: item.category),
+                                        limit: item.limit == .any ? nil : item.limitRaw,
+                                        limitAmount: item.limit == .any ? nil : item.limitMoney,
+                                        isTrusted: item.isTrusted ? true : nil))
         }
 
         let goalModels = (try? context.fetch(FetchDescriptor<SavingsGoal>())) ?? []
@@ -445,6 +457,8 @@ enum BackupManager {
             expense.externalID = item.externalID ?? ""
             expense.memo = item.memo ?? ""
             expense.namedByYou = item.namedByYou ?? false
+            expense.shownName = item.shownName ?? ""
+            expense.accountName = item.accountName ?? ""
             expense.originalMoney = item.originalAmount ?? 0
             expense.originalCurrency = item.originalCurrency ?? ""
             expense.source = item.source ?? ""
@@ -474,6 +488,9 @@ enum BackupManager {
             let rule = CategoryRule(pattern: item.pattern)
             context.insert(rule)
             rule.category = categoryFor(item.categoryID)
+            rule.limitRaw = item.limit ?? ""
+            rule.limitMoney = item.limitAmount ?? 0
+            rule.isTrusted = item.isTrusted ?? false
         }
 
         for item in backup.goals ?? [] {

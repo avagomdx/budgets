@@ -134,6 +134,7 @@ struct MainView: View {
         .overlay {
             SyncCover()
         }
+        .modifier(TrustOfferAlert())
         .sheet(isPresented: $showingAdd) {
             ExpenseFormView()
         }

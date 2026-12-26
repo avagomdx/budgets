@@ -246,6 +246,7 @@ enum BankSync {
         let expense = manual.remove(at: index)
         expense.externalID = pending ? Expense.pendingExternalID(for: transaction) : transaction.id
         expense.source = "bank"
+        expense.accountName = transaction.accountName
         expense.namedByYou = transaction.isNameless
         if expense.note.isEmpty {
             expense.note = transaction.counterparty
@@ -275,6 +276,16 @@ enum BankSync {
         }
         // Payments without a name say nothing about each other.
         remembered[""] = nil
+        var names: [String: String] = [:]
+        var amounts: [String: [Decimal]] = [:]
+        for expense in expenses where expense.source == "bank" {
+            let key = MerchantKey.make(expense.note)
+            if !expense.shownName.isEmpty { names[key] = expense.shownName }
+            if !expense.needsReview { amounts[key, default: []].append(expense.money) }
+        }
+        names[""] = nil
+        amounts[""] = nil
+        fillAccountNames(expenses, from: transactions)
         let fixedPaymentIDs = FixedCostMatcher.recordedPaymentIDs(context: context)
         var manual = expenses.filter { $0.source.isEmpty && $0.externalID.isEmpty && !$0.isCash && $0.money > 0 }
 
@@ -292,17 +303,35 @@ enum BankSync {
                                   note: transaction.counterparty, category: nil)
             expense.externalID = pending ? Expense.pendingExternalID(for: transaction) : transaction.id
             expense.source = "bank"
-            expense.needsReview = true
+            let key = transaction.merchantKey
+            let rule = AutoCategory.rule(for: transaction.categoryText, amount: transaction.amount, in: rules)
+            // A shop you trust doesn't have to be checked, unless it's much more than usual.
+            let isTrusted = rule?.isTrusted == true
+                && !ShopTrust.isUnusual(transaction.amount, earlier: amounts[key] ?? [])
+            expense.needsReview = !isTrusted
+            expense.shownName = names[key] ?? ""
+            expense.accountName = transaction.accountName
             expense.originalCurrency = transaction.originalCurrency
             expense.originalMoney = transaction.originalAmount
             context.insert(expense)
-            expense.category = remembered[transaction.merchantKey]
-                ?? AutoCategory.suggest(for: transaction.categoryText, mcc: transaction.mcc,
+            expense.category = rule?.category ?? remembered[key]
+                ?? AutoCategory.suggest(for: transaction.categoryText, mcc: transaction.mcc, amount: transaction.amount,
                                         in: categories, rules: rules)
-            added += 1
+            // Only what's left for you to do.
+            if !isTrusted { added += 1 }
         }
         context.saveOrReport()
         return added
+    }
+
+    /// Payments from before the app kept which account they were paid from.
+    static func fillAccountNames(_ expenses: [Expense], from transactions: [FetchedTransaction]) {
+        let missing = expenses.filter { $0.source == "bank" && $0.accountName.isEmpty }
+        guard !missing.isEmpty else { return }
+        let accounts = Dictionary(transactions.map { ($0.id, $0.accountName) }, uniquingKeysWith: { first, _ in first })
+        for expense in missing {
+            expense.accountName = accounts[expense.externalID] ?? expense.pendingInfo?.account ?? ""
+        }
     }
 
     private static var isMonitorDue: Bool {

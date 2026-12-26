@@ -16,10 +16,7 @@ struct RuleOffer: Identifiable {
 enum PaymentActions {
     /// Deletes a payment. A bank payment is remembered, so the next sync doesn't add it again.
     static func delete(_ expense: Expense, context: ModelContext) {
-        BankSync.dismiss(expense)
-        context.delete(expense)
-        context.saveOrReport()
-        IncomingPayments.releaseOrphans(context: context)
+        delete([expense], context: context)
     }
 
     /// The rule to offer after a bank payment got `category`, or nil (not from the bank, no shop
@@ -29,27 +26,69 @@ enum PaymentActions {
         let pattern = MerchantKey.make(expense.note)
         guard !pattern.isEmpty else { return nil }
         let rules = (try? context.fetch(FetchDescriptor<CategoryRule>())) ?? []
-        if rules.contains(where: { $0.pattern == pattern && $0.category?.persistentModelID == category.persistentModelID }) {
+        if rules.contains(where: { $0.pattern == pattern && $0.limit == .any && $0.category?.persistentModelID == category.persistentModelID }) {
             return nil
         }
-        return RuleOffer(pattern: pattern, merchant: expense.note, category: category)
+        return RuleOffer(pattern: pattern, merchant: expense.title, category: category)
     }
 
     /// Makes the rule, and puts the other payments to that shop that are still to check in it too.
-    static func addRule(_ offer: RuleOffer, context: ModelContext) {
+    static func addRule(_ offer: RuleOffer, trusted: Bool = false, context: ModelContext) {
         let rules = (try? context.fetch(FetchDescriptor<CategoryRule>())) ?? []
-        for rule in rules where rule.pattern == offer.pattern {
+        for rule in rules where rule.pattern == offer.pattern && rule.limit == .any {
             context.delete(rule)
         }
         let rule = CategoryRule(pattern: offer.pattern)
         context.insert(rule)
         rule.category = offer.category
+        rule.isTrusted = trusted
+        applyRules(context: context)
+    }
+
+    /// Puts payments that are still to check in the category your rules say.
+    static func applyRules(context: ModelContext) {
+        context.saveOrReport()
+        let rules = (try? context.fetch(FetchDescriptor<CategoryRule>())) ?? []
         let toCheck = (try? context.fetch(FetchDescriptor<Expense>(predicate: #Predicate { $0.needsReview == true }))) ?? []
-        for expense in toCheck where MerchantKey.make(expense.note) == offer.pattern {
-            expense.category = offer.category
+        for expense in toCheck where !expense.hasParts {
+            guard let rule = AutoCategory.rule(for: expense.note, amount: expense.money, in: rules) else { continue }
+            expense.category = rule.category
         }
         context.saveOrReport()
         SpendingHistory.shared.touch()
+    }
+
+    /// Gives several payments a category at once, with "Undo".
+    static func setCategory(_ category: BudgetCategory, for expenses: [Expense], context: ModelContext) {
+        guard !expenses.isEmpty else { return }
+        let before = expenses.map { ($0, $0.category, $0.needsReview) }
+        for expense in expenses {
+            expense.category = category
+            expense.needsReview = false
+        }
+        context.saveOrReport()
+        Toast.shared.show("\(expenses.count) in \(category.name)", icon: category.icon, color: category.color,
+                          actionTitle: "Undo") {
+            for (expense, old, review) in before where expense.modelContext != nil {
+                expense.category = old.flatMap { $0.modelContext == nil ? nil : $0 }
+                expense.needsReview = review
+            }
+            context.saveOrReport()
+        }
+    }
+
+    /// Your own name for a shop, for all its payments. Empty = the bank's name again.
+    static func rename(_ expense: Expense, to name: String, context: ModelContext) {
+        let text = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let newName = text == NiceName.make(expense.note) ? "" : text
+        guard newName != expense.shownName else { return }
+        let key = MerchantKey.make(expense.note)
+        expense.shownName = newName
+        guard !key.isEmpty else { return }
+        for other in (try? context.fetch(FetchDescriptor<Expense>())) ?? []
+        where other.source == "bank" && MerchantKey.make(other.note) == key {
+            other.shownName = newName
+        }
     }
 }
 
@@ -59,7 +98,7 @@ extension View {
         modifier(RuleOfferDialog(offer: offer, onDone: onDone))
     }
 
-    /// Asks before deleting a payment (the same everywhere).
+    /// Deletes a payment as soon as it's set, with "Undo" for a few seconds (the same everywhere).
     func deletePaymentDialog(_ expense: Binding<Expense?>, onDeleted: (() -> Void)? = nil) -> some View {
         modifier(DeletePaymentDialog(expense: expense, onDeleted: onDeleted))
     }
@@ -97,19 +136,13 @@ struct DeletePaymentDialog: ViewModifier {
     @Environment(\.modelContext) private var context
 
     func body(content: Content) -> some View {
-        content.confirmationDialog("Delete this payment?",
-                                   isPresented: Binding(get: { expense != nil }, set: { if !$0 { expense = nil } }),
-                                   titleVisibility: .visible, presenting: expense) { item in
-            Button("Delete payment", role: .destructive) {
-                expense = nil  // close the dialog first, then delete
+        content.onChange(of: expense?.persistentModelID) {
+            guard let item = expense else { return }
+            expense = nil
+            onDeleted?()
+            withAnimation(.budgetChange) {
                 PaymentActions.delete(item, context: context)
-                onDeleted?()
             }
-            Button("Cancel", role: .cancel) { expense = nil }
-        } message: { item in
-            Text(item.source == "bank"
-                 ? "\(item.note) · \(item.money.asCurrency). It won't come back with the next sync."
-                 : "\(item.note.isEmpty ? "This payment" : item.note) · \(item.money.asCurrency)")
         }
     }
 }
@@ -188,7 +221,7 @@ struct ToCheckSection: View {
                     editing = expense
                 } label: {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(expense.note.isEmpty ? "Payment" : expense.note)
+                        Text(expense.title)
                             .lineLimit(1)
                         Text(["\(expense.date.dayTitle) · \(expense.money.asCurrency)", expense.sharedText]
                             .compactMap { $0 }.joined(separator: " · "))
@@ -259,10 +292,12 @@ struct ToCheckSection: View {
 
     private func confirm(_ expense: Expense) {
         let isLast = items.count == 1
+        let trust = ShopTrust.offer(after: expense, context: context)
         withAnimation(.budgetChange) {
             expense.needsReview = false
             context.saveOrReport()
         }
+        ShopTrust.shared.offer = trust
         if isLast {
             Haptics.success()
             Toast.shared.show("All checked")
@@ -340,7 +375,7 @@ struct TransactionKindActions: ViewModifier {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: { item in
-                Text(item.note + " · " + item.money.asCurrency + ". It won't be counted as an expense.")
+                Text(item.title + " · " + item.money.asCurrency + ". It won't be counted as an expense.")
             }
             .sheet(item: $markingFixed, onDismiss: { onDone?() }) { item in
                 MarkFixedCostView(expense: item)
@@ -381,6 +416,7 @@ struct RulesView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \CategoryRule.pattern) private var rules: [CategoryRule]
     @State private var adding = false
+    @State private var editing: CategoryRule?
 
     var body: some View {
         List {
@@ -390,18 +426,12 @@ struct RulesView: View {
                         .foregroundStyle(.secondary)
                 }
                 ForEach(rules) { rule in
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Contains \"\(rule.pattern)\"")
-                            Text(rule.category?.name ?? "No category")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        if let category = rule.category {
-                            CategoryIcon(category: category, size: 26)
-                        }
+                    Button {
+                        editing = rule
+                    } label: {
+                        RuleRow(rule: rule)
                     }
+                    .buttonStyle(.plain)
                 }
                 .onDelete { offsets in
                     for index in offsets {
@@ -416,28 +446,73 @@ struct RulesView: View {
                     Label("Add rule", systemImage: "plus")
                 }
             } footer: {
-                Text("Rules go before the built-in shop list. They're used for imported and synced payments, and by Auto-categorize.")
+                Text("Your rules go before everything else. Tap one to change it. ✓ means its payments don't have to be checked.")
             }
         }
         .navigationTitle("Category rules")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            EditButton()
-        }
         .sheet(isPresented: $adding) {
             RuleEditView()
         }
+        .sheet(item: $editing) { rule in
+            RuleEditView(rule: rule)
+        }
+    }
+}
+
+struct RuleRow: View {
+    let rule: CategoryRule
+
+    private var condition: String {
+        switch rule.limit {
+        case .any: return ""
+        case .under: return " · under " + rule.limitMoney.asCurrency
+        case .over: return " · over " + rule.limitMoney.asCurrency
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            CategoryIcon(category: rule.category, size: 30)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\"\(rule.pattern)\"" + condition)
+                Text(rule.category?.name ?? "No category")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            if rule.isTrusted {
+                Image(systemName: "checkmark.seal.fill")
+                    .foregroundStyle(.green)
+                    .accessibilityLabel("Checked by itself")
+            }
+        }
+        .contentShape(Rectangle())
     }
 }
 
 struct RuleEditView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
-    @State private var pattern = ""
+    private let rule: CategoryRule?
+    @State private var pattern: String
     @State private var category: BudgetCategory?
+    @State private var limit: CategoryRule.Limit
+    @State private var limitText: String
+    @State private var isTrusted: Bool
+
+    init(rule: CategoryRule? = nil) {
+        self.rule = rule
+        _pattern = State(initialValue: rule?.pattern ?? "")
+        _category = State(initialValue: rule?.category)
+        _limit = State(initialValue: rule?.limit ?? .any)
+        _limitText = State(initialValue: (rule?.limitMoney).flatMap { $0 > 0 ? $0.editableAmount : nil } ?? "")
+        _isTrusted = State(initialValue: rule?.isTrusted ?? false)
+    }
 
     private var canSave: Bool {
         !pattern.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && category != nil
+            && (limit == .any || (limitText.parsedAmount ?? 0) > 0)
     }
 
     var body: some View {
@@ -447,29 +522,67 @@ struct RuleEditView: View {
                     TextField("e.g. tikkie jan", text: $pattern)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                } header: {
+                    Text("If the name has")
+                }
+                Section {
+                    Picker("Amount", selection: $limit) {
+                        ForEach(CategoryRule.Limit.allCases) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    if limit != .any {
+                        TextField(Decimal(0).editableAmount, text: $limitText)
+                            .keyboardType(.decimalPad)
+                    }
+                } header: {
+                    Text("And the amount is")
+                }
+                Section {
                     CategoryPickerRow(selection: $category)
+                } header: {
+                    Text("Then it goes to")
+                }
+                Section {
+                    Toggle("Check by itself", isOn: $isTrusted)
                 } footer: {
-                    Text("Payments whose name or description contains this text get this category.")
+                    Text("These payments don't show up under To check. A much higher amount than usual still does.")
+                }
+                if let rule {
+                    Section {
+                        Button("Delete rule", role: .destructive) {
+                            dismiss()
+                            context.delete(rule)
+                            context.saveOrReport()
+                        }
+                    }
                 }
             }
-            .navigationTitle("New rule")
+            .navigationTitle(rule == nil ? "New rule" : "Edit rule")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        let rule = CategoryRule(pattern: pattern)
-                        context.insert(rule)
-                        rule.category = category
-                        context.saveOrReport()
-                        dismiss()
-                    }
-                    .disabled(!canSave)
+                    Button("Save") { save() }
+                        .fontWeight(.semibold)
+                        .disabled(!canSave)
                 }
             }
         }
+    }
+
+    private func save() {
+        let item = rule ?? CategoryRule(pattern: pattern)
+        if rule == nil { context.insert(item) }
+        item.pattern = pattern.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        item.category = category
+        item.limit = limit
+        item.limitMoney = limit == .any ? 0 : (limitText.parsedAmount ?? 0)
+        item.isTrusted = isTrusted
+        PaymentActions.applyRules(context: context)
+        Haptics.success()
+        dismiss()
     }
 }
 
@@ -492,7 +605,7 @@ struct MarkFixedCostView: View {
 
     init(expense: Expense) {
         self.expense = expense
-        merchantName = expense.note.isEmpty ? "this merchant" : expense.note
+        merchantName = expense.note.isEmpty ? "this merchant" : expense.title
         merchantKey = MerchantKey.make(expense.note)
         amount = expense.money
         date = expense.date

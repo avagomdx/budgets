@@ -108,7 +108,7 @@ struct SplitExpenseView: View {
         Section {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(expense.note.isEmpty ? "Payment" : expense.note)
+                    Text(expense.title)
                         .font(.headline)
                         .lineLimit(2)
                     Spacer()
@@ -297,7 +297,7 @@ private struct PaidBackForRow: View {
             HStack(spacing: 12) {
                 CategoryIcon(category: expense.category)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(expense.note.isEmpty ? (expense.category?.name ?? "Payment") : expense.note)
+                    Text(expense.title)
                         .lineLimit(1)
                     Text([expense.date.dayTitle, expense.sharedText].compactMap { $0 }.joined(separator: " · "))
                         .font(.caption)
@@ -327,8 +327,7 @@ private struct PaidBackForPicker: View {
     var body: some View {
         let query = searchText.trimmingCharacters(in: .whitespaces)
         let items = expenses.filter {
-            $0.source != "refund" && (query.isEmpty || $0.note.localizedCaseInsensitiveContains(query)
-                || ($0.categoryText?.localizedCaseInsensitiveContains(query) ?? false))
+            $0.source != "refund" && $0.matches(query)
         }
         List(items.prefix(200)) { expense in
             PaidBackForRow(expense: expense,

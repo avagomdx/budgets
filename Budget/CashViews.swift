@@ -156,7 +156,7 @@ struct CashWalletView: View {
     private var movements: [Movement] {
         let spent = CashWallet.cashExpensesSinceCount(expenses).map { expense in
             Movement(id: "e-\(expense.persistentModelID.hashValue)",
-                     title: expense.note.isEmpty ? (expense.category?.name ?? "Cash payment") : expense.note,
+                     title: expense.title,
                      date: expense.date, amount: -expense.money, source: .expense(expense))
         }
         let added = CashWallet.withdrawalsSinceCount(withdrawals).map { withdrawal in

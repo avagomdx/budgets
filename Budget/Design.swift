@@ -292,25 +292,37 @@ final class Toast {
         let text: String
         let icon: String
         let color: Color
+        var actionTitle: String?
         let id = UUID()
     }
 
     private(set) var message: Message?
+    @ObservationIgnored private var action: (() -> Void)?
     @ObservationIgnored private var hideTask: Task<Void, Never>?
 
-    func show(_ text: String, icon: String = "checkmark.circle.fill", color: Color = .green) {
-        message = Message(text: text, icon: icon, color: color)
+    func show(_ text: String, icon: String = "checkmark.circle.fill", color: Color = .green,
+              actionTitle: String? = nil, action: (() -> Void)? = nil) {
+        message = Message(text: text, icon: icon, color: color, actionTitle: actionTitle)
+        self.action = action
         hideTask?.cancel()
         hideTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(2.2))
+            try? await Task.sleep(for: .seconds(action == nil ? 2.2 : 6))
             guard !Task.isCancelled else { return }
-            self?.message = nil
+            self?.hide()
         }
+    }
+
+    /// Runs what the button in the message does ("Undo"), once.
+    func runAction() {
+        let run = action
+        hide()
+        run?()
     }
 
     func hide() {
         hideTask?.cancel()
         message = nil
+        action = nil
     }
 }
 
@@ -325,6 +337,11 @@ struct ToastView: View {
                         .foregroundStyle(message.color)
                     Text(message.text)
                         .lineLimit(1)
+                    if let title = message.actionTitle {
+                        Button(title) { toast.runAction() }
+                            .fontWeight(.semibold)
+                            .padding(.leading, 6)
+                    }
                 }
                 .font(.subheadline.weight(.medium))
                 .padding(.horizontal, 16)

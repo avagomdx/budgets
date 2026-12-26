@@ -122,6 +122,7 @@ enum PendingPayments {
                 expense.externalID = match.id
                 expense.money = match.amount
                 expense.date = match.date
+                if !match.accountName.isEmpty { expense.accountName = match.accountName }
                 known.insert(match.id)
                 tookOver.insert(match.id)
             } else if let index = unclaimed.firstIndex(where: {

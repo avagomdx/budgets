@@ -74,6 +74,10 @@ final class Expense {
     var memo: String = ""
     /// The bank gave no name, so `note` is what you made of it.
     var namedByYou: Bool = false
+    /// Your own name for the shop ("Energy" instead of the company's full name). Empty = the bank's.
+    var shownName: String = ""
+    /// The bank account it was paid from (as BankAccountLink.displayName).
+    var accountName: String = ""
     /// What you paid in another currency, with its code ("USD"). Empty for your own currency.
     private var originalAmount: Double = 0
     var originalMoney: Decimal {
@@ -531,6 +535,41 @@ final class CategoryRule {
     var pattern: String = ""
     var createdAt: Date = Date.now
     var category: BudgetCategory?
+    /// Only for amounts under or over a limit (`Limit`). Empty = any amount.
+    var limitRaw: String = ""
+    private var limitAmount: Double = 0
+    var limitMoney: Decimal {
+        get { Decimal(money: limitAmount) }
+        set { limitAmount = newValue.double }
+    }
+    /// Payments this rule puts in a category don't have to be checked by you.
+    var isTrusted: Bool = false
+
+    enum Limit: String, CaseIterable, Identifiable {
+        case any = "", under, over
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .any: return "Any"
+            case .under: return "Under"
+            case .over: return "Over"
+            }
+        }
+    }
+
+    var limit: Limit {
+        get { Limit(rawValue: limitRaw) ?? .any }
+        set { limitRaw = newValue.rawValue }
+    }
+
+    /// Whether an amount fits. Without an amount only rules for any amount do.
+    func allows(_ amount: Decimal?) -> Bool {
+        switch limit {
+        case .any: return true
+        case .under: return amount.map { $0 < limitMoney } ?? false
+        case .over: return amount.map { $0 > limitMoney } ?? false
+        }
+    }
 
     init(pattern: String) {
         self.pattern = pattern.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)

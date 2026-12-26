@@ -222,7 +222,7 @@ struct ExpenseRow: View {
         HStack(spacing: 12) {
             CategoryIcon(category: category ?? expense.category)
             VStack(alignment: .leading, spacing: 2) {
-                Text(expense.note.isEmpty ? (expense.category?.name ?? "Expense") : expense.note)
+                Text(expense.title)
                     .lineLimit(1)
                 HStack(spacing: 4) {
                     if expense.isPending {

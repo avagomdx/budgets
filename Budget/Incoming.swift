@@ -50,7 +50,7 @@ final class IncomingPayment {
     var kindText: String? {
         guard let kind else { return nil }
         if kind == .payback, let expense, !expense.note.isEmpty {
-            return kind.shortTitle + " · " + expense.note
+            return kind.shortTitle + " · " + expense.title
         }
         return kind.shortTitle
     }
@@ -411,7 +411,7 @@ struct IncomingToCheckSection: View {
                             Button {
                                 IncomingPayments.set(payment, to: .payback, expense: expense, context: context)
                             } label: {
-                                Label("Paid back for \(expense.note.isEmpty ? "a shared payment" : expense.note)",
+                                Label("Paid back for \(expense.title)",
                                       systemImage: "person.2.fill")
                                     .lineLimit(1)
                             }
@@ -482,7 +482,7 @@ struct IncomingPaymentSheet: View {
 
                 if payment.isCashPayback {
                     Section {
-                        LabeledContent("For", value: payment.expense?.note ?? "")
+                        LabeledContent("For", value: payment.expense?.title ?? "")
                         Button("Remove", role: .destructive) {
                             dismiss()
                             Task {

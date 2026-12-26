@@ -829,7 +829,7 @@ struct HomeAssistantSnapshot: Encodable, Equatable {
                 .prefix(100)
                 .map { expense in
                     Transaction(date: day(expense.date),
-                                name: expense.note.isEmpty ? (expense.category?.name ?? "Expense") : expense.note,
+                                name: expense.title,
                                 amount: expense.money.double,
                                 category: expense.category?.name ?? "",
                                 icon: TesseraCard.icon(for: expense.category?.icon ?? "tag"),
