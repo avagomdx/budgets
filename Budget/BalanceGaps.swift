@@ -283,6 +283,11 @@ final class BalanceGaps {
         change(String(pendingID.dropFirst(Self.prefix.count))) { $0.status = .dismissed }
     }
 
+    func reopen(pendingID: String) {
+        guard pendingID.hasPrefix(Self.prefix) else { return }
+        change(String(pendingID.dropFirst(Self.prefix.count))) { $0.status = .open }
+    }
+
     func dismiss(_ gap: BalanceGap) { change(gap.id) { $0.status = .dismissed } }
 
     func reopen(_ gap: BalanceGap) { change(gap.id) { $0.status = .open } }

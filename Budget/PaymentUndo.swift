@@ -91,6 +91,7 @@ extension PaymentActions {
         guard !expenses.isEmpty else { return }
         let copies = expenses.map { DeletedPayment($0, context: context) }
         let before = BankSync.dismissedValues
+        let fromGaps = expenses.filter(\.isFromGap).compactMap { $0.pendingInfo?.id }
         for expense in expenses {
             BankSync.dismiss(expense)
             context.delete(expense)
@@ -102,6 +103,7 @@ extension PaymentActions {
                           icon: "trash.fill", color: .secondary, actionTitle: L("Undo")) {
             BankSync.forget(ids: remembered)
             copies.forEach { $0.restore(context: context) }
+            for id in fromGaps { BalanceGaps.shared.reopen(pendingID: id) }
             context.saveOrReport()
             Haptics.success()
         }

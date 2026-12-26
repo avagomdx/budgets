@@ -185,7 +185,33 @@ final class BalanceGapTests: XCTestCase {
         XCTAssertTrue(expense.isFromGap)
     }
 
-    func testDismissedAndDeleted() throws {
+    func testNotCountedStaysThatWayOnceBooked() throws {
+        let old = tx("t1", "10", 20)
+        sync("100", [old], day: 21)
+        sync("96.73", [old], day: 22)
+        gaps.dismiss(try XCTUnwrap(gaps.toAsk(expenses: expenses).first))
+        let booked = Expense(amount: d("3.27"), date: date(24), note: MerchantKey.namelessTitle, category: nil)
+        booked.externalID = "t2"
+        booked.source = "bank"
+        booked.needsReview = true
+        context.insert(booked)
+        sync("96.73", [old, tx("t2", "3.27", 24)], day: 24)
+        XCTAssertEqual(expenses.count, 0)
+    }
+
+    func testDeletingYourAnswerDoesNotAskAgain() throws {
+        gaps = .shared
+        let old = tx("t1", "10", 20)
+        sync("100", [old], day: 21)
+        sync("96.73", [old], day: 22)
+        let expense = Expense(amount: d("3.27"), date: date(22), note: "Albert Heijn", category: nil)
+        context.insert(expense)
+        gaps.assign(try XCTUnwrap(gaps.toAsk(expenses: []).first), to: expense)
+        PaymentActions.delete(expense, context: context)
+        XCTAssertEqual(asked, [])
+    }
+
+    func testDismissedAndReopened() throws {
         let old = tx("t1", "10", 20)
         sync("100", [old], day: 21)
         sync("96.73", [old], day: 22)
