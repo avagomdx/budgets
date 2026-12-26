@@ -10,6 +10,15 @@
       "bundleIdentifier": "com.anthony.budget",
       "versions": [
         {
+          "version": "1.21.0",
+          "buildVersion": "57",
+          "date": "2026-12-26T16:37:03Z",
+          "localizedDescription": "Money set aside, can I afford it, calendar, trips, subscriptions, one Insights screen and much more",
+          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.21.0/Budget.ipa",
+          "size": 4130952,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.20.3",
           "buildVersion": "56",
           "date": "2026-12-26T15:50:58Z",
@@ -88,15 +97,6 @@
           "localizedDescription": "Cash by default for manual payments, cash planned payments",
           "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.15.0/Budget.ipa",
           "size": 2646915,
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.14.0",
-          "buildVersion": "47",
-          "date": "2026-12-16T13:16:54Z",
-          "localizedDescription": "Automatic backup to iCloud Drive",
-          "downloadURL": "https://github.com/avagomdx/budgets/releases/download/v1.14.0/Budget.ipa",
-          "size": 2636662,
           "minOSVersion": "17.0"
         }
       ],
