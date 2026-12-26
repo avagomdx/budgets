@@ -117,14 +117,14 @@ extension Expense {
     var categoryText: String? {
         let also = alsoCounted.map(\.name)
         guard !also.isEmpty else { return ownCategoryText }
-        return (ownCategoryText ?? "No category") + ", also " + also.joined(separator: " and ")
+        return (ownCategoryText ?? L("No category")) + L(", also ") + also.joined(separator: L(" and "))
     }
 
     private var ownCategoryText: String? {
         guard hasParts else { return category?.name }
         var names: [String] = []
         for item in [category] + sortedParts.map(\.category) {
-            let name = item?.name ?? "No category"
+            let name = item?.name ?? L("No category")
             if !names.contains(name) { names.append(name) }
         }
         return names.joined(separator: " + ")
@@ -162,8 +162,8 @@ extension Expense {
     var sharedText: String? {
         guard isShared else { return nil }
         if splitOthers > 0 {
-            return repaidPeople >= splitOthers ? "Everyone paid back" : "\(repaidPeople) of \(splitOthers) paid back"
+            return repaidPeople >= splitOthers ? L("Everyone paid back") : L("\(repaidPeople) of \(splitOthers) paid back")
         }
-        return repaidPeople == 1 ? "1 person paid back" : "\(repaidPeople) people paid back"
+        return repaidPeople == 1 ? L("1 person paid back") : L("\(repaidPeople) people paid back")
     }
 }

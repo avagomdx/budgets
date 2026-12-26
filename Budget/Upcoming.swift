@@ -10,11 +10,11 @@ enum RepeatRule: String, CaseIterable, Identifiable, Codable {
 
     var title: String {
         switch self {
-        case .never: return "Never"
-        case .weekly: return "Every week"
-        case .monthly: return "Every month"
-        case .quarterly: return "Every 3 months"
-        case .yearly: return "Every year"
+        case .never: return L("Never")
+        case .weekly: return L("Every week")
+        case .monthly: return L("Every month")
+        case .quarterly: return L("Every 3 months")
+        case .yearly: return L("Every year")
         }
     }
 
@@ -212,13 +212,13 @@ enum Timeline {
                 let isSpread = template?.mode == .spread && template?.frequency != .weekly && days.isEmpty
                 let fallback: Date = isSpread ? period.lastDay : today
                 let date: Date = coming.first ?? days.first ?? fallback
-                let note: String = isSpread ? "Set aside for later" : (template == nil ? "No date known" : "")
+                let note: String = isSpread ? L("Set aside for later") : (template == nil ? L("No date known") : "")
                 events.append(MoneyEvent(id: id, date: inRange(date), name: cost.name, amount: -left, kind: .fixed, note: note))
             }
         }
         for payment in planned where period.contains(payment.date) && !payment.isPaid {
             events.append(MoneyEvent(id: "planned-" + payment.key, date: inRange(payment.date), name: payment.name,
-                                     amount: -payment.money, kind: .planned, note: payment.isOverdue ? "Not seen yet" : ""))
+                                     amount: -payment.money, kind: .planned, note: payment.isOverdue ? L("Not seen yet") : ""))
         }
         for entry in period.incomes ?? [] where entry.isExtra && entry.date > now {
             events.append(MoneyEvent(id: "income-\(entry.persistentModelID.hashValue)", date: inRange(entry.date),
@@ -303,7 +303,7 @@ enum Timeline {
         for payday in paydays where payday >= from && payday < to {
             let own = regularIncome(periods.first { calendar.isDate($0.startDate, inSameDayAs: payday) })
             events.append(MoneyEvent(id: "payday-\(payday.timeIntervalSince1970)", date: calendar.startOfDay(for: payday),
-                                     name: "Payday", amount: own ?? salary, kind: .payday))
+                                     name: L("Payday"), amount: own ?? salary, kind: .payday))
         }
         return events.sorted { $0.date == $1.date ? $0.amount > $1.amount : $0.date < $1.date }
     }
@@ -340,7 +340,7 @@ enum AccountCheck {
         var id: String { account }
 
         var text: String {
-            "\(account) is \(short.asCurrency) short for what's taken from it before payday. The first one it can't pay is \(costName), \(date.shortDayTitle)."
+            L("\(account) is \(short.asCurrency) short for what's taken from it before payday. The first one it can't pay is \(costName), \(date.shortDayTitle).")
         }
     }
 
@@ -394,7 +394,7 @@ enum AccountCheck {
             let id = "\(item.account)|\(Int(period.startDate.timeIntervalSince1970))"
             guard !sent.contains(id) else { continue }
             sent.append(id)
-            Notifications.send(id: "account-short-" + item.account, title: "Move money to \(item.account)", body: item.text)
+            Notifications.send(id: "account-short-" + item.account, title: L("Move money to \(item.account)"), body: item.text)
         }
         UserDefaults.standard.set(Array(sent.suffix(40)), forKey: sentKey)
     }
@@ -434,10 +434,10 @@ struct LoanState: Equatable {
     }
 
     var text: String {
-        if left <= 0 { return "Paid off" }
-        let amount = left.asCurrency + " to go"
-        guard let end else { return amount + ", the payment doesn't cover the interest" }
-        return amount + ", paid off in " + end.formatted(.dateTime.month(.wide).year())
+        if left <= 0 { return L("Paid off") }
+        let amount = left.asCurrency + L(" to go")
+        guard let end else { return amount + L(", the payment doesn't cover the interest") }
+        return amount + L(", paid off in ") + end.formatted(.dateTime.month(.wide).year())
     }
 }
 

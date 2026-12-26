@@ -66,7 +66,7 @@ final class SpendingHistory {
             let data = try JSONEncoder().encode(stored)
             try data.write(to: Self.fileURL, options: [.atomic, .completeFileProtection])
         } catch {
-            SaveProblem.shared.message = "The spending history couldn't be saved: \(error.localizedDescription)"
+            SaveProblem.shared.message = L("The spending history couldn't be saved: \(error.localizedDescription)")
         }
     }
 

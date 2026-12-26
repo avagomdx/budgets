@@ -194,12 +194,12 @@ struct BankSetupSections: View {
         do {
             let result = try BankKeyImport.importKey(from: url)
             hasKey = true
-            var text = "Private key imported."
+            var text = L("Private key imported.")
             if let id = result.appIDFromFileName {
                 appID = id
-                text += " The application ID was filled in from the file name."
+                text += L(" The application ID was filled in from the file name.")
             }
-            message = text + " You can delete the .pem file from Files now."
+            message = text + L(" You can delete the .pem file from Files now.")
         } catch {
             message = error.localizedDescription
         }
@@ -332,7 +332,7 @@ struct BankPickerView: View {
         }
         .navigationTitle("Connect a bank")
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $searchText, prompt: "Search banks")
+        .searchable(text: $searchText, prompt: L("Search banks"))
         .task(id: country) {
             await loadBanks()
         }
@@ -464,7 +464,7 @@ struct FixedCostImportView: View {
     }
 
     private var addButtonTitle: String {
-        selectedCount == 1 ? "Add 1 fixed cost" : "Add \(selectedCount) fixed costs"
+        selectedCount == 1 ? L("Add 1 fixed cost") : L("Add \(selectedCount) fixed costs")
     }
 
     var body: some View {
@@ -591,9 +591,9 @@ struct FixedCostImportView: View {
 
             rows = suggestions.map { suggestion in
                 let exists = alreadyExists(suggestion)
-                var info = "\(suggestion.count)× in 6 months · last \(suggestion.lastDate.formatted(.dateTime.day().month(.abbreviated)))"
+                var info = L("\(suggestion.count)× in 6 months · last \(suggestion.lastDate.formatted(.dateTime.day().month(.abbreviated)))")
                 if suggestion.amountVaries {
-                    info += " · amount varies, typical amount shown"
+                    info += L(" · amount varies, typical amount shown")
                 }
                 // Irregular amounts with only a few payments are often shops, not fixed costs.
                 let likelyFixed = !suggestion.amountVaries || suggestion.count >= 5
@@ -640,7 +640,7 @@ struct FixedCostImportView: View {
                                        category: nil,
                                        isSavings: false,
                                        anchorDate: merchant.lastDate,
-                                       info: "Added by you · last paid \(merchant.lastDate.formatted(.dateTime.day().month(.abbreviated)))",
+                                       info: L("Added by you · last paid \(merchant.lastDate.formatted(.dateTime.day().month(.abbreviated)))"),
                                        warning: false,
                                        alreadyExists: false,
                                        merchantKey: MerchantKey.make(merchant.name)))
@@ -681,10 +681,10 @@ struct FixedCostImportView: View {
         var periodNote = ""
         if addToCurrentPeriod, let current = periods.last(where: { $0.isCurrent }) {
             let count = PeriodManager.addMissingDefaultFixedCosts(to: current, context: context)
-            periodNote = " \(count) of them were added to the current period."
+            periodNote = L(" \(count) of them were added to the current period.")
         }
         let added = chosen.count
-        resultMessage = "Added \(added) fixed \(added == 1 ? "cost" : "costs") to your defaults." + periodNote
+        resultMessage = L("Added \(added) fixed \(added == 1 ? L("cost") : L("costs")) to your defaults.") + periodNote
     }
 }
 
@@ -794,7 +794,7 @@ struct MerchantPickerView: View {
                 .buttonStyle(.plain)
             }
         }
-        .searchable(text: $searchText, prompt: "Search payments")
+        .searchable(text: $searchText, prompt: L("Search payments"))
         .navigationTitle("Choose a payment")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -846,34 +846,34 @@ struct TransactionImportView: View {
     }
 
     private var emptyText: String {
-        hiddenText.isEmpty ? "No transactions in this period." : "No new transactions. " + hiddenText
+        hiddenText.isEmpty ? L("No transactions in this period.") : L("No new transactions. ") + hiddenText
     }
 
     private var hiddenText: String {
         var parts: [String] = []
         if skippedFixed > 0 {
             parts.append(skippedFixed == 1
-                ? "1 payment is one of your fixed costs and is hidden."
-                : "\(skippedFixed) payments are fixed costs and are hidden.")
+                ? L("1 payment is one of your fixed costs and is hidden.")
+                : L("\(skippedFixed) payments are fixed costs and are hidden."))
         }
         if skippedPlanned > 0 {
             parts.append(skippedPlanned == 1
-                ? "1 payment is a planned payment and is hidden."
-                : "\(skippedPlanned) payments are planned payments and are hidden.")
+                ? L("1 payment is a planned payment and is hidden.")
+                : L("\(skippedPlanned) payments are planned payments and are hidden."))
         }
         if skippedWithdrawals > 0 {
             parts.append(skippedWithdrawals == 1
-                ? "1 ATM withdrawal went to your cash and is hidden."
-                : "\(skippedWithdrawals) ATM withdrawals went to your cash and are hidden.")
+                ? L("1 ATM withdrawal went to your cash and is hidden.")
+                : L("\(skippedWithdrawals) ATM withdrawals went to your cash and are hidden."))
         }
         if skippedDuplicates > 0 {
-            parts.append("\(skippedDuplicates) transactions were already imported and are hidden.")
+            parts.append(L("\(skippedDuplicates) transactions were already imported and are hidden."))
         }
         return parts.joined(separator: " ")
     }
 
     private var importButtonTitle: String {
-        selectedCount == 1 ? "Import 1 transaction" : "Import \(selectedCount) transactions"
+        selectedCount == 1 ? L("Import 1 transaction") : L("Import \(selectedCount) transactions")
     }
 
     var body: some View {
@@ -1056,13 +1056,13 @@ struct TransactionImportView: View {
                 let looksLikeIncome = !transaction.isDebit && incomeKeys.contains(transaction.merchantKey)
                 var note: String?
                 if isOwnTransfer {
-                    note = "Transfer between your own accounts"
+                    note = L("Transfer between your own accounts")
                 } else if wasRemoved {
-                    note = "You removed this before"
+                    note = L("You removed this before")
                 } else if looksRecurring {
-                    note = "Looks like a recurring payment"
+                    note = L("Looks like a recurring payment")
                 } else if looksLikeIncome {
-                    note = "Regular income, already counted in your period's income"
+                    note = L("Regular income, already counted in your period's income")
                 }
                 let category = transaction.isDebit
                     ? (remembered[transaction.merchantKey]
@@ -1111,9 +1111,9 @@ struct TransactionImportView: View {
         }
         context.saveOrReport()
 
-        var text = "Imported \(expenseCount) \(expenseCount == 1 ? "expense" : "expenses")"
+        var text = L("Imported \(expenseCount) \(expenseCount == 1 ? L("expense") : L("expenses"))")
         if incomeCount > 0 {
-            text += " and \(incomeCount) extra income \(incomeCount == 1 ? "entry" : "entries")"
+            text += L(" and \(incomeCount) extra income \(incomeCount == 1 ? L("entry") : L("entries"))")
         }
         resultMessage = text + "."
     }
@@ -1157,7 +1157,7 @@ struct IncomeImportView: View {
     }
 
     private var addButtonTitle: String {
-        selectedCount == 1 ? "Add 1 income" : "Add \(selectedCount) incomes"
+        selectedCount == 1 ? L("Add 1 income") : L("Add \(selectedCount) incomes")
     }
 
     var body: some View {
@@ -1253,12 +1253,12 @@ struct IncomeImportView: View {
                 let perPeriod = FixedCostSpec(amount: suggestion.amount, frequency: suggestion.frequency,
                                               mode: .spread, anchorDate: suggestion.lastDate).averagePerPeriod
                 let exists = alreadyExists(name: suggestion.name, key: suggestion.merchantKey, amount: perPeriod)
-                var info = "\(suggestion.frequency.title) · \(suggestion.count)× in 6 months · last \(suggestion.lastDate.formatted(.dateTime.day().month(.abbreviated)))"
+                var info = L("\(suggestion.frequency.title) · \(suggestion.count)× in 6 months · last \(suggestion.lastDate.formatted(.dateTime.day().month(.abbreviated)))")
                 if suggestion.frequency != .monthly {
-                    info += " · \(suggestion.amount.asCurrency) each time"
+                    info += L(" · \(suggestion.amount.asCurrency) each time")
                 }
                 if suggestion.amountVaries {
-                    info += " · amount varies, typical amount shown"
+                    info += L(" · amount varies, typical amount shown")
                 }
                 return IncomeImportRow(id: suggestion.id,
                                        include: !exists,
@@ -1313,11 +1313,11 @@ struct IncomeImportView: View {
                 entry.period = current
             }
             if !added.isEmpty {
-                periodNote = " They were also added to the current period."
+                periodNote = L(" They were also added to the current period.")
             }
         }
         context.saveOrReport()
-        resultMessage = "Added \(added.count) \(added.count == 1 ? "income" : "incomes") to your defaults." + periodNote
+        resultMessage = L("Added \(added.count) \(added.count == 1 ? L("income") : L("incomes")) to your defaults.") + periodNote
     }
 }
 

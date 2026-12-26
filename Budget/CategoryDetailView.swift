@@ -97,7 +97,7 @@ struct CategoryDetailView: View {
                         Button {
                             editingCost = cost
                         } label: {
-                            AmountRow(title: cost.name, subtitle: cost.detail, amount: cost.money)
+                            AmountRow(title: cost.name, subtitle: cost.detail.localizedText, amount: cost.money)
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -126,7 +126,7 @@ struct CategoryDetailView: View {
                     deleting = offsets.first.map { shownItems[$0] }
                 }
             } header: {
-                Text(shownSub.map { "Payments · " + ($0.isEmpty ? "No subcategory" : $0) } ?? "Payments")
+                Text(shownSub.map { L("Payments · ") + ($0.isEmpty ? L("No subcategory") : $0) } ?? L("Payments"))
             }
         }
         .navigationTitle(category.name)
@@ -169,7 +169,7 @@ struct CategoryDetailView: View {
                 } label: {
                     VStack(spacing: 6) {
                         HStack {
-                            Text(total.name ?? "No subcategory")
+                            Text(total.name ?? L("No subcategory"))
                                 .fontWeight(shownSub == id ? .semibold : .regular)
                             Spacer()
                             AmountText(amount: total.amount)
@@ -194,12 +194,12 @@ struct CategoryDetailView: View {
     /// What changed this period's budget, besides your usual one.
     private var budgetNote: String? {
         guard let item = period.budgetItem(for: category), item.movedMoney != 0 || item.carriedMoney != 0 else { return nil }
-        var parts = [item.money.asCurrency + " usually"]
+        var parts = [item.money.asCurrency + L(" usually")]
         if item.carriedMoney != 0 {
-            parts.append((item.carriedMoney > 0 ? "+ " : "− ") + abs(item.carriedMoney).asCurrency + " from last period")
+            parts.append((item.carriedMoney > 0 ? "+ " : "− ") + abs(item.carriedMoney).asCurrency + L(" from last period"))
         }
         if item.movedMoney != 0 {
-            parts.append((item.movedMoney > 0 ? "+ " : "− ") + abs(item.movedMoney).asCurrency + " moved")
+            parts.append((item.movedMoney > 0 ? "+ " : "− ") + abs(item.movedMoney).asCurrency + L(" moved"))
         }
         return parts.joined(separator: ", ")
     }

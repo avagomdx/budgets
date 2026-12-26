@@ -20,13 +20,13 @@ enum BankAccess {
 
     static func text(for connection: BankConnection, now: Date = .now) -> String {
         guard connection.validUntil > now else {
-            return "Budget can't get new payments or your balance from \(connection.bankName) any more."
+            return L("Budget can't get new payments or your balance from \(connection.bankName) any more.")
         }
         let calendar = Calendar.current
         let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now),
                                            to: calendar.startOfDay(for: connection.validUntil)).day ?? 0
-        let when = days <= 0 ? "today" : (days == 1 ? "tomorrow" : "in \(days) days")
-        return "The access to \(connection.bankName) ends \(when). Connect it again to keep getting your payments."
+        let when = days <= 0 ? L("today") : (days == 1 ? L("tomorrow") : L("in \(days) days"))
+        return L("The access to \(connection.bankName) ends \(when). Connect it again to keep getting your payments.")
     }
 
     /// Opens the bank's login again.

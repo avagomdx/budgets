@@ -52,7 +52,7 @@ final class ShopTrust {
             PaymentActions.addRule(RuleOffer(pattern: offer.pattern, merchant: offer.shop, category: offer.category),
                                    trusted: true, context: context)
         }
-        Toast.shared.show("\(offer.shop) is checked by itself now")
+        Toast.shared.show(L("\(offer.shop) is checked by itself now"))
     }
 
     static func decline(_ offer: Offer) {

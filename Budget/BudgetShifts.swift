@@ -194,10 +194,10 @@ struct MoveBudgetView: View {
                 CategoryIcon(icon: "tray", color: .gray)
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(option.category?.name ?? "Money without a budget")
+                Text(option.category?.name ?? L("Money without a budget"))
                 Text(isChosen && amount != nil
-                     ? "\(option.left.asCurrency) left → \((option.left - (amount ?? 0)).asCurrency)"
-                     : option.left.asCurrency + " left")
+                     ? L("\(option.left.asCurrency) left → \((option.left - (amount ?? 0)).asCurrency)")
+                     : option.left.asCurrency + L(" left"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
@@ -216,7 +216,7 @@ struct MoveBudgetView: View {
         dismiss()
         Haptics.success()
         let (target, period, context) = (category, period, context)
-        Toast.shared.show("\(amount.asCurrency) to \(target.name)", icon: target.icon, color: target.color, actionTitle: "Undo") {
+        Toast.shared.show(L("\(amount.asCurrency) to \(target.name)"), icon: target.icon, color: target.color, actionTitle: L("Undo")) {
             PeriodManager.moveBudget(-amount, from: item, to: target, in: period, context: context)
         }
     }

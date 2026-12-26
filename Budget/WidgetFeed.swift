@@ -62,10 +62,10 @@ enum WidgetFeed {
             UIColor(category.color).getRed(&red, green: &green, blue: &blue, alpha: &alpha)
             return WidgetData.Budget(name: category.name, icon: category.icon,
                                      red: Double(red), green: Double(green), blue: Double(blue),
-                                     text: rest < 0 ? "\((-rest).asCurrency) over" : "\(rest.asCurrency) left",
+                                     text: rest < 0 ? L("\((-rest).asCurrency) over") : L("\(rest.asCurrency) left"),
                                      fraction: spent.fraction(of: budget), isOver: rest < 0)
         }
-        let title: String = left < 0 ? "Short at payday" : (isKnown ? "Left at payday" : "Left to spend")
+        let title: String = left < 0 ? L("Short at payday") : (isKnown ? L("Left at payday") : L("Left to spend"))
         return WidgetData(title: title, amount: abs(left).asCurrency, isShort: left < 0,
                           perDay: free > 0 ? (free / Decimal(days)).roundedToCents.asCurrency : nil,
                           periodStart: period.startDate, payday: period.endDate,

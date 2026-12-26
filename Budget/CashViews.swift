@@ -161,9 +161,9 @@ struct CashWalletView: View {
         }
         let added = CashWallet.withdrawalsSinceCount(withdrawals).map { withdrawal in
             Movement(id: "w-\(withdrawal.persistentModelID.hashValue)",
-                     title: withdrawal.money < 0 ? "Deposited to your bank"
-                         : withdrawal.externalID.hasPrefix(IncomingPayments.paybackCashPrefix) ? "Paid back to you"
-                         : (withdrawal.externalID.isEmpty ? "Cash added" : "ATM withdrawal"),
+                     title: withdrawal.money < 0 ? L("Deposited to your bank")
+                         : withdrawal.externalID.hasPrefix(IncomingPayments.paybackCashPrefix) ? L("Paid back to you")
+                         : (withdrawal.externalID.isEmpty ? L("Cash added") : L("ATM withdrawal")),
                      date: withdrawal.date, amount: withdrawal.money, source: .withdrawal(withdrawal))
         }
         let plannedPaid = CashWallet.plannedPaidSinceCount(planned).map { payment in
@@ -186,9 +186,9 @@ struct CashWalletView: View {
 
     private var countedText: String {
         guard let countedAt = CashWallet.countedAt else {
-            return "Not counted yet"
+            return L("Not counted yet")
         }
-        return "Counted " + CashWallet.counted.asCurrency + " on "
+        return L("Counted ") + CashWallet.counted.asCurrency + L(" on ")
             + countedAt.formatted(.dateTime.day().month(.abbreviated).hour().minute())
     }
 
@@ -200,7 +200,7 @@ struct CashWalletView: View {
 
         List {
             Section {
-                AmountHeader(title: "In your wallet", amount: balance, note: countedText)
+                AmountHeader(title: L("In your wallet"), amount: balance, note: countedText)
                 Button {
                     counting = true
                 } label: {
@@ -267,8 +267,8 @@ struct CashWalletView: View {
             AddWithdrawalView()
         }
         .sheet(isPresented: $counting) {
-            AmountSheet(title: "Count your cash",
-                        message: "What's in your wallet now. Everything before this moment is then settled.",
+            AmountSheet(title: L("Count your cash"),
+                        message: L("What's in your wallet now. Everything before this moment is then settled."),
                         initial: CashWallet.countedAt == nil ? nil : balance) { value in
                 CashWallet.setCounted(value)
             }
@@ -290,7 +290,7 @@ struct CashWalletView: View {
             }
             Button("Cancel", role: .cancel) { deletingWithdrawal = nil }
         } message: { withdrawal in
-            Text(withdrawal.money.asCurrency + " comes off your cash.")
+            Text(withdrawal.money.asCurrency + L(" comes off your cash."))
         }
     }
 }

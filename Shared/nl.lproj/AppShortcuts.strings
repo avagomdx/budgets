@@ -1,0 +1,6 @@
+/* What you can say to Siri. */
+"Add an expense in ${applicationName}" = "Voeg een uitgave toe in ${applicationName}";
+"Add expense to ${applicationName}" = "Voeg uitgave toe aan ${applicationName}";
+"New expense in ${applicationName}" = "Nieuwe uitgave in ${applicationName}";
+"How much can I spend in ${applicationName}" = "Hoeveel kan ik uitgeven in ${applicationName}";
+"What's left in ${applicationName}" = "Wat is er over in ${applicationName}";

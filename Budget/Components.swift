@@ -57,20 +57,20 @@ struct PeriodSwitcher: View {
         guard let selected else { return "" }
         if selected.isCurrent {
             let days = PeriodManager.daysLeft(in: selected)
-            return days == 1 ? "1 day to payday" : "\(days) days to payday"
+            return days == 1 ? L("1 day to payday") : L("\(days) days to payday")
         }
-        if selected.isUpcoming { return "Next period" }
-        return "Earlier period"
+        if selected.isUpcoming { return L("Next period") }
+        return L("Earlier period")
     }
 
     var body: some View {
         VStack(spacing: 10) {
             HStack {
-                arrow("chevron.left", label: "Previous period", isEnabled: (selectedIndex ?? 0) > 0) { step(by: -1) }
+                arrow("chevron.left", label: L("Previous period"), isEnabled: (selectedIndex ?? 0) > 0) { step(by: -1) }
                 Spacer()
                 titles
                 Spacer()
-                arrow("chevron.right", label: "Next period", isEnabled: !isLast) { step(by: 1) }
+                arrow("chevron.right", label: L("Next period"), isEnabled: !isLast) { step(by: 1) }
             }
 
             if let selected, !selected.isCurrent {
@@ -204,9 +204,9 @@ struct ExpenseRow: View {
     /// Under the amount, when it isn't simply what you paid.
     private var amountNote: String? {
         if category != nil {
-            return amount == expense.money ? nil : "of " + expense.money.asCurrency
+            return amount == expense.money ? nil : L("of ") + expense.money.asCurrency
         }
-        return expense.repaidMoney == 0 ? nil : expense.netMoney.asCurrency + " for you"
+        return expense.repaidMoney == 0 ? nil : expense.netMoney.asCurrency + L(" for you")
     }
 
     /// In a category's own list: where else the same money counts.
@@ -215,7 +215,7 @@ struct ExpenseRow: View {
         let others = expense.countedShares.compactMap(\.category)
             .filter { $0.persistentModelID != category.persistentModelID }
             .map(\.name)
-        return others.isEmpty ? "" : " · also in " + others.joined(separator: " and ")
+        return others.isEmpty ? "" : L(" · also in ") + others.joined(separator: L(" and "))
     }
 
     var body: some View {
@@ -231,7 +231,7 @@ struct ExpenseRow: View {
                             .foregroundStyle(.orange)
                         Text("·")
                     }
-                    Text(showDate ? expense.date.dayTitle + alsoText : (expense.categoryText ?? "No category"))
+                    Text(showDate ? expense.date.dayTitle + alsoText : (expense.categoryText ?? L("No category")))
                         .lineLimit(1)
                 }
                 .font(.caption)

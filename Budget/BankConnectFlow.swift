@@ -37,7 +37,7 @@ final class BankConnectFlow {
     private(set) var continueCount = 0
 
     func handle(_ url: URL, context: ModelContext) async {
-        phase = .importing(BankLink.pendingBankName ?? "your bank")
+        phase = .importing(BankLink.pendingBankName ?? L("your bank"))
         do {
             let connection = try await BankLink.handleCallback(url, context: context)
             phase = .importing(connection.bankName)
@@ -126,7 +126,7 @@ struct BankConnectedSheet: View {
                 Section("Accounts") {
                     ForEach(summary.accounts) { account in
                         LabeledContent(account.name) {
-                            Text(account.balance.map { $0.asCurrency } ?? "No balance")
+                            Text(account.balance.map { $0.asCurrency } ?? L("No balance"))
                                 .monospacedDigit()
                         }
                     }

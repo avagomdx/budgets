@@ -364,7 +364,7 @@ enum RecurringDetector {
 
     private static func mostCommonName(in items: [FetchedTransaction]) -> String {
         let counts = Dictionary(grouping: items.map(\.counterparty)) { $0 }.mapValues(\.count)
-        return counts.max { $0.value < $1.value }?.key ?? items.first?.counterparty ?? "Fixed cost"
+        return counts.max { $0.value < $1.value }?.key ?? items.first?.counterparty ?? L("Fixed cost")
     }
 }
 
@@ -416,7 +416,7 @@ enum BankLink {
             throw BankError.noCode(value("error_description") ?? error)
         }
         guard let code = value("code"), !code.isEmpty else {
-            throw BankError.noCode("no authorization code was received.")
+            throw BankError.noCode(L("no authorization code was received."))
         }
 
         let defaults = UserDefaults.standard
@@ -429,7 +429,7 @@ enum BankLink {
 
         let pendingValidUntil = Date(timeIntervalSince1970: defaults.double(forKey: validUntilKey))
         let validUntil = session.access?.validUntil.flatMap(BankDates.parseISO) ?? pendingValidUntil
-        let bankName = defaults.string(forKey: nameKey) ?? "Bank"
+        let bankName = defaults.string(forKey: nameKey) ?? L("Bank")
         let connection = BankConnection(sessionID: session.sessionId,
                                         bankName: bankName,
                                         bankCountry: defaults.string(forKey: countryKey) ?? "",

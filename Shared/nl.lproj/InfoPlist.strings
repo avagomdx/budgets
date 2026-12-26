@@ -1,0 +1,4 @@
+/* What iOS shows when it asks for permission. */
+"NSFaceIDUsageDescription" = "Ontgrendel Budget met Face ID.";
+"NSCameraUsageDescription" = "Maak een foto van een bon om bij een uitgave te bewaren.";
+"NSLocalNetworkUsageDescription" = "Stuur je budget naar Home Assistant in je thuisnetwerk.";

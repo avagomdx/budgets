@@ -28,6 +28,7 @@ A simple personal iOS app for budgeting from payday to payday.
 - Bank import via Enable Banking (e.g. ABN AMRO, Revolut): detect recurring payments as fixed costs, or import all transactions after review
 - Automatic bank sync with a "To check" list, learned category rules and built-in shop categories
 - Notifications: payday, budget at 80%/100%, weekly summary, fixed cost changes, planned payments, bank access that's about to end, and fixed costs a set number of days before they're charged
+- In English and Dutch: follows your iPhone, or choose it in Settings → Language
 - One Insights screen: this period against the same day of the last one, a year, or all periods, with your top 10 shops
 - Subscriptions with their last day to cancel, price history per fixed cost, loans with an end date
 - Search in all periods, also by amount; change several payments at once; undo after deleting; hide all amounts with one tap

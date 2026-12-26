@@ -130,7 +130,7 @@ enum IconCatalog {
         microwave|kitchen magnetron keuken
         cooktop|cooking kitchen kookplaat koken
         """),
-        ("Home", "house", """
+        ("House", "house", """
         house|home rent mortgage living huis wonen huur hypotheek
         house.lodge|cabin holiday cottage huisje vakantiehuis
         house.and.flag|home second huis

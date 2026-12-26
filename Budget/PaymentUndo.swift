@@ -98,8 +98,8 @@ extension PaymentActions {
         context.saveOrReport()
         IncomingPayments.releaseOrphans(context: context)
         let remembered = BankSync.dismissedValues.subtracting(before)
-        Toast.shared.show(expenses.count == 1 ? "Payment deleted" : "\(expenses.count) payments deleted",
-                          icon: "trash.fill", color: .secondary, actionTitle: "Undo") {
+        Toast.shared.show(expenses.count == 1 ? L("Payment deleted") : L("\(expenses.count) payments deleted"),
+                          icon: "trash.fill", color: .secondary, actionTitle: L("Undo")) {
             BankSync.forget(ids: remembered)
             copies.forEach { $0.restore(context: context) }
             context.saveOrReport()

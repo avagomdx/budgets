@@ -55,15 +55,15 @@ struct FixedCostFields: View {
     private var frequencyExplanation: String {
         switch frequency {
         case .monthly:
-            return "Counted once in every period, on the same day of the month as the date above."
+            return L("Counted once in every period, on the same day of the month as the date above.")
         case .weekly:
             return mode == .whenDue
-                ? "Counted for every week it's charged in the period (4 or 5 times), based on the date above."
-                : "Counted as an average of \(spec.averagePerPeriod.asCurrency) in every period."
+                ? L("Counted for every week it's charged in the period (4 or 5 times), based on the date above.")
+                : L("Counted as an average of \(spec.averagePerPeriod.asCurrency) in every period.")
         case .quarterly, .yearly:
             return mode == .whenDue
-                ? "Only counted in the period in which it's charged, based on the date above."
-                : "Set aside \(spec.averagePerPeriod.asCurrency) in every period, so the money is there when it's charged."
+                ? L("Only counted in the period in which it's charged, based on the date above.")
+                : L("Set aside \(spec.averagePerPeriod.asCurrency) in every period, so the money is there when it's charged.")
         }
     }
 }

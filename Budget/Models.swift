@@ -484,6 +484,8 @@ final class IncomeEntry {
 
 @Model
 final class PeriodFixedCost {
+    static let changedDetail = L("Changed for this period")
+
     var name: String = ""
     /// Amount for this period.
     private var amount: Double = 0
@@ -584,7 +586,7 @@ final class BankAccountLink {
     var displayName: String {
         if !name.isEmpty { return name }
         if !iban.isEmpty { return iban }
-        return "Account"
+        return L("Account")
     }
 }
 
@@ -612,9 +614,9 @@ final class CategoryRule {
         var id: String { rawValue }
         var title: String {
             switch self {
-            case .any: return "Any"
-            case .under: return "Under"
-            case .over: return "Over"
+            case .any: return L("Any")
+            case .under: return L("Under")
+            case .over: return L("Over")
             }
         }
     }
@@ -736,22 +738,22 @@ struct CategorySuggestion {
 
 enum Suggestions {
     static let categories: [CategorySuggestion] = [
-        CategorySuggestion(name: "Groceries", icon: "cart", color: "green", budget: 400),
-        CategorySuggestion(name: "Dining out", icon: "fork.knife", color: "orange", budget: 150),
-        CategorySuggestion(name: "Transport", icon: "car", color: "blue", budget: 150),
-        CategorySuggestion(name: "Leisure", icon: "gamecontroller", color: "purple", budget: 100),
-        CategorySuggestion(name: "Clothing", icon: "tshirt", color: "pink", budget: 75),
-        CategorySuggestion(name: "Other", icon: "ellipsis.circle", color: "gray", budget: 100),
+        CategorySuggestion(name: L("Groceries"), icon: "cart", color: "green", budget: 400),
+        CategorySuggestion(name: L("Dining out"), icon: "fork.knife", color: "orange", budget: 150),
+        CategorySuggestion(name: L("Transport"), icon: "car", color: "blue", budget: 150),
+        CategorySuggestion(name: L("Leisure"), icon: "gamecontroller", color: "purple", budget: 100),
+        CategorySuggestion(name: L("Clothing"), icon: "tshirt", color: "pink", budget: 75),
+        CategorySuggestion(name: L("Other"), icon: "ellipsis.circle", color: "gray", budget: 100),
     ]
 
     static let incomeNames: [String] = [
-        "Salary", "Partner's salary", "Healthcare allowance", "Rent allowance",
-        "Child benefit", "Side income",
+        L("Salary"), L("Partner's salary"), L("Healthcare allowance"), L("Rent allowance"),
+        L("Child benefit"), L("Side income"),
     ]
 
     static let fixedCostNames: [String] = [
-        "Rent / mortgage", "Energy", "Water", "Health insurance", "Internet & TV",
-        "Phone", "Insurance", "Municipal taxes", "Car insurance", "Road tax",
-        "Streaming", "Gym", "Savings",
+        L("Rent / mortgage"), L("Energy"), L("Water"), L("Health insurance"), L("Internet & TV"),
+        L("Phone"), L("Insurance"), L("Municipal taxes"), L("Car insurance"), L("Road tax"),
+        L("Streaming"), L("Gym"), L("Savings"),
     ]
 }

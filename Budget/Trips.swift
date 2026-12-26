@@ -133,7 +133,7 @@ struct TripRow: View {
                 HStack {
                     Text(trip.name)
                     Spacer()
-                    Text(spent.asCurrency + " of " + trip.money.asCurrency)
+                    Text(spent.asCurrency + L(" of ") + trip.money.asCurrency)
                         .font(.subheadline.weight(.medium))
                         .monospacedDigit()
                         .foregroundStyle(isShort ? Color.red : Color.primary)
@@ -142,7 +142,7 @@ struct TripRow: View {
                 HStack {
                     Text(trip.dates)
                     Spacer()
-                    Text(isShort ? (spent - trip.money).asCurrency + " over" : (trip.money - spent).asCurrency + " left")
+                    Text(isShort ? (spent - trip.money).asCurrency + L(" over") : (trip.money - spent).asCurrency + L(" left"))
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -169,21 +169,21 @@ struct TripDetailView: View {
         let days = (calendar.dateComponents([.day], from: from, to: calendar.startOfDay(for: trip.endDate)).day ?? 0) + 1
         let left = trip.money - Trips.spent(trip, expenses: expenses)
         guard left > 0, days > 0 else { return nil }
-        return "\((left / Decimal(days)).roundedToCents.asCurrency) a day for \(days == 1 ? "1 day" : "\(days) days")"
+        return L("\((left / Decimal(days)).roundedToCents.asCurrency) a day for \(days == 1 ? L("1 day") : L("\(days) days"))")
     }
 
     var body: some View {
         let items = expenses.filter { Trips.includes($0, in: trip) }
         let spent = items.reduce(Decimal(0)) { $0 + $1.netMoney }
-        let groups = Dictionary(grouping: items.flatMap(\.shares), by: { $0.category?.name ?? "No category" })
+        let groups = Dictionary(grouping: items.flatMap(\.shares), by: { $0.category?.name ?? L("No category") })
             .map { (name: $0.key, category: $0.value.first?.category, amount: $0.value.reduce(Decimal(0)) { $0 + $1.amount }) }
             .sorted { $0.amount > $1.amount }
         List {
             Section {
-                AmountHeader(title: spent > trip.money ? "Over budget" : "Left", amount: abs(trip.money - spent),
+                AmountHeader(title: spent > trip.money ? L("Over budget") : L("Left"), amount: abs(trip.money - spent),
                              note: perDay ?? trip.dates)
                 FillBar(fraction: spent.fraction(of: trip.money), color: spent > trip.money ? .red : trip.color, height: 10)
-                AmountRow(title: "Spent", subtitle: "of " + trip.money.asCurrency, amount: spent)
+                AmountRow(title: L("Spent"), subtitle: L("of ") + trip.money.asCurrency, amount: spent)
             }
             if groups.count > 1 {
                 Section {

@@ -29,7 +29,7 @@ enum Saving {
         let periods = (try? context.fetch(FetchDescriptor<BudgetPeriod>())) ?? []
         guard let period = periods.first(where: { $0.contains(date) }) else { return nil }
         let order = ((period.fixedCosts ?? []).map(\.sortOrder).max() ?? 0) + 1
-        let cost = PeriodFixedCost(name: "To " + goal.name, amount: amount, isSavings: true, sortOrder: order,
+        let cost = PeriodFixedCost(name: L("To ") + goal.name, amount: amount, isSavings: true, sortOrder: order,
                                    templateKey: "", detail: note)
         context.insert(cost)
         cost.period = period
@@ -46,7 +46,7 @@ enum Saving {
             guard let goal = goals.first(where: { $0.transferKeyList.contains(transaction.merchantKey) }),
                   transaction.date >= Calendar.current.startOfDay(for: goal.transfersSince ?? .now) else { continue }
             deposit(transaction.amount, into: goal, date: transaction.date, id: transaction.id, hasMoved: true,
-                    note: "From your bank", context: context)
+                    note: L("From your bank"), context: context)
         }
         context.saveOrReport()
     }
@@ -71,13 +71,13 @@ enum Saving {
         let total = items.reduce(Decimal(0)) { $0 + $1.money }
         for item in items {
             deposit(item.money, into: goal, date: item.date, id: item.pendingInfo?.id ?? item.externalID, hasMoved: true,
-                    note: "From your bank", context: context)
+                    note: L("From your bank"), context: context)
             BankSync.dismiss(item)
             context.delete(item)
         }
         context.saveOrReport()
         Haptics.success()
-        Toast.shared.show("\(total.asCurrency) to \(goal.name)", icon: goal.icon)
+        Toast.shared.show(L("\(total.asCurrency) to \(goal.name)"), icon: goal.icon)
     }
 
     /// What was left at payday goes to a goal: it's savings in this period.
@@ -85,7 +85,7 @@ enum Saving {
         guard amount > 0 else { return }
         // Money that stays on an account that counts doesn't have to be transferred.
         deposit(amount, into: goal, date: period.startDate, hasMoved: goal.place == .counted,
-                note: "Left over from last period", context: context)
+                note: L("Left over from last period"), context: context)
         context.saveOrReport()
     }
 }

@@ -139,8 +139,8 @@ extension Date {
     /// "Today", "Yesterday" or e.g. "Monday, November 23"
     var dayTitle: String {
         let calendar = Calendar.current
-        if calendar.isDateInToday(self) { return "Today" }
-        if calendar.isDateInYesterday(self) { return "Yesterday" }
+        if calendar.isDateInToday(self) { return L("Today") }
+        if calendar.isDateInYesterday(self) { return L("Yesterday") }
         return formatted(.dateTime.weekday(.wide).day().month(.wide).locale(AppFormat.locale)).capitalizedFirst
     }
 

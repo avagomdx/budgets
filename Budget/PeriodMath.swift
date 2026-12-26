@@ -9,20 +9,20 @@ enum CostFrequency: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .weekly: return "Weekly"
-        case .monthly: return "Monthly"
-        case .quarterly: return "Quarterly"
-        case .yearly: return "Yearly"
+        case .weekly: return L("Weekly")
+        case .monthly: return L("Monthly")
+        case .quarterly: return L("Quarterly")
+        case .yearly: return L("Yearly")
         }
     }
 
     /// Per-occurrence label used next to the amount field.
     var perLabel: String {
         switch self {
-        case .weekly: return "per week"
-        case .monthly: return "per month"
-        case .quarterly: return "per quarter"
-        case .yearly: return "per year"
+        case .weekly: return L("per week")
+        case .monthly: return L("per month")
+        case .quarterly: return L("per quarter")
+        case .yearly: return L("per year")
         }
     }
 }
@@ -37,8 +37,8 @@ enum ChargeMode: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .whenDue: return "Only when due"
-        case .spread: return "Spread evenly"
+        case .whenDue: return L("Only when due")
+        case .spread: return L("Spread evenly")
         }
     }
 }
@@ -52,9 +52,9 @@ enum WeekendShift: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .sameDay: return "Same day"
-        case .previousFriday: return "Friday before"
-        case .nextMonday: return "Monday after"
+        case .sameDay: return L("Same day")
+        case .previousFriday: return L("Friday before")
+        case .nextMonday: return L("Monday after")
         }
     }
 }
@@ -149,28 +149,28 @@ struct FixedCostSpec {
     func charge(start: Date, end: Date, calendar: Calendar = .current) -> (amount: Decimal, detail: String) {
         switch frequency {
         case .monthly:
-            return (amount, "Monthly")
+            return (amount, L("Monthly"))
 
         case .weekly:
             if mode == .spread {
-                return ((amount * 52 / 12).roundedToCents, "Weekly, averaged per month")
+                return ((amount * 52 / 12).roundedToCents, L("Weekly, averaged per month"))
             }
             let count = weeklyOccurrences(start: start, end: end, calendar: calendar)
-            return ((amount * Decimal(count)).roundedToCents, "\(count) × \(amount.asCurrency) weekly")
+            return ((amount * Decimal(count)).roundedToCents, L("\(count) × \(amount.asCurrency) weekly"))
 
         case .quarterly:
             if mode == .spread {
-                return ((amount / 3).roundedToCents, "Quarterly, spread")
+                return ((amount / 3).roundedToCents, L("Quarterly, spread"))
             }
             let count = monthlyOccurrences(every: 3, start: start, end: end, calendar: calendar)
-            return ((amount * Decimal(count)).roundedToCents, "Quarterly, due this period")
+            return ((amount * Decimal(count)).roundedToCents, L("Quarterly, due this period"))
 
         case .yearly:
             if mode == .spread {
-                return ((amount / 12).roundedToCents, "Yearly, spread")
+                return ((amount / 12).roundedToCents, L("Yearly, spread"))
             }
             let count = monthlyOccurrences(every: 12, start: start, end: end, calendar: calendar)
-            return ((amount * Decimal(count)).roundedToCents, "Yearly, due this period")
+            return ((amount * Decimal(count)).roundedToCents, L("Yearly, due this period"))
         }
     }
 

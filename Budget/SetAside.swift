@@ -24,7 +24,7 @@ enum SetAside {
                                   hasBank: hasBank, now: now)
                 guard amount > 0 else { return nil }
                 return Item(id: "goal-\(goal.persistentModelID.hashValue)", name: goal.name, icon: goal.icon,
-                            amount: amount, detail: "Savings goal", isGoal: true)
+                            amount: amount, detail: L("Savings goal"), isGoal: true)
             }
             + Trips.reserved(trips, until: current.endDate, expenses: expenses, now: now).map {
                 Item(id: "trip-" + $0.trip.key, name: $0.trip.name, icon: $0.trip.icon, amount: $0.amount,
@@ -47,7 +47,7 @@ enum SetAside {
                 let isPaid = FixedCostStatus.stillToPay(cost, templates: templates, hasBank: hasBank, now: now) <= 0
                 guard !isPaid, left > 0 else { return nil }
                 return Item(id: template.key, name: template.name, icon: "calendar", amount: left,
-                            detail: "Charged \(due.shortDayTitle), \(template.money.asCurrency) in total", isGoal: false)
+                            detail: L("Charged \(due.shortDayTitle), \(template.money.asCurrency) in total"), isGoal: false)
             }
 
             let yearAgo = calendar.date(byAdding: .month, value: -13, to: current.startDate) ?? current.startDate
@@ -63,9 +63,9 @@ enum SetAside {
             guard amount > 0 else { return nil }
             let twoYears = calendar.date(byAdding: .month, value: 13, to: current.endDate) ?? current.endDate
             let next = template.spec.chargeDates(from: current.endDate, to: twoYears).first
-            let bill: String = next?.formatted(.dateTime.day().month(.wide)) ?? "the next bill"
+            let bill: String = next?.formatted(.dateTime.day().month(.wide)) ?? L("the next bill")
             return Item(id: template.key, name: template.name, icon: "calendar", amount: amount,
-                        detail: "For \(bill), \(template.money.asCurrency) in total", isGoal: false)
+                        detail: L("For \(bill), \(template.money.asCurrency) in total"), isGoal: false)
         }
     }
 
@@ -101,8 +101,8 @@ struct SetAsideView: View {
         let saved = items.filter(\.isGoal)
         List {
             Section {
-                AmountHeader(title: "Set aside", amount: items.reduce(0) { $0 + $1.amount },
-                             note: "On your accounts, but not to spend")
+                AmountHeader(title: L("Set aside"), amount: items.reduce(0) { $0 + $1.amount },
+                             note: L("On your accounts, but not to spend"))
             }
             if !costs.isEmpty {
                 Section {

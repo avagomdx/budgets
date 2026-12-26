@@ -3,6 +3,8 @@ import SwiftData
 import UniformTypeIdentifiers
 
 struct SettingsView: View {
+    @State private var language = AppLanguage.chosen
+    @State private var languageChanged = false
     @Environment(\.modelContext) private var context
     @Query(sort: \BudgetCategory.sortOrder) private var categories: [BudgetCategory]
     @Query(sort: \Expense.date) private var expenses: [Expense]
@@ -124,15 +126,29 @@ struct SettingsView: View {
             NavigationLink {
                 CategoriesSettingsView()
             } label: {
-                IconLabel("Categories", icon: "tag.fill", color: .orange)
+                IconLabel(L("Categories"), icon: "tag.fill", color: .orange)
             }
             NavigationLink {
                 NotificationsSecurityView()
             } label: {
-                IconLabel("Notifications & Face ID", icon: "bell.badge.fill", color: .red)
+                IconLabel(L("Notifications & Face ID"), icon: "bell.badge.fill", color: .red)
+            }
+            Picker(selection: $language) {
+                ForEach(AppLanguage.allCases) { Text($0.title).tag($0) }
+            } label: {
+                IconLabel(L("Language"), icon: "globe", color: .blue)
+            }
+            .onChange(of: language) { _, new in
+                AppLanguage.choose(new)
+                languageChanged = true
             }
         } footer: {
-            Text("Income, fixed costs and budgets are in the Plan tab.")
+            if languageChanged {
+                Text("Close Budget (swipe it away) and open it again to see the new language.")
+                    .foregroundStyle(.orange)
+            } else {
+                Text("Income, fixed costs and budgets are in the Plan tab.")
+            }
         }
     }
 
@@ -141,13 +157,13 @@ struct SettingsView: View {
             NavigationLink {
                 BankSettingsView()
             } label: {
-                IconLabel("Bank connections", icon: "building.columns.fill", color: .blue)
+                IconLabel(L("Bank connections"), icon: "building.columns.fill", color: .blue)
             }
             NavigationLink {
                 ShopsAndRulesView()
             } label: {
-                IconLabel("Shops and rules", icon: "wand.and.stars", color: .purple,
-                          subtitle: "Which category a payment gets")
+                IconLabel(L("Shops and rules"), icon: "wand.and.stars", color: .purple,
+                          subtitle: L("Which category a payment gets"))
             }
         } header: {
             Text("Bank")
@@ -164,23 +180,23 @@ struct SettingsView: View {
                 LabeledContent {
                     Text(AutoBackup.shared.isOn ? "On" : "Off")
                 } label: {
-                    IconLabel("Automatic backup", icon: "icloud.fill", color: .cyan)
+                    IconLabel(L("Automatic backup"), icon: "icloud.fill", color: .cyan)
                 }
             }
             Button {
                 share { try BackupManager.writeBackupFile(context: context) }
             } label: {
-                IconLabel("Back up all data", icon: "arrow.up.doc.fill", color: .indigo)
+                IconLabel(L("Back up all data"), icon: "arrow.up.doc.fill", color: .indigo)
             }
             Button {
                 importing = true
             } label: {
-                IconLabel("Restore from backup", icon: "arrow.counterclockwise", color: .indigo)
+                IconLabel(L("Restore from backup"), icon: "arrow.counterclockwise", color: .indigo)
             }
             Button {
                 share { try BackupManager.writeCSV(context: context) }
             } label: {
-                IconLabel("Export to CSV (Excel)", icon: "tablecells.fill", color: .green)
+                IconLabel(L("Export to CSV (Excel)"), icon: "tablecells.fill", color: .green)
             }
 
             Button(role: .destructive) {
@@ -207,7 +223,7 @@ struct SettingsView: View {
                 checkForUpdates()
             } label: {
                 HStack {
-                    IconLabel("Check for updates", icon: "arrow.down.app.fill", color: .blue)
+                    IconLabel(L("Check for updates"), icon: "arrow.down.app.fill", color: .blue)
                     Spacer()
                     if checkingUpdates { ProgressView() }
                 }
@@ -236,12 +252,12 @@ struct SettingsView: View {
         Task {
             await AppUpdates.shared.check(force: true)
             if let available = AppUpdates.shared.available {
-                updateResult = "Version \(available.version) is available. You have \(AppUpdates.installedVersion)."
+                updateResult = L("Version \(available.version) is available. You have \(AppUpdates.installedVersion).")
                     + (available.notes.isEmpty ? "" : "\n\n" + available.notes)
             } else if let error = AppUpdates.shared.lastError {
                 updateResult = error
             } else {
-                updateResult = "You have the latest version (\(AppUpdates.installedVersion))."
+                updateResult = L("You have the latest version (\(AppUpdates.installedVersion)).")
             }
             checkingUpdates = false
         }
@@ -258,7 +274,7 @@ struct SettingsView: View {
                         Image(systemName: "pencil").foregroundStyle(.secondary)
                     }
                 } label: {
-                    IconLabel("Salary arrives on day", icon: "calendar", color: .green)
+                    IconLabel(L("Salary arrives on day"), icon: "calendar", color: .green)
                 }
             }
             .buttonStyle(.plain)
@@ -363,9 +379,9 @@ struct NotificationsSecurityView: View {
 
     private var fixedCostDaysText: String {
         switch fixedCostDays {
-        case 0: return "On the day"
-        case 1: return "1 day before"
-        default: return "\(fixedCostDays) days before"
+        case 0: return L("On the day")
+        case 1: return L("1 day before")
+        default: return L("\(fixedCostDays) days before")
         }
     }
 
@@ -374,7 +390,7 @@ struct NotificationsSecurityView: View {
             Toggle("Lock with Face ID", isOn: Binding(get: { lockEnabled }, set: { newValue in
                 if newValue {
                     Task {
-                        if await AppLock.authenticate(reason: "Turn on the app lock") {
+                        if await AppLock.authenticate(reason: L("Turn on the app lock")) {
                             lockEnabled = true
                         }
                     }
@@ -504,8 +520,8 @@ struct CategoriesSettingsView: View {
         }
         context.saveOrReport()
         autoMessage = count == 0
-            ? "No known shops found among \(total) expenses without a category."
-            : "\(count) of \(total) expenses got a category. The rest weren't recognized."
+            ? L("No known shops found among \(total) expenses without a category.")
+            : L("\(count) of \(total) expenses got a category. The rest weren't recognized.")
     }
 
     private func move(from source: IndexSet, to destination: Int) {

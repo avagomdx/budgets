@@ -127,7 +127,7 @@ struct PeriodFixedCostSections: View {
         }
 
         Section {
-            AmountRow(title: "Total fixed costs", amount: period.totalFixedCosts)
+            AmountRow(title: L("Total fixed costs"), amount: period.totalFixedCosts)
                 .fontWeight(.semibold)
         }
 
@@ -160,11 +160,11 @@ struct PeriodFixedCostSections: View {
     }
 
     private func status(of cost: PeriodFixedCost) -> String {
-        guard period.isCurrent else { return cost.detail }
+        guard period.isCurrent else { return cost.detail.localizedText }
         let hasBank = connections.contains { $0.isValid }
         let left = FixedCostStatus.stillToPay(cost, templates: templates, hasBank: hasBank)
-        let status = left <= 0 ? "paid" : "not paid yet"
-        return cost.detail.isEmpty ? status.capitalizedFirst : cost.detail + " · " + status
+        let status = left <= 0 ? L("paid") : L("not paid yet")
+        return cost.detail.isEmpty ? status.capitalizedFirst : cost.detail.localizedText + " · " + status
     }
 
     private func isLinkedToBank(_ cost: PeriodFixedCost) -> Bool {
@@ -220,7 +220,7 @@ struct PeriodIncomeView: View {
                     } label: {
                         AmountRow(title: item.name,
                                   subtitle: item.date.formatted(.dateTime.day().month(.wide).year())
-                                      + (item.repeatsYearly ? " · every year" : ""),
+                                      + (item.repeatsYearly ? L(" · every year") : ""),
                                   amount: item.money, sign: "+ ")
                             .contentShape(Rectangle())
                     }
@@ -308,12 +308,12 @@ struct ChangeScopePicker: View {
     private var footer: String {
         if isNew {
             return fromNowOn
-                ? "Added to this period, the periods after it, and every new period."
-                : "Only added to this period."
+                ? L("Added to this period, the periods after it, and every new period.")
+                : L("Only added to this period.")
         }
         return fromNowOn
-            ? "Changes this period, the periods after it, and every new period."
-            : "Only this period changes. Other periods stay as they are."
+            ? L("Changes this period, the periods after it, and every new period.")
+            : L("Only this period changes. Other periods stay as they are.")
     }
 
     var body: some View {
@@ -484,7 +484,7 @@ struct IncomeEntryEditView: View {
         }
         context.saveOrReport()
         Haptics.success()
-        Toast.shared.show("\(trimmed) saved")
+        Toast.shared.show(L("\(trimmed) saved"))
         dismiss()
     }
 }
@@ -578,7 +578,7 @@ struct FixedCostEditView: View {
                         AmountField(placeholder: "0.00", text: $amountText)
                         Toggle("This is savings", isOn: $isSavings)
                     } footer: {
-                        Text("What's charged in " + AppFormat.periodTitle(start: period.startDate, lastDay: period.lastDay) + ".")
+                        Text(L("What's charged in ") + AppFormat.periodTitle(start: period.startDate, lastDay: period.lastDay) + ".")
                     }
                 }
 
@@ -668,7 +668,7 @@ struct FixedCostEditView: View {
             }
         } footer: {
             if isSubscription, hasCancelBy {
-                Text("You get a reminder a week before" + (frequency == .yearly ? ", every year." : "."))
+                Text(L("You get a reminder a week before") + (frequency == .yearly ? L(", every year.") : "."))
             }
         }
     }
@@ -690,7 +690,7 @@ struct FixedCostEditView: View {
             }
         } footer: {
             if isLoan {
-                Text(loan.map(\.text) ?? "Fill in what you still owe today, and see when it's paid off.")
+                Text(loan.map(\.text) ?? L("Fill in what you still owe today, and see when it's paid off."))
             }
         }
     }
@@ -751,7 +751,7 @@ struct FixedCostEditView: View {
             cost.name = trimmed
             cost.money = amount
             cost.isSavings = isSavings
-            cost.detail = "Changed for this period"
+            cost.detail = PeriodFixedCost.changedDetail
             cost.category = category
             if let template {
                 template.category = category
@@ -761,7 +761,7 @@ struct FixedCostEditView: View {
         context.saveOrReport()
         Notifications.rescheduleFixedCosts(context: context)
         Haptics.success()
-        Toast.shared.show("Fixed cost saved")
+        Toast.shared.show(L("Fixed cost saved"))
         dismiss()
     }
 }
@@ -815,8 +815,8 @@ struct CheckInView: View {
                         NavigationLink {
                             LookBackView(period: previous)
                         } label: {
-                            IconLabel("How did last period go?", icon: "clock.arrow.circlepath", color: .purple,
-                                      subtitle: "Budgets, savings and where it went")
+                            IconLabel(L("How did last period go?"), icon: "clock.arrow.circlepath", color: .purple,
+                                      subtitle: L("Budgets, savings and where it went"))
                         }
                     }
                 }
@@ -825,7 +825,7 @@ struct CheckInView: View {
 
                 if previousLeftover != 0 {
                     Section {
-                        AmountRow(title: "From last period", amount: previousLeftover,
+                        AmountRow(title: L("From last period"), amount: previousLeftover,
                                   color: previousLeftover < 0 ? Color.red : Color.primary)
                         if previousLeftover > 0 && !goals.isEmpty {
                             Picker("It goes to", selection: $leftoverGoal) {
@@ -843,7 +843,7 @@ struct CheckInView: View {
                 BudgetCheckSection(period: period)
 
                 Section {
-                    AmountRow(title: "Left to spend this period",
+                    AmountRow(title: L("Left to spend this period"),
                               amount: previousLeftover + period.availableToSpend - (chosenGoal == nil ? 0 : previousLeftover))
                         .fontWeight(.semibold)
                 }
@@ -851,7 +851,7 @@ struct CheckInView: View {
             .navigationTitle("New period")
             .navigationBarTitleDisplayMode(.inline)
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                BottomButton(title: "Start this period") {
+                BottomButton(title: L("Start this period")) {
                     Haptics.success()
                     if let chosenGoal {
                         Saving.moveLeftover(previousLeftover, to: chosenGoal, in: period, context: context)
@@ -881,11 +881,11 @@ struct CheckInView: View {
 
     private var leftoverFooter: String {
         if let chosenGoal {
-            return "What you didn't spend goes to \(chosenGoal.name), at every payday until you change it here."
+            return L("What you didn't spend goes to \(chosenGoal.name), at every payday until you change it here.")
         }
         return previousLeftover >= 0
-            ? "What you didn't spend last period is added to this one automatically."
-            : "You spent more than you had last period, so it's taken off this one."
+            ? L("What you didn't spend last period is added to this one automatically.")
+            : L("You spent more than you had last period, so it's taken off this one.")
     }
 }
 
@@ -907,14 +907,14 @@ struct BudgetCheckSection: View {
             NavigationLink {
                 PeriodBudgetsView(period: period)
             } label: {
-                AmountRow(title: "Budgets", subtitle: "Same as last period", amount: period.totalBudgets)
+                AmountRow(title: L("Budgets"), subtitle: L("Same as last period"), amount: period.totalBudgets)
             }
             if count > 0 {
                 NavigationLink {
                     SuggestBudgetsView(period: period)
                 } label: {
-                    IconLabel(count == 1 ? "1 budget could be better" : "\(count) budgets could be better",
-                              icon: "wand.and.stars", color: .purple, subtitle: "From what you spent in your last periods")
+                    IconLabel(count == 1 ? L("1 budget could be better") : L("\(count) budgets could be better"),
+                              icon: "wand.and.stars", color: .purple, subtitle: L("From what you spent in your last periods"))
                 }
             }
         } header: {

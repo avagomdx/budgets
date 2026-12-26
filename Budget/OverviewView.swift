@@ -311,8 +311,8 @@ struct OverviewView: View {
             BudgetsHeader(spent: spent, budget: period.totalBudgets, today: today) { destination = .budgets(period) }
         } footer: {
             if today != nil, period.totalBudgets > 0 {
-                Text("The line in a bar is today: where you'd be if you spend evenly."
-                     + (countsTwice.isEmpty ? "" : " Payments that count for more than one category are in each of them, but once in the total."))
+                Text(L("The line in a bar is today: where you'd be if you spend evenly.")
+                     + (countsTwice.isEmpty ? "" : L(" Payments that count for more than one category are in each of them, but once in the total.")))
             } else if !countsTwice.isEmpty {
                 Text("Payments that count for more than one category are in each of them, but once in the total.")
             }
@@ -331,11 +331,11 @@ struct OverviewView: View {
         let items = countsTwice.filter { $0.alsoCounted.contains { $0.persistentModelID == id } }
         guard !items.isEmpty else { return nil }
         var names: [String] = []
-        for name in items.flatMap({ $0.shares.map { $0.category?.name ?? "No category" } }) where !names.contains(name) {
+        for name in items.flatMap({ $0.shares.map { $0.category?.name ?? L("No category") } }) where !names.contains(name) {
             names.append(name)
         }
         let amount = items.reduce(Decimal(0)) { $0 + $1.netMoney }
-        return amount.asCurrency + " also in " + (names.count > 2 ? "other categories" : names.joined(separator: " and "))
+        return amount.asCurrency + L(" also in ") + (names.count > 2 ? L("other categories") : names.joined(separator: L(" and ")))
     }
 
     /// Planned payments in this period that haven't gone out yet.
@@ -411,8 +411,8 @@ private struct LeftToSpendCard: View {
     private var left: Decimal { carried + period.totalIncome - period.totalFixedCosts - planned - spent }
 
     private var title: String {
-        if period.isUpcoming { return "Left to spend, if you use this period's budgets" }
-        return period.endDate <= .now ? "Left over" : "Left to spend"
+        if period.isUpcoming { return L("Left to spend, if you use this period's budgets") }
+        return period.endDate <= .now ? L("Left over") : L("Left to spend")
     }
 
     private var bestCaseLeft: Decimal? {
@@ -421,8 +421,8 @@ private struct LeftToSpendCard: View {
 
     private func forecastText(_ left: Decimal) -> String {
         left >= 0
-            ? "At this pace you'll have about \(left.asCurrency) left at payday"
-            : "At this pace you'll be about \((-left).asCurrency) short at payday"
+            ? L("At this pace you'll have about \(left.asCurrency) left at payday")
+            : L("At this pace you'll be about \((-left).asCurrency) short at payday")
     }
 
     var body: some View {
@@ -450,7 +450,7 @@ private struct LeftToSpendCard: View {
 
             if period.isCurrent {
                 let days = PeriodManager.daysLeft(in: period)
-                let dayWord = days == 1 ? "day" : "days"
+                let dayWord = days == 1 ? L("day") : L("days")
                 if left > 0 {
                     Label("About \((left / Decimal(days)).asCurrency) a day for \(days) \(dayWord)",
                           systemImage: "calendar")
@@ -483,8 +483,8 @@ private struct BudgetsHeader: View {
     private var isOver: Bool { budget > 0 && spent > budget }
 
     private var note: String {
-        guard budget > 0 else { return "No budgets yet" }
-        return isOver ? "\((spent - budget).asCurrency) over" : "\((budget - spent).asCurrency) left"
+        guard budget > 0 else { return L("No budgets yet") }
+        return isOver ? L("\((spent - budget).asCurrency) over") : L("\((budget - spent).asCurrency) left")
     }
 
     var body: some View {
@@ -505,7 +505,7 @@ private struct BudgetsHeader: View {
             Button(action: action) {
                 HStack(spacing: 6) {
                     VStack(alignment: .trailing, spacing: 1) {
-                        Text(budget > 0 ? spent.asCurrency + " of " + budget.asCurrency : spent.asCurrency + " spent")
+                        Text(budget > 0 ? spent.asCurrency + L(" of ") + budget.asCurrency : spent.asCurrency + L(" spent"))
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(isOver ? Color.red : Color.primary)
                         Text(note)
@@ -542,11 +542,11 @@ private struct BudgetRow: View {
     private var isOver: Bool { budget > 0 && spent > budget }
 
     private var fixedNote: String {
-        "Fixed \(fixed.asCurrency) · Total \((spent + fixed).asCurrency)"
+        L("Fixed \(fixed.asCurrency) · Total \((spent + fixed).asCurrency)")
     }
 
     private var amountText: String {
-        budget > 0 ? spent.asCurrency + " of " + budget.asCurrency : spent.asCurrency
+        budget > 0 ? spent.asCurrency + L(" of ") + budget.asCurrency : spent.asCurrency
     }
 
     /// You usually spend more in a week than this budget allows.
@@ -572,13 +572,13 @@ private struct BudgetRow: View {
                 }
                 HStack(alignment: .top, spacing: 8) {
                     if budget > 0 {
-                        number(isOver ? "Over" : "Left", abs(budget - spent), color: isOver ? .red : .primary)
+                        number(isOver ? L("Over by") : L("Left"), abs(budget - spent), color: isOver ? .red : .primary)
                     }
                     if let average = week?.average {
-                        number("Average / week", average, color: averageIsHigh ? .orange : .primary)
+                        number(L("Average / week"), average, color: averageIsHigh ? .orange : .primary)
                     }
                     if let weeklyBudget = week?.weeklyBudget {
-                        number("Budget / week", weeklyBudget)
+                        number(L("Budget / week"), weeklyBudget)
                     }
                 }
                 if let alsoNote {
@@ -637,33 +637,33 @@ struct PeriodBreakdownView: View {
             List {
                 Section {
                     if carried != 0 || period.isUpcoming {
-                        AmountRow(title: period.isUpcoming ? "From this period" : "From last period",
+                        AmountRow(title: period.isUpcoming ? L("From this period") : L("From last period"),
                                   subtitle: period.isUpcoming
-                                      ? "If you use your budgets before payday"
-                                      : "What was left, moves on automatically",
+                                      ? L("If you use your budgets before payday")
+                                      : L("What was left, moves on automatically"),
                                   amount: carried)
                     }
                     NavigationLink {
                         PeriodIncomeView(period: period)
                     } label: {
-                        AmountRow(title: "Income", amount: period.totalIncome, sign: "+ ")
+                        AmountRow(title: L("Income"), amount: period.totalIncome, sign: "+ ")
                     }
                     NavigationLink {
                         PeriodFixedCostsView(period: period)
                     } label: {
-                        AmountRow(title: "Fixed costs", subtitle: savingsNote, amount: period.totalFixedCosts, sign: "− ")
+                        AmountRow(title: L("Fixed costs"), subtitle: savingsNote, amount: period.totalFixedCosts, sign: "− ")
                     }
                     NavigationLink {
                         PlannedPaymentsView(period: period)
                     } label: {
-                        AmountRow(title: "Planned payments", amount: period.totalPlanned, sign: "− ")
+                        AmountRow(title: L("Planned payments"), amount: period.totalPlanned, sign: "− ")
                     }
-                    AmountRow(title: "Spent", amount: spent, sign: "− ")
-                    AmountRow(title: "Left to spend", amount: left,
+                    AmountRow(title: L("Spent"), amount: spent, sign: "− ")
+                    AmountRow(title: L("Left to spend"), amount: left,
                               color: left < 0 ? Color.red : Color.primary)
                         .fontWeight(.semibold)
                     if period.isUpcoming {
-                        AmountRow(title: "If you spend nothing more before payday",
+                        AmountRow(title: L("If you spend nothing more before payday"),
                                   amount: left - carried + carriedNow)
                             .foregroundStyle(.secondary)
                     }
@@ -683,6 +683,6 @@ struct PeriodBreakdownView: View {
     }
 
     private var savingsNote: String? {
-        period.totalSavings > 0 ? "incl. " + period.totalSavings.asCurrency + " savings" : nil
+        period.totalSavings > 0 ? L("incl. ") + period.totalSavings.asCurrency + L(" savings") : nil
     }
 }

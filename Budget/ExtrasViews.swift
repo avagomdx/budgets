@@ -13,7 +13,7 @@ enum AppLock {
     }
 
     /// Asks for Face ID (or Touch ID / the device passcode). Returns true when it succeeded.
-    static func authenticate(reason: String = "Unlock Budget") async -> Bool {
+    static func authenticate(reason: String = L("Unlock Budget")) async -> Bool {
         let context = LAContext()
         var error: NSError?
         guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else { return false }

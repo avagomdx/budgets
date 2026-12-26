@@ -16,7 +16,7 @@ enum BankKeyImport {
         let data = try Data(contentsOf: url)
         try? FileManager.default.removeItem(at: url)  // the picker gave us a temporary copy
         guard let pem = String(data: data, encoding: .utf8) else {
-            throw BankError.invalidKey("the file isn't text. Pick the .pem file Enable Banking downloaded.")
+            throw BankError.invalidKey(L("the file isn't text. Pick the .pem file Enable Banking downloaded."))
         }
         _ = try PrivateKeyLoader.secKey(fromPEM: pem)  // check it's usable before saving
         try Keychain.save(Data(pem.utf8), account: BankSettings.keychainAccount)
@@ -48,7 +48,7 @@ enum BankSetupCheck {
         } catch let error as BankError {
             return .problem(explain(error))
         } catch let error as URLError {
-            return .problem("No connection with Enable Banking (\(error.localizedDescription)). Check your internet and try again.")
+            return .problem(L("No connection with Enable Banking (\(error.localizedDescription)). Check your internet and try again."))
         } catch {
             return .problem(error.localizedDescription)
         }
@@ -57,13 +57,13 @@ enum BankSetupCheck {
     static func explain(_ error: BankError) -> String {
         switch error {
         case .missingAppID:
-            return "The application ID is missing. Fill it in above: it's the long code shown with your application in the Control Panel (and the name of the .pem file)."
+            return L("The application ID is missing. Fill it in above: it's the long code shown with your application in the Control Panel (and the name of the .pem file).")
         case .missingKey:
-            return "Import the .pem file first."
+            return L("Import the .pem file first.")
         case .http(let status, _) where status == 401 || status == 403:
-            return "Enable Banking doesn't accept this key. Check that the application ID matches the .pem file, and that the application is in Production and active in the Control Panel."
+            return L("Enable Banking doesn't accept this key. Check that the application ID matches the .pem file, and that the application is in Production and active in the Control Panel.")
         case .http(let status, let body) where status == 404 || status == 422 || status == 400:
-            return "Enable Banking couldn't use this application (\(status)). Check the application in the Control Panel. Details: \(body)"
+            return L("Enable Banking couldn't use this application (\(String(status))). Check the application in the Control Panel. Details: \(body)")
         default:
             return error.localizedDescription
         }
@@ -87,7 +87,7 @@ struct BankSetupGuideView: View {
     @State private var copied = false
 
     private static let enableBankingURL = URL(string: "https://enablebanking.com")!
-    private let steps = ["Start", "Account", "Application", "Accounts", "Key", "Banks"]
+    private let steps = [L("Start"), L("Account"), L("Application"), L("Accounts"), L("Key"), L("Banks")]
 
     private var redirectURL: String { BankSettings.redirectURL }
 
@@ -163,9 +163,9 @@ struct BankSetupGuideView: View {
     private var accountStep: some View {
         Group {
             Section {
-                instruction(1, "Open Enable Banking with the button below.")
-                instruction(2, "Sign up with your e-mail address and confirm it with the link they send you.")
-                instruction(3, "Sign in and open the Control Panel.")
+                instruction(1, L("Open Enable Banking with the button below."))
+                instruction(2, L("Sign up with your e-mail address and confirm it with the link they send you."))
+                instruction(3, L("Sign in and open the Control Panel."))
             }
             Section {
                 Link(destination: Self.enableBankingURL) {
@@ -180,11 +180,11 @@ struct BankSetupGuideView: View {
     private var applicationStep: some View {
         Group {
             Section {
-                instruction(1, "In the Control Panel, go to Applications and register a new application.")
-                instruction(2, "Environment: choose Production.")
-                instruction(3, "Name: anything, for example \"Budget\".")
-                instruction(4, "Allowed redirect URL: paste the address below. It must be exactly the same.")
-                instruction(5, "Let Enable Banking generate the private key in the browser. A .pem file is downloaded: it's in the Files app, under Downloads.")
+                instruction(1, L("In the Control Panel, go to Applications and register a new application."))
+                instruction(2, L("Environment: choose Production."))
+                instruction(3, L("Name: anything, for example \"Budget\"."))
+                instruction(4, L("Allowed redirect URL: paste the address below. It must be exactly the same."))
+                instruction(5, L("Let Enable Banking generate the private key in the browser. A .pem file is downloaded: it's in the Files app, under Downloads."))
             }
             Section {
                 Text(redirectURL)
@@ -212,9 +212,9 @@ struct BankSetupGuideView: View {
     private var linkAccountsStep: some View {
         Group {
             Section {
-                instruction(1, "In the Control Panel, open your new application.")
-                instruction(2, "Choose to link accounts, pick your bank (Revolut may be under Lithuania) and log in.")
-                instruction(3, "Do this for every bank you want in Budget, for example ING and Revolut.")
+                instruction(1, L("In the Control Panel, open your new application."))
+                instruction(2, L("Choose to link accounts, pick your bank (Revolut may be under Lithuania) and log in."))
+                instruction(3, L("Do this for every bank you want in Budget, for example ING and Revolut."))
             } footer: {
                 Text("A free application can only read accounts you've linked here. You'll log in at your bank once more in Budget, in the last step.")
             }
@@ -289,9 +289,9 @@ struct BankSetupGuideView: View {
     private var banksStep: some View {
         Group {
             Section {
-                instruction(1, "Tap \"Connect a bank\" and choose your bank.")
-                instruction(2, "Log in at your bank in Safari and give permission. You're sent back to Budget.")
-                instruction(3, "Repeat for your other banks.")
+                instruction(1, L("Tap \"Connect a bank\" and choose your bank."))
+                instruction(2, L("Log in at your bank in Safari and give permission. You're sent back to Budget."))
+                instruction(3, L("Repeat for your other banks."))
             } footer: {
                 Text("Access lasts 90–180 days. After that, Budget shows \"Expired, reconnect\" and you log in at your bank again.")
             }
@@ -360,9 +360,9 @@ struct BankSetupGuideView: View {
             hasKey = true
             if let id = result.appIDFromFileName {
                 appID = id
-                importMessage = "Key imported. The application ID was filled in from the file name."
+                importMessage = L("Key imported. The application ID was filled in from the file name.")
             } else {
-                importMessage = "Key imported. Fill in the application ID below."
+                importMessage = L("Key imported. Fill in the application ID below.")
             }
             outcome = nil
             runCheck()

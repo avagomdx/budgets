@@ -239,9 +239,9 @@ struct SurvivalNumbers {
 
     func paceText(days: Int) -> String? {
         guard let spentPerDay, spentPerDay > 0, let left = leftAtPace(days: days) else { return nil }
-        let pace = "At your pace so far, \(spentPerDay.asCurrency) a day, "
-        return pace + (left >= 0 ? "you'd have about \(left.roundedToCents.asCurrency) left."
-                                 : "you'd be about \((-left).roundedToCents.asCurrency) short.")
+        let pace = L("At your pace so far, \(spentPerDay.asCurrency) a day, ")
+        return pace + (left >= 0 ? L("you'd have about \(left.roundedToCents.asCurrency) left.")
+                                 : L("you'd be about \((-left).roundedToCents.asCurrency) short."))
     }
 
     /// This period, the next one and their numbers, for screens and messages outside Home.
@@ -274,8 +274,8 @@ struct SurvivalNumbers {
             // Budget doesn't know your real money, so it can only go by your income and costs.
             let left = PeriodManager.leftToSpend(in: current, expenses: expenses)
             return left > 0
-                ? "You have \(left.asCurrency) left for \(days) \(days == 1 ? "day" : "days"), about \((left / Decimal(max(days, 1))).asCurrency) a day."
-                : "You're \((-left).asCurrency) over budget this period."
+                ? L("You have \(left.asCurrency) left for \(days) \(days == 1 ? L("day") : L("days")), about \((left / Decimal(max(days, 1))).asCurrency) a day.")
+                : L("You're \((-left).asCurrency) over budget this period.")
         }
         guard let numbers = load(context: context)?.numbers else { return nil }
         let usesBudgets = UserDefaults.standard.object(forKey: HomeAssistant.homeUsesBudgetsKey) as? Bool ?? true
@@ -285,8 +285,8 @@ struct SurvivalNumbers {
     func summary(payday: Date, usesBudgets: Bool, days: Int) -> String {
         let left = leftAtPayday(useBudgets: usesBudgets)
         let start = left >= 0
-            ? "You'll have \(left.asCurrency) left at payday, \(payday.shortDayTitle)."
-            : "You'll be \((-left).asCurrency) short at payday, \(payday.shortDayTitle)."
+            ? L("You'll have \(left.asCurrency) left at payday, \(payday.shortDayTitle).")
+            : L("You'll be \((-left).asCurrency) short at payday, \(payday.shortDayTitle).")
         return start + " " + advice(usesBudgets: usesBudgets, days: days)
     }
 
@@ -302,21 +302,21 @@ struct SurvivalNumbers {
     func advice(usesBudgets: Bool, days: Int) -> String {
         let free = leftAtPayday(useBudgets: false)
         func perDay(_ amount: Decimal) -> String {
-            days <= 1 ? amount.asCurrency + " today" : "about " + (amount / Decimal(days)).asCurrency + " a day"
+            days <= 1 ? amount.asCurrency + L(" today") : L("about ") + (amount / Decimal(days)).asCurrency + L(" a day")
         }
         guard free > 0 else {
-            return "Everything you have now still has to go out before payday."
+            return L("Everything you have now still has to go out before payday.")
         }
         guard usesBudgets else {
-            return "This is all you can still spend: " + perDay(free) + "."
+            return L("This is all you can still spend: ") + perDay(free) + "."
         }
         guard restOfBudgets > 0 else {
-            return "There's nothing left in your budgets, so this is what you keep if you spend nothing more."
+            return L("There's nothing left in your budgets, so this is what you keep if you spend nothing more.")
         }
         guard restOfBudgets <= free else {
-            return "Your budgets are more than you have. You can spend " + perDay(free) + "."
+            return L("Your budgets are more than you have. You can spend ") + perDay(free) + "."
         }
-        return "If you stay within your budgets: " + perDay(restOfBudgets) + "."
+        return L("If you stay within your budgets: ") + perDay(restOfBudgets) + "."
     }
 
     func leftAtNextPayday(currentUsesBudgets: Bool, nextUsesBudgets: Bool) -> Decimal {
@@ -496,31 +496,31 @@ struct SurvivalSections: View {
             Text("Spend nothing").tag(false)
         }
         .pickerStyle(.segmented)
-        AmountRow(title: "Left at payday, " + current.endDate.shortDayTitle,
+        AmountRow(title: L("Left at payday, ") + current.endDate.shortDayTitle,
                   amount: numbers.leftAtPayday(useBudgets: currentUsesBudgets))
         NavigationLink {
             PeriodIncomeView(period: next)
         } label: {
-            AmountRow(title: "Income", amount: numbers.nextIncome, sign: "+ ")
+            AmountRow(title: L("Income"), amount: numbers.nextIncome, sign: "+ ")
         }
         NavigationLink {
             PeriodFixedCostsView(period: next)
         } label: {
-            AmountRow(title: "Fixed costs", amount: numbers.nextFixed, sign: "− ")
+            AmountRow(title: L("Fixed costs"), amount: numbers.nextFixed, sign: "− ")
         }
         NavigationLink {
             PlannedPaymentsView(period: next)
         } label: {
-            AmountRow(title: "Planned payments", amount: numbers.nextPlanned, sign: "− ")
+            AmountRow(title: L("Planned payments"), amount: numbers.nextPlanned, sign: "− ")
         }
         if nextUsesBudgets {
             NavigationLink {
                 PeriodBudgetsView(period: next)
             } label: {
-                AmountRow(title: "Your budgets", amount: numbers.nextBudgets, sign: "− ")
+                AmountRow(title: L("Your budgets"), amount: numbers.nextBudgets, sign: "− ")
             }
         } else if numbers.nextSpent > 0 {
-            AmountRow(title: "Already spent", amount: numbers.nextSpent, sign: "− ")
+            AmountRow(title: L("Already spent"), amount: numbers.nextSpent, sign: "− ")
         }
     }
 }
@@ -540,7 +540,7 @@ private struct PaydayCard: View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
-                    Text("Left at payday, " + period.endDate.shortDayTitle)
+                    Text(L("Left at payday, ") + period.endDate.shortDayTitle)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -560,15 +560,15 @@ private struct PaydayCard: View {
             }
 
             HStack(spacing: 8) {
-                AmountTile(title: "Money now", icon: "building.columns.fill", color: .blue,
+                AmountTile(title: L("Money now"), icon: "building.columns.fill", color: .blue,
                            amount: numbers.moneyNow, note: moneyNote) { destination = .money }
-                AmountTile(title: "Still going out", icon: "arrow.up.right", color: .orange,
-                           amount: numbers.stillGoingOut, sign: "− ", note: "Fixed, planned") {
+                AmountTile(title: L("Still going out"), icon: "arrow.up.right", color: .orange,
+                           amount: numbers.stillGoingOut, sign: "− ", note: L("Fixed, planned")) {
                     destination = .stillToPay(period)
                 }
                 if usesBudgets {
-                    AmountTile(title: "Rest of budgets", icon: "chart.pie.fill", color: .green,
-                               amount: numbers.restOfBudgets, sign: "− ", note: "Not spent yet") {
+                    AmountTile(title: L("Rest of budgets"), icon: "chart.pie.fill", color: .green,
+                               amount: numbers.restOfBudgets, sign: "− ", note: L("Not spent yet")) {
                         destination = .budgets(period)
                     }
                     .transition(.scale(scale: 0.9).combined(with: .opacity))
@@ -616,8 +616,8 @@ private struct PaydayCard: View {
             }
 
             HStack(spacing: 8) {
-                shortcut("Can I afford it?", icon: "questionmark.circle.fill") { destination = .afford }
-                shortcut("Day by day", icon: "chart.xyaxis.line") { destination = .dayByDay(period) }
+                shortcut(L("Can I afford it?"), icon: "questionmark.circle.fill") { destination = .afford }
+                shortcut(L("Day by day"), icon: "chart.xyaxis.line") { destination = .dayByDay(period) }
             }
         }
         .padding(.vertical, 6)
@@ -656,7 +656,7 @@ private struct PaydayCard: View {
     }
 
     private var moneyNote: String {
-        guard let updated else { return "Bank and cash" }
+        guard let updated else { return L("Bank and cash") }
         return updated.formatted(.relative(presentation: .named))
     }
 
@@ -697,8 +697,8 @@ struct MoneyNowView: View {
 
         List {
             Section {
-                AmountHeader(title: "Bank and cash together", amount: (bank ?? 0) + cash,
-                             note: hasBank ? Money.bankUpdated.map { "Updated " + $0.formatted(.relative(presentation: .named)) } : nil)
+                AmountHeader(title: L("Bank and cash together"), amount: (bank ?? 0) + cash,
+                             note: hasBank ? Money.bankUpdated.map { L("Updated ") + $0.formatted(.relative(presentation: .named)) } : nil)
             }
 
             if hasBank {
@@ -708,7 +708,7 @@ struct MoneyNowView: View {
                                              set: { Money.setExcluded(account.uid, !$0) })) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(account.displayName)
-                                Text(balances[account.uid].map { $0.asCurrency } ?? "No balance yet")
+                                Text(balances[account.uid].map { $0.asCurrency } ?? L("No balance yet"))
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                                     .monospacedDigit()
@@ -742,7 +742,7 @@ struct MoneyNowView: View {
                     } label: {
                         LabeledContent("All bank accounts") {
                             HStack(spacing: 6) {
-                                Text(Money.manualBank.map { $0.asCurrency } ?? "Not set").monospacedDigit()
+                                Text(Money.manualBank.map { $0.asCurrency } ?? L("Not set")).monospacedDigit()
                                 Image(systemName: "pencil").foregroundStyle(.secondary)
                             }
                         }
@@ -761,7 +761,7 @@ struct MoneyNowView: View {
                 } label: {
                     LabeledContent("In your wallet") {
                         HStack(spacing: 6) {
-                            Text(CashWallet.countedAt == nil ? "Not counted" : cash.asCurrency).monospacedDigit()
+                            Text(CashWallet.countedAt == nil ? L("Not counted yet") : cash.asCurrency).monospacedDigit()
                             Image(systemName: "pencil").foregroundStyle(.secondary)
                         }
                     }
@@ -779,15 +779,15 @@ struct MoneyNowView: View {
         .navigationTitle("Money now")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $countingCash) {
-            AmountSheet(title: "Count your cash",
-                        message: "From now on, cash payments come off it and ATM withdrawals are added.",
+            AmountSheet(title: L("Count your cash"),
+                        message: L("From now on, cash payments come off it and ATM withdrawals are added."),
                         initial: CashWallet.countedAt == nil ? nil : cash) { value in
                 CashWallet.setCounted(value)
             }
         }
         .sheet(isPresented: $editingManualBank) {
-            AmountSheet(title: "Bank accounts",
-                        message: "What's on your bank accounts now, without savings.",
+            AmountSheet(title: L("Bank accounts"),
+                        message: L("What's on your bank accounts now, without savings."),
                         initial: Money.manualBank) { value in
                 Money.setManualBank(value)
             }
@@ -834,12 +834,12 @@ struct StillToPayView: View {
 
         List {
             Section {
-                AmountHeader(title: "Still going out before payday",
+                AmountHeader(title: L("Still going out before payday"),
                              amount: fixed.left + plannedProgress.left - incomeLater)
-                AmountRow(title: "Fixed costs", amount: fixed.left)
-                AmountRow(title: "Planned payments", amount: plannedProgress.left)
+                AmountRow(title: L("Fixed costs"), amount: fixed.left)
+                AmountRow(title: L("Planned payments"), amount: plannedProgress.left)
                 if incomeLater > 0 {
-                    AmountRow(title: "Extra income still to come", amount: incomeLater, sign: "− ")
+                    AmountRow(title: L("Extra income still to come"), amount: incomeLater, sign: "− ")
                 }
             }
 
@@ -940,20 +940,20 @@ struct StillToPayView: View {
     }
 
     private func statusText(_ cost: PeriodFixedCost, left: Decimal) -> String {
-        if cost.markedPaid { return "Paid, ticked off by you" }
+        if cost.markedPaid { return L("Paid, ticked off by you") }
         if left <= 0 {
-            guard cost.paidMoney > 0 else { return "Probably paid (its usual date has passed)" }
+            guard cost.paidMoney > 0 else { return L("Probably paid (its usual date has passed)") }
             // The bank can take a little more or less than planned.
-            return "Paid, seen at your bank" + (cost.paidMoney == cost.money ? "" : ": " + cost.paidMoney.asCurrency)
+            return L("Paid, seen at your bank") + (cost.paidMoney == cost.money ? "" : ": " + cost.paidMoney.asCurrency)
         }
-        if cost.paidMoney > 0 { return cost.paidMoney.asCurrency + " paid, " + left.asCurrency + " to go" }
+        if cost.paidMoney > 0 { return cost.paidMoney.asCurrency + L(" paid, ") + left.asCurrency + L(" to go") }
         // Weekly costs: part of the period has passed.
-        let status = left < cost.money ? "about " + left.asCurrency + " to go" : "not paid yet"
+        let status = left < cost.money ? L("about ") + left.asCurrency + L(" to go") : L("not paid yet")
         guard let day = FixedCostStatus.day(of: cost, templates: templates) else {
             return status.capitalizedFirst
         }
         let isLate = day < Calendar.current.startOfDay(for: .now)
-        return (isLate ? "Usually " : "") + day.shortDayTitle + " · " + status
+        return (isLate ? L("Usually ") : "") + day.shortDayTitle + " · " + status
     }
 }
 
@@ -964,9 +964,9 @@ private struct PaymentProgressRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 8) {
-                column("Total", progress.total)
-                column("Paid", progress.paid, color: progress.paid > 0 ? .green : .primary)
-                column("Still to pay", progress.left)
+                column(L("Total"), progress.total)
+                column(L("Paid"), progress.paid, color: progress.paid > 0 ? .green : .primary)
+                column(L("Still to pay"), progress.left)
             }
             FillBar(fraction: progress.paid.fraction(of: progress.total), color: .green)
         }

@@ -51,13 +51,13 @@ struct SetupWizardView: View {
 
         var title: String {
             switch self {
-            case .welcome: return "Welcome"
-            case .payday: return "Payday"
-            case .bank: return "Your bank"
-            case .income: return "Net income"
-            case .fixedCosts: return "Fixed costs"
-            case .budgets: return "Budgets"
-            case .summary: return "Summary"
+            case .welcome: return L("Welcome")
+            case .payday: return L("Payday")
+            case .bank: return L("Your bank")
+            case .income: return L("Net income")
+            case .fixedCosts: return L("Fixed costs")
+            case .budgets: return L("Budgets")
+            case .summary: return L("Summary")
             }
         }
     }
@@ -67,7 +67,7 @@ struct SetupWizardView: View {
     @State private var movesBack = false
     @State private var bankFlow = BankConnectFlow.shared
     @State private var rule = PaydayRule.standard
-    @State private var incomes: [DraftIncome] = [DraftIncome(name: "Salary")]
+    @State private var incomes: [DraftIncome] = [DraftIncome(name: L("Salary"))]
     @State private var fixedCosts: [DraftFixedCost] = []
     @State private var stylingCategoryID: UUID?
     @State private var categories: [DraftCategory] = Suggestions.categories.map {
@@ -220,10 +220,10 @@ struct SetupWizardView: View {
 
     private var bottomButtonTitle: String {
         switch step {
-        case .welcome: return "Get started"
-        case .summary: return "Finish setup"
-        case .bank: return hasBankConnection ? "Next" : "Skip for now"
-        default: return "Next"
+        case .welcome: return L("Get started")
+        case .summary: return L("Finish setup")
+        case .bank: return hasBankConnection ? L("Next") : L("Skip for now")
+        default: return L("Next")
         }
     }
 
@@ -376,7 +376,7 @@ struct SetupWizardView: View {
             }
 
             Section {
-                AmountRow(title: "Total income", amount: totalIncome)
+                AmountRow(title: L("Total income"), amount: totalIncome)
                     .fontWeight(.semibold)
             }
         }
@@ -408,14 +408,14 @@ struct SetupWizardView: View {
                     } label: {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(cost.name.isEmpty ? "New fixed cost" : cost.name)
+                                Text(cost.name.isEmpty ? L("New fixed cost") : cost.name)
                                     .foregroundStyle(.primary)
                                 if !cost.name.trimmingCharacters(in: .whitespaces).isEmpty && cost.amount == 0 {
                                     Label("Amount missing", systemImage: "exclamationmark.circle")
                                         .font(.caption)
                                         .foregroundStyle(.orange)
                                 } else {
-                                    Text(cost.frequency.title + (cost.isSavings ? " · savings" : ""))
+                                    Text(cost.frequency.title + (cost.isSavings ? L(" · savings") : ""))
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }
@@ -455,7 +455,7 @@ struct SetupWizardView: View {
                 Section {
                     ForEach(remaining, id: \.self) { name in
                         Button {
-                            let cost = DraftFixedCost(name: name, isSavings: name == "Savings")
+                            let cost = DraftFixedCost(name: name, isSavings: name == L("Savings"))
                             fixedCosts.append(cost)
                             editingCostID = cost.id
                         } label: {
@@ -468,7 +468,7 @@ struct SetupWizardView: View {
             }
 
             Section {
-                AmountRow(title: "Fixed costs this period", amount: totalFixed)
+                AmountRow(title: L("Fixed costs this period"), amount: totalFixed)
                     .fontWeight(.semibold)
             }
         }
@@ -477,9 +477,9 @@ struct SetupWizardView: View {
     private var budgetsStep: some View {
         Form {
             Section {
-                AmountRow(title: "Income minus fixed costs", amount: totalIncome - totalFixed)
-                AmountRow(title: "Assigned to budgets", amount: totalBudgets)
-                AmountRow(title: buffer >= 0 ? "Not assigned" : "Over-assigned",
+                AmountRow(title: L("Income minus fixed costs"), amount: totalIncome - totalFixed)
+                AmountRow(title: L("Assigned to budgets"), amount: totalBudgets)
+                AmountRow(title: buffer >= 0 ? L("Not assigned") : L("Over-assigned"),
                           amount: abs(buffer),
                           color: buffer >= 0 ? .primary : .red)
                     .fontWeight(.semibold)
@@ -550,12 +550,12 @@ struct SetupWizardView: View {
     private var summaryStep: some View {
         Form {
             Section {
-                AmountRow(title: "Net income", amount: totalIncome, sign: "+ ")
-                AmountRow(title: "Fixed costs",
-                          subtitle: totalSavings > 0 ? "incl. \(totalSavings.asCurrency) savings" : nil,
+                AmountRow(title: L("Net income"), amount: totalIncome, sign: "+ ")
+                AmountRow(title: L("Fixed costs"),
+                          subtitle: totalSavings > 0 ? L("incl. \(totalSavings.asCurrency) savings") : nil,
                           amount: totalFixed, sign: "− ")
-                AmountRow(title: "Budgets", amount: totalBudgets, sign: "− ")
-                AmountRow(title: "Buffer", amount: buffer,
+                AmountRow(title: L("Budgets"), amount: totalBudgets, sign: "− ")
+                AmountRow(title: L("Buffer"), amount: buffer,
                           color: buffer < 0 ? .red : .green)
                     .fontWeight(.semibold)
             } header: {

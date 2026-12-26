@@ -136,11 +136,11 @@ enum AutoCategory {
         let words = " " + MerchantKey.tokens(text).joined(separator: " ") + " "
 
         if let category = rule(for: text, amount: amount, in: userRules)?.category {
-            return Classification(category: category, confidence: .certain, reason: "Your rule")
+            return Classification(category: category, confidence: .certain, reason: L("Your rule"))
         }
 
         if let category = remembered[MerchantKey.make(text)] {
-            return Classification(category: category, confidence: .certain, reason: "You chose this before")
+            return Classification(category: category, confidence: .certain, reason: L("You chose this before"))
         }
 
         // Your choice for this shop type (Settings → Shop types) goes before the built-in lists.
@@ -149,13 +149,13 @@ enum AutoCategory {
             case .category(let name):
                 if let category = categories.first(where: { $0.name == name }) {
                     return Classification(category: category, confidence: .likely,
-                                          reason: "Shop type \(MerchantCodes.title(forKey: key)) (your choice)")
+                                          reason: L("Shop type \(MerchantCodes.title(forKey: key)) (your choice)"))
                 }
             case .ask:
                 let guess = MerchantCodes.group(for: mcc).flatMap { category(for: $0.categoryNames, in: categories) }
                 return guess.map {
                     Classification(category: $0, confidence: .unsure,
-                                   reason: "Shop type \(MerchantCodes.title(forKey: key)): you check these")
+                                   reason: L("Shop type \(MerchantCodes.title(forKey: key)): you check these"))
                 }
             case .automatic:
                 break
@@ -166,19 +166,19 @@ enum AutoCategory {
             let matchesWord = rule.keywords.contains { words.contains(" " + $0 + " ") }
             let matchesRaw = rule.rawKeywords.contains { lowerText.contains($0) }
             guard matchesWord || matchesRaw, let category = category(for: rule.categoryNames, in: categories) else { continue }
-            return Classification(category: category, confidence: .likely, reason: "Known shop")
+            return Classification(category: category, confidence: .likely, reason: L("Known shop"))
         }
 
         if let code = MerchantCodes.group(for: mcc),
            let category = category(for: code.categoryNames, in: categories) {
             return Classification(category: category, confidence: code.isClear ? .likely : .unsure,
-                                  reason: "Merchant code \(mcc) (\(code.description))")
+                                  reason: L("Merchant code \(String(mcc)) (\(code.description))"))
         }
 
         for rule in rules {
             guard rule.genericKeywords.contains(where: { words.contains(" " + $0 + " ") }),
                   let category = category(for: rule.categoryNames, in: categories) else { continue }
-            return Classification(category: category, confidence: .unsure, reason: "General word in the name")
+            return Classification(category: category, confidence: .unsure, reason: L("General word in the name"))
         }
         return nil
     }
@@ -213,46 +213,46 @@ enum MerchantCodes {
     }
 
     static let groups: [Group] = [
-        Group(categoryNames: ["groceries", "grocery", "boodschappen", "supermar", "food"], description: "supermarket",
+        Group(categoryNames: ["groceries", "grocery", "boodschappen", "supermar", "food"], description: L("supermarket"),
               isClear: true, codes: [5411...5411, 5422...5422, 5441...5441, 5451...5451, 5462...5462]),
-        Group(categoryNames: ["groceries", "grocery", "boodschappen", "supermar", "food"], description: "food shop",
+        Group(categoryNames: ["groceries", "grocery", "boodschappen", "supermar", "food"], description: L("food shop"),
               isClear: false, codes: [5499...5499]),
         Group(categoryNames: ["dining", "restaurant", "uit eten", "eating out", "horeca", "takeaway", "food & drink"],
-              description: "restaurant or bar", isClear: true, codes: [5812...5814]),
+              description: L("restaurant or bar"), isClear: true, codes: [5812...5814]),
         Group(categoryNames: ["fuel", "brandstof", "benzine", "tanken", "charging", "laden", "car", "auto",
                               "transport", "vervoer"],
-              description: "fuel or charging", isClear: true, codes: [5541...5542, 5552...5552]),
+              description: L("fuel or charging"), isClear: true, codes: [5541...5542, 5552...5552]),
         Group(categoryNames: ["transport", "vervoer", "car", "auto", "travel", "reizen"],
-              description: "parking or public transport", isClear: true,
+              description: L("parking or public transport"), isClear: true,
               codes: [4111...4131, 4784...4784, 7523...7523, 7512...7512]),
         Group(categoryNames: ["travel", "reizen", "vakantie", "holiday", "transport", "vervoer"],
-              description: "travel, flights or hotel", isClear: true,
+              description: L("travel, flights or hotel"), isClear: true,
               codes: [3000...3999, 4411...4411, 4511...4511, 4722...4722, 7011...7011, 7032...7033]),
-        Group(categoryNames: ["clothing", "clothes", "kleding", "fashion"], description: "clothing or shoes",
+        Group(categoryNames: ["clothing", "clothes", "kleding", "fashion"], description: L("clothing or shoes"),
               isClear: true, codes: [5611...5699, 5931...5931]),
         Group(categoryNames: ["health", "zorg", "gezond", "personal care", "verzorging", "drogist", "pharmacy"],
-              description: "pharmacy, drugstore or care", isClear: true,
+              description: L("pharmacy, drugstore or care"), isClear: true,
               codes: [5122...5122, 5912...5912, 5975...5977, 7230...7230, 7297...7298, 8011...8099]),
         Group(categoryNames: ["household", "huishoud", "home", "wonen", "housing"],
-              description: "DIY, furniture or electronics", isClear: true,
+              description: L("DIY, furniture or electronics"), isClear: true,
               codes: [5200...5261, 5712...5734, 5996...5996, 5998...5998]),
         Group(categoryNames: ["household", "huishoud", "home", "wonen", "housing"],
-              description: "department or variety store", isClear: false,
+              description: L("department or variety store"), isClear: false,
               codes: [5300...5399, 5999...5999]),
         Group(categoryNames: ["leisure", "vrije tijd", "entertainment", "fun", "hobby", "uitjes"],
-              description: "entertainment", isClear: true,
+              description: L("entertainment"), isClear: true,
               codes: [5815...5818, 5942...5942, 5945...5945, 7832...7841, 7922...7929, 7991...7996, 7998...7999]),
-        Group(categoryNames: ["sport", "gym", "fitness"], description: "sports", isClear: true,
+        Group(categoryNames: ["sport", "gym", "fitness"], description: L("sports"), isClear: true,
               codes: [5940...5941, 7941...7941, 7997...7997]),
-        Group(categoryNames: ["subscription", "abonnement", "streaming"], description: "subscription or streaming",
+        Group(categoryNames: ["subscription", "abonnement", "streaming"], description: L("subscription or streaming"),
               isClear: true, codes: [4899...4899, 5968...5968]),
-        Group(categoryNames: ["phone", "telecom", "internet", "mobile", "utilit"], description: "telecom",
+        Group(categoryNames: ["phone", "telecom", "internet", "mobile", "utilit"], description: L("telecom"),
               isClear: true, codes: [4812...4816]),
-        Group(categoryNames: ["utilit", "energy", "energie", "housing", "wonen"], description: "utilities",
+        Group(categoryNames: ["utilit", "energy", "energie", "housing", "wonen"], description: L("utilities"),
               isClear: true, codes: [4900...4900]),
-        Group(categoryNames: ["insurance", "verzeker"], description: "insurance", isClear: true,
+        Group(categoryNames: ["insurance", "verzeker"], description: L("insurance"), isClear: true,
               codes: [5960...5960, 6300...6300]),
-        Group(categoryNames: ["tax", "belasting"], description: "government", isClear: true,
+        Group(categoryNames: ["tax", "belasting"], description: L("government"), isClear: true,
               codes: [9211...9399]),
     ]
 
@@ -285,7 +285,7 @@ enum MerchantCodes {
     static func key(for mcc: String) -> String? {
         guard let code = Int(mcc) else { return nil }
         if let group = group(for: mcc) { return group.description }
-        return "code \(code)"
+        return L("code \(String(code))")
     }
 
     static func title(forKey key: String) -> String {
