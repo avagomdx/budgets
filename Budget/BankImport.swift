@@ -22,6 +22,17 @@ struct FetchedTransaction: Identifiable, Hashable {
     let mcc: String
 
     var merchantKey: String { MerchantKey.make(counterparty) }
+    /// The bank didn't say who was paid (Trade Republic only gives the amount and the day).
+    var isNameless: Bool { merchantKey.isEmpty }
+    /// What the categoriser looks at.
+    var categoryText: String { isNameless ? details : counterparty + " " + details }
+
+    /// The same payment with another ID.
+    func with(id newID: String) -> FetchedTransaction {
+        FetchedTransaction(id: newID, date: date, amount: amount, isDebit: isDebit, counterparty: counterparty,
+                           details: details, counterpartyIBAN: counterpartyIBAN, accountName: accountName,
+                           currency: currency, isPending: isPending, mcc: mcc)
+    }
 
     init(id: String, date: Date, amount: Decimal, isDebit: Bool, counterparty: String, details: String = "",
          counterpartyIBAN: String = "", accountName: String = "", currency: String = "EUR", isPending: Bool = false,
@@ -99,8 +110,16 @@ enum MerchantKey {
 
     /// Lowercase key of the first three meaningful words, e.g. "Vattenfall Klantenservice N.V." → "vattenfall klantenservice".
     static func make(_ text: String) -> String {
-        tokens(text).prefix(3).joined(separator: " ")
+        let key = tokens(text).prefix(3).joined(separator: " ")
+        // Payments without a name aren't all from the same shop.
+        return key == namelessKey && text.hasPrefix(namelessTitle) ? "" : key
     }
+
+    /// How a payment is called when the bank gives no name at all.
+    static let namelessTitle = "Bank transaction"
+    /// What `namelessTitle` was turned into before 1.20.3, as if it were one shop. It can still be
+    /// linked to a fixed cost, which then swallowed every payment without a name.
+    static let namelessKey = "bank"
 
     static func tokens(_ text: String) -> [String] {
         var lower = text.lowercased()
@@ -118,7 +137,7 @@ enum MerchantKey {
     static func displayName(fromDescription text: String) -> String {
         let words = tokens(text).prefix(4).map { $0.prefix(1).uppercased() + $0.dropFirst() }
         let name = words.joined(separator: " ")
-        return name.isEmpty ? "Bank transaction" : name
+        return name.isEmpty ? namelessTitle : name
     }
 }
 
@@ -427,6 +446,19 @@ enum BankLink {
         return connection
     }
 
+    /// Two coffees of the same price on one day, from a bank that gives no ID and no name, look
+    /// exactly the same. The second one gets its own ID, so it isn't taken for the first.
+    /// Only for one account's payments, straight from the bank.
+    nonisolated static func numbered(_ transactions: [FetchedTransaction]) -> [FetchedTransaction] {
+        var counts: [String: Int] = [:]
+        return transactions.map { item in
+            guard item.isNameless, item.id.contains("|") else { return item }
+            let count = counts[(item.isPending ? "p" : "b") + item.id, default: 0] + 1
+            counts[(item.isPending ? "p" : "b") + item.id] = count
+            return count == 1 ? item : item.with(id: item.id + "|#\(count)")
+        }
+    }
+
     /// Transactions from all active connections since `from`, plus the IBANs of your own accounts.
     /// Booked transactions since `from`; with `includePending`, also ones the bank hasn't booked yet.
     static func fetchTransactions(context: ModelContext, from: Date, includePending: Bool = false,
@@ -460,7 +492,7 @@ enum BankLink {
                                      index: index + 1, count: accounts.count))
                 do {
                     let raw = try await client.transactions(accountUID: account.uid, from: from, longest: longest)
-                    result.append(contentsOf: raw.compactMap { FetchedTransaction($0, account: account) }
+                    result.append(contentsOf: numbered(raw.compactMap { FetchedTransaction($0, account: account) })
                         .filter { includePending || !$0.isPending })
                     succeeded += 1
                 } catch {
@@ -480,8 +512,9 @@ enum BankLink {
         }
 
         // The same transaction can show up twice (e.g. on both sides of an own transfer); keep one per ID.
+        // The booked one wins from a pending one with the same ID.
         var seen: Set<String> = []
-        let unique = result.filter { seen.insert($0.id).inserted }
+        let unique = (result.filter { !$0.isPending } + result.filter(\.isPending)).filter { seen.insert($0.id).inserted }
         return (unique.sorted { $0.date > $1.date }, ownIBANs, failed)
     }
 }

@@ -236,6 +236,12 @@ struct ExpenseRow: View {
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                if !expense.memo.isEmpty {
+                    Text(expense.memo)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
                 if let shared = expense.sharedText {
                     Label(shared, systemImage: "person.2.fill")
                         .font(.caption)

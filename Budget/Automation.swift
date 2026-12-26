@@ -53,7 +53,9 @@ enum BankSync {
     static func fingerprint(date: Date, amount: Decimal, name: String) -> String {
         let day = Calendar.current.dateComponents([.year, .month, .day], from: date)
         let cents = NSDecimalNumber(decimal: (amount * 100).rounded(scale: 0)).intValue
-        return "fp|\(day.year ?? 0)-\(day.month ?? 0)-\(day.day ?? 0)|\(cents)|" + MerchantKey.make(name)
+        let key = MerchantKey.make(name)
+        return "fp|\(day.year ?? 0)-\(day.month ?? 0)-\(day.day ?? 0)|\(cents)|"
+            + (key.isEmpty ? MerchantKey.namelessKey : key)
     }
 
     static func fingerprint(of transaction: FetchedTransaction) -> String {
@@ -63,6 +65,12 @@ enum BankSync {
     /// IDs and fingerprints of bank payments you removed.
     static var dismissedValues: Set<String> {
         Set(UserDefaults.standard.stringArray(forKey: dismissedKey) ?? [])
+    }
+
+    /// Lets a bank payment in again that was left out by mistake.
+    static func forget(ids: Set<String>) {
+        let values = UserDefaults.standard.stringArray(forKey: dismissedKey) ?? []
+        UserDefaults.standard.set(values.filter { !ids.contains($0) }, forKey: dismissedKey)
     }
 
     private static func remember(_ values: [String]) {
@@ -145,6 +153,7 @@ enum BankSync {
                 FixedCostMatcher.learn(from: fetched, context: context)
             }
             let plannedIDs = PlannedMatcher.match(fetched.transactions, context: context)
+            FixedCostMatcher.releaseNameless(fetched.transactions, plannedIDs: plannedIDs, context: context)
             FixedCostMatcher.recordPayments(fetched.transactions, context: context)
             let withdrawalIDs = CashWallet.recordWithdrawals(fetched.transactions, context: context)
             CashWallet.removeImportedWithdrawals(ids: withdrawalIDs, context: context)
@@ -206,8 +215,36 @@ enum BankSync {
         return added
     }
 
-    private static func addForReview(_ transactions: [FetchedTransaction], ownIBANs: Set<String>,
-                                     context: ModelContext, pending: Bool = false) -> Int {
+    /// A payment you typed in yourself becomes the bank's payment once that comes in, so it isn't
+    /// there twice. Same amount, from the day before you typed it to five days later; each one once.
+    /// Your category, parts and text stay.
+    static func takeOverManual(_ transaction: FetchedTransaction, from manual: inout [Expense],
+                               pending: Bool) -> Bool {
+        let calendar = Calendar.current
+        let day = calendar.startOfDay(for: transaction.date)
+        func distance(_ expense: Expense) -> Int {
+            calendar.dateComponents([.day], from: calendar.startOfDay(for: expense.date), to: day).day ?? 99
+        }
+        let candidates = manual.indices.filter {
+            manual[$0].money == transaction.amount && (-1...5).contains(distance(manual[$0]))
+        }
+        guard let index = candidates.min(by: { abs(distance(manual[$0])) < abs(distance(manual[$1])) }) else { return false }
+        let expense = manual.remove(at: index)
+        expense.externalID = pending ? Expense.pendingExternalID(for: transaction) : transaction.id
+        expense.source = "bank"
+        expense.namedByYou = transaction.isNameless
+        if expense.note.isEmpty {
+            expense.note = transaction.counterparty
+        } else if !transaction.isNameless {
+            // The payee goes on top, what you typed under it.
+            if MerchantKey.make(expense.note) != transaction.merchantKey { expense.memo = expense.note }
+            expense.note = transaction.counterparty
+        }
+        return true
+    }
+
+    static func addForReview(_ transactions: [FetchedTransaction], ownIBANs: Set<String>,
+                             context: ModelContext, pending: Bool = false) -> Int {
         let expenses = (try? context.fetch(FetchDescriptor<Expense>())) ?? []
         let known = Set(expenses.map(\.externalID).filter { !$0.isEmpty })
             .union(UserDefaults.standard.stringArray(forKey: dismissedKey) ?? [])
@@ -222,6 +259,10 @@ enum BankSync {
                 remembered[MerchantKey.make(expense.note)] = category
             }
         }
+        // Payments without a name say nothing about each other.
+        remembered[""] = nil
+        let fixedPaymentIDs = FixedCostMatcher.recordedPaymentIDs(context: context)
+        var manual = expenses.filter { $0.source.isEmpty && $0.externalID.isEmpty && !$0.isCash && $0.money > 0 }
 
         var added = 0
         for transaction in transactions where transaction.isDebit {
@@ -230,7 +271,9 @@ enum BankSync {
                   !known.contains(transaction.id),
                   !known.contains(fingerprint(of: transaction)),
                   !ownIBANs.contains(transaction.counterpartyIBAN),
-                  !fixedKeys.contains(transaction.merchantKey) else { continue }
+                  !fixedKeys.contains(transaction.merchantKey),
+                  !(transaction.isNameless && fixedPaymentIDs.contains(transaction.id)) else { continue }
+            if takeOverManual(transaction, from: &manual, pending: pending) { continue }
             let expense = Expense(amount: transaction.amount, date: transaction.date,
                                   note: transaction.counterparty, category: nil)
             expense.externalID = pending ? Expense.pendingExternalID(for: transaction) : transaction.id
@@ -238,7 +281,7 @@ enum BankSync {
             expense.needsReview = true
             context.insert(expense)
             expense.category = remembered[transaction.merchantKey]
-                ?? AutoCategory.suggest(for: transaction.counterparty + " " + transaction.details, mcc: transaction.mcc,
+                ?? AutoCategory.suggest(for: transaction.categoryText, mcc: transaction.mcc,
                                         in: categories, rules: rules)
             added += 1
         }
@@ -298,7 +341,49 @@ enum FixedCostMatcher {
         }
         keys.formUnion(UserDefaults.standard.stringArray(forKey: skippedKey) ?? [])
         keys.remove("")
+        keys.remove(MerchantKey.namelessKey)
         return keys
+    }
+
+    /// Bank payments already counted as a fixed cost.
+    static func recordedPaymentIDs(context: ModelContext) -> Set<String> {
+        let costs = (try? context.fetch(FetchDescriptor<PeriodFixedCost>())) ?? []
+        return Set(costs.flatMap(\.bankPaymentIDList))
+    }
+
+    private static let namelessRepairedKey = "namelessPaymentsReleased"
+
+    /// Once: before 1.20.3 all payments without a name counted as one shop. When one of them was a
+    /// fixed cost, the others were skipped and counted as paid for that fixed cost. This lets them
+    /// in again. Payments you deleted yourself stay away: those are also remembered by day and amount.
+    static func releaseNameless(_ transactions: [FetchedTransaction], plannedIDs: Set<String>, context: ModelContext) {
+        guard !UserDefaults.standard.bool(forKey: namelessRepairedKey) else { return }
+        let nameless = transactions.filter { $0.isDebit && $0.isNameless && !plannedIDs.contains($0.id) }
+        guard !nameless.isEmpty else { return }
+        let dismissed = BankSync.dismissedValues
+        BankSync.forget(ids: Set(nameless.filter { !dismissed.contains(BankSync.fingerprint(of: $0)) }.map(\.id)))
+        let costs = (try? context.fetch(FetchDescriptor<PeriodFixedCost>())) ?? []
+        for cost in costs where !cost.bankPaymentIDs.isEmpty {
+            for item in nameless where item.amount != cost.money {
+                cost.removePayment(id: item.id, amount: item.amount)
+            }
+        }
+        context.saveOrReport()
+        UserDefaults.standard.set(true, forKey: namelessRepairedKey)
+    }
+
+    /// The fixed cost a payment without a name is for: exactly its amount, around its usual date,
+    /// not paid yet, and not one that's known to be paid from a bank that does give names.
+    static func namelessMatch(_ transaction: FetchedTransaction, in period: BudgetPeriod,
+                              templates: [FixedCostTemplate]) -> PeriodFixedCost? {
+        let matches = (period.fixedCosts ?? []).filter { cost in
+            guard cost.paidMoney == 0, !cost.markedPaid, cost.money == transaction.amount,
+                  let template = templates.first(where: { $0.key == cost.templateKey }),
+                  template.bankKeyList.isEmpty,
+                  let due = FixedCostStatus.dueDate(of: template, in: period) else { return false }
+            return abs(transaction.date.timeIntervalSince(due)) <= 5 * 86_400
+        }
+        return matches.count == 1 ? matches.first : nil
     }
 
     /// Links recurring bank payments to your fixed costs. A fixed cost you typed in yourself
@@ -360,6 +445,19 @@ enum FixedCostMatcher {
         return removed
     }
 
+    /// A payment without a name: only this one is a fixed cost, not every payment without a name.
+    static func markAsFixedCost(single expense: Expense, template: FixedCostTemplate?, context: ModelContext) {
+        if let template {
+            let periods = (try? context.fetch(FetchDescriptor<BudgetPeriod>())) ?? []
+            let costs = periods.first { $0.contains(expense.date) }?.fixedCosts ?? []
+            costs.first { $0.templateKey == template.key }?
+                .recordPayment(id: expense.externalID, amount: expense.money)
+        }
+        BankSync.dismiss(expense)
+        context.delete(expense)
+        context.saveOrReport()
+    }
+
     /// Notes which fixed costs have been paid in their period, from the bank payments.
     /// When several fixed costs share a payee (like your bank), the payment goes to the one
     /// whose remaining amount is closest.
@@ -376,7 +474,19 @@ enum FixedCostMatcher {
         }
 
         var changed = false
+        let knownIDs = Set(((try? context.fetch(FetchDescriptor<Expense>())) ?? []).map(\.externalID))
+            .union(recordedPaymentIDs(context: context))
         for transaction in transactions where transaction.isDebit {
+            if transaction.isNameless {
+                // Only the amount and the day to go by.
+                if !knownIDs.contains(transaction.id),
+                   let period = periods.first(where: { $0.contains(transaction.date) }),
+                   let cost = namelessMatch(transaction, in: period, templates: templates) {
+                    cost.recordPayment(id: transaction.id, amount: transaction.amount)
+                    changed = true
+                }
+                continue
+            }
             let matchingKeys = templates.filter { keysByTemplate[$0.key]?.contains(transaction.merchantKey) ?? false }
                 .map(\.key)
             guard !matchingKeys.isEmpty,

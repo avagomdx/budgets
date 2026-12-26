@@ -86,6 +86,7 @@ final class BankReport {
         }
         let incoming = Set(((try? context.fetch(FetchDescriptor<IncomingPayment>())) ?? []).map(\.externalID))
         let fixedKeys = FixedCostMatcher.fixedKeys(context: context)
+        let fixedIDs = FixedCostMatcher.recordedPaymentIDs(context: context)
         let dismissed = BankSync.dismissedValues
         let twins = PendingPayments.bookedTwins(of: transactions.filter(\.isPending),
                                                 in: transactions.filter { !$0.isPending })
@@ -96,7 +97,7 @@ final class BankReport {
             guard item.isDebit else { return incoming.contains(item.id) ? .moneyIn : .leftOut }
             if plannedIDs.contains(item.id) { return .plannedPayment }
             if withdrawalIDs.contains(item.id) || CashWallet.isWithdrawal(item) { return .cash }
-            if fixedKeys.contains(item.merchantKey) { return .fixedCost }
+            if fixedKeys.contains(item.merchantKey) || fixedIDs.contains(item.id) { return .fixedCost }
             if dismissed.contains(item.id) || dismissed.contains(Expense.pendingPrefix + item.id)
                 || dismissed.contains(BankSync.fingerprint(of: item)) { return .removedByYou }
             if twins[item.id] != nil { return .alreadyBooked }

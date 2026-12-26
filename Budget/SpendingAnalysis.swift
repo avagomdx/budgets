@@ -141,7 +141,8 @@ enum SpendingAnalysis {
         for expense in expenses.sorted(by: { $0.date < $1.date })
         where expense.source == "bank" && !expense.needsReview && !expense.hasParts {
             if let category = expense.category {
-                result[MerchantKey.make(expense.note)] = category
+                let key = MerchantKey.make(expense.note)
+                if !key.isEmpty { result[key] = category }
             }
         }
         return result

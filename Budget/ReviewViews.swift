@@ -478,6 +478,7 @@ struct RuleEditView: View {
 /// Links a bank payment to one of your fixed costs, so payments to this merchant
 /// are no longer imported as expenses (fixed costs are already deducted from your period).
 struct MarkFixedCostView: View {
+    private let expense: Expense
     let merchantName: String
     let merchantKey: String
     let amount: Decimal
@@ -490,6 +491,7 @@ struct MarkFixedCostView: View {
     @Query(sort: \BudgetPeriod.startDate) private var periods: [BudgetPeriod]
 
     init(expense: Expense) {
+        self.expense = expense
         merchantName = expense.note.isEmpty ? "this merchant" : expense.note
         merchantKey = MerchantKey.make(expense.note)
         amount = expense.money
@@ -505,7 +507,9 @@ struct MarkFixedCostView: View {
         NavigationStack {
             List {
                 Section {
-                    Text("Fixed costs are already deducted from your period. Payments to \(merchantName) will no longer be imported as expenses, and the ones already imported are removed.")
+                    Text(merchantKey.isEmpty
+                         ? "Fixed costs are already deducted from your period, so this payment is removed. Your bank doesn't say who was paid, so other payments stay as they are."
+                         : "Fixed costs are already deducted from your period. Payments to \(merchantName) will no longer be imported as expenses, and the ones already imported are removed.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
@@ -551,21 +555,30 @@ struct MarkFixedCostView: View {
     }
 
     private func mark(as template: FixedCostTemplate?) {
-        FixedCostMatcher.markAsFixedCost(merchantKey: merchantKey, template: template, context: context)
+        if merchantKey.isEmpty {
+            FixedCostMatcher.markAsFixedCost(single: expense, template: template, context: context)
+        } else {
+            FixedCostMatcher.markAsFixedCost(merchantKey: merchantKey, template: template, context: context)
+        }
         dismiss()
     }
 
     private func addNewFixedCost() {
         let order = (templates.map(\.sortOrder).max() ?? -1) + 1
-        let template = FixedCostTemplate(name: merchantName, amount: amount, frequency: .monthly, mode: .whenDue,
+        let name = merchantKey.isEmpty ? "New fixed cost" : merchantName
+        let template = FixedCostTemplate(name: name, amount: amount, frequency: .monthly, mode: .whenDue,
                                          anchorDate: date, isSavings: false, sortOrder: order)
         template.addBankKey(merchantKey)
         context.insert(template)
         template.category = category
         context.saveOrReport()
-        FixedCostMatcher.markAsFixedCost(merchantKey: merchantKey, template: template, context: context)
         if let current = periods.last(where: { $0.isCurrent }) {
             PeriodManager.addMissingDefaultFixedCosts(to: current, context: context)
+        }
+        if merchantKey.isEmpty {
+            FixedCostMatcher.markAsFixedCost(single: expense, template: template, context: context)
+        } else {
+            FixedCostMatcher.markAsFixedCost(merchantKey: merchantKey, template: template, context: context)
         }
         dismiss()
     }

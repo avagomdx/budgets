@@ -1004,6 +1004,7 @@ struct TransactionImportView: View {
                     remembered[MerchantKey.make(expense.note)] = category
                 }
             }
+            remembered[""] = nil  // payments without a name
 
             let fixedKeys = FixedCostMatcher.fixedKeys(context: context)
             let recurringKeys = Set(RecurringDetector.detect(fetched.transactions, ownIBANs: fetched.ownIBANs)
@@ -1054,7 +1055,7 @@ struct TransactionImportView: View {
                 }
                 let category = transaction.isDebit
                     ? (remembered[transaction.merchantKey]
-                        ?? AutoCategory.suggest(for: transaction.counterparty + " " + transaction.details, mcc: transaction.mcc,
+                        ?? AutoCategory.suggest(for: transaction.categoryText, mcc: transaction.mcc,
                                                 in: categories, rules: rules))
                     : nil
                 newRows.append(Row(transaction: transaction,

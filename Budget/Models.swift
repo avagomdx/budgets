@@ -68,7 +68,12 @@ final class Expense {
         set { amount = newValue.double }
     }
     var date: Date = Date.now
+    /// What it was: the payee as the bank shows it, or what you typed for one you added yourself.
     var note: String = ""
+    /// Your own note with a bank payment, next to the payee.
+    var memo: String = ""
+    /// The bank gave no name, so `note` is what you made of it.
+    var namedByYou: Bool = false
     var createdAt: Date = Date.now
     var category: BudgetCategory?
     /// Bank transaction ID for imported expenses (used to skip duplicates). Empty for manual ones.
@@ -209,7 +214,8 @@ final class FixedCostTemplate {
     }
 
     var bankKeyList: [String] {
-        bankKeys.split(separator: "\n").map(String.init).filter { !$0.isEmpty }
+        // Not the key payments without a name had before 1.20.3 (see MerchantKey).
+        bankKeys.split(separator: "\n").map(String.init).filter { !$0.isEmpty && $0 != MerchantKey.namelessKey }
     }
 
     func addBankKey(_ merchantKey: String) {
@@ -442,6 +448,13 @@ final class PeriodFixedCost {
         guard !id.isEmpty, !bankPaymentIDList.contains(id) else { return }
         bankPaymentIDs = (bankPaymentIDList + [id]).joined(separator: "\n")
         paidMoney += amount
+    }
+
+    /// Takes a wrongly recognised bank payment off again.
+    func removePayment(id: String, amount: Decimal) {
+        guard bankPaymentIDList.contains(id) else { return }
+        bankPaymentIDs = bankPaymentIDList.filter { $0 != id }.joined(separator: "\n")
+        paidMoney = max(0, paidMoney - amount)
     }
 
     init(name: String, amount: Decimal, isSavings: Bool, sortOrder: Int, templateKey: String, detail: String) {
